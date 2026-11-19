@@ -14,11 +14,11 @@ A checklist is a set of **skills**: Markdown instructions that call each other b
 pip install mmqc-harness
 ```
 
-This brings [`mmqc-utils`](../mmqc_utils) (the figure and document conversions) and the Claude Agent SDK, pinned exactly: a silently updated agent runtime would make results incomparable. The SDK bundles the Claude Code CLI that each session runs.
+This brings [`mmqc-utils`](../mmqc_utils) (the figure and document conversions) and the `openai` client: sessions run on OpenAI's API by default. The Claude Agent SDK, which ran mmQC's recorded experiments, is an extra pinned exactly (`pip install "mmqc-harness[claude]"`, then `run_session(..., provider="claude-sdk")`): a silently updated agent runtime would make results incomparable.
 
 You also need:
 
-- **`ANTHROPIC_API_KEY`** in the environment, for the sessions;
+- **`OPENAI_API_KEY`** in the environment, for the sessions (`ANTHROPIC_API_KEY` instead with `provider="claude-sdk"`);
 - **ImageMagick**, for converting figures. On macOS with Homebrew set `MAGICK_HOME=/opt/homebrew/opt/imagemagick`; on Debian or Ubuntu install `libmagickwand-dev`;
 - **the `langfuse` package and credentials,** to pull checklists from Langfuse: `pip install "mmqc-harness[langfuse]"`, plus `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL`.
 
@@ -78,7 +78,7 @@ content = ExampleContent(
 
 with runtime_session(checklist, "do-fig-checklist-pm", content, parent=Path("/var/tmp/mmqc")) as layout:
     options = effective_session_options(layout, skills, defaults=defaults.session)
-    options["model"] = defaults.model_for("claude-sdk")
+    options["model"] = defaults.model_for("openai")
     answer, trace, audit = asyncio.run(run_session(layout, options=options))
 ```
 
@@ -89,7 +89,7 @@ with runtime_session(checklist, "do-fig-checklist-pm", content, parent=Path("/va
 
 **The runtime.**
 - `runtime_session` assembles a sealed runtime, yields it, and removes it afterwards, even on failure. The runtime holds the entry point, every skill its pinned prose reaches (one version each), and the example's content.
-- It is created under `parent`, the system temp directory by default. Keep that off synced folders, and outside any repository that holds skills: the agent SDK discovers skills from parent directories.
+- It is created under `parent`, the system temp directory by default. Keep that off synced folders, and outside any repository that holds skills: the Claude Agent SDK discovers skills from parent directories.
 
 **The answer.** `run_session` returns:
 - `answer`, already validated against the entry point's schema;
@@ -98,7 +98,7 @@ with runtime_session(checklist, "do-fig-checklist-pm", content, parent=Path("/va
 
 `run_session` raises `ValueError` when the session ends without an answer, or with one that is not JSON or does not satisfy the schema. The audit is also written to `tool_audit.json` in the runtime; copy it out before the runtime is removed if you keep it.
 
-**One session per figure.** Each takes 25–30 turns, about a minute with Sonnet 5.5. Run figures concurrently: sessions share nothing.
+**One session per figure.** Each takes 25–30 turns, about a minute with Sonnet 5.5 (measured on `claude-sdk`). Run figures concurrently: sessions share nothing.
 
 ## What a session can do
 

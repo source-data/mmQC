@@ -17,16 +17,16 @@ Today soda-curation runs figure QC as eleven independent model calls per figure,
 ## 1. Install
 
 ```bash
-pip install "mmqc-harness[langfuse]"      # brings mmqc-utils and the pinned Claude Agent SDK
+pip install "mmqc-harness[langfuse]"      # brings mmqc-utils and the openai client
 ```
 
 - **Dependency versions.** `mmqc-harness` needs `mmqc-utils>=0.3.5`; soda-curation locks 0.3.3, so update the lock.
 - **Docker** (`Dockerfile.cpu`, `python:3.12-slim-bookworm`):
-  - **The Agent SDK bundles the Claude Code CLI.** Confirm that it runs on the slim image as your container user: `python -c "import claude_agent_sdk"`, then the example in section 4 with a real key.
+  - **No bundled CLI.** The default `openai` provider calls the API directly; run the example in section 4 with a real key. Only `provider="claude-sdk"` (the `claude` extra) needs the Claude Code CLI the Agent SDK bundles.
   - **ImageMagick** is already installed, with the EPS/PDF policy relaxed. On Debian, Wand finds it without `MAGICK_HOME`.
   - **A writable runtime directory, off any bind mount:** the system temp directory is fine. Each session creates and deletes one there.
 - **Environment:**
-  - `ANTHROPIC_API_KEY` for the sessions;
+  - `OPENAI_API_KEY` for the sessions;
   - the existing `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL` (or `LANGFUSE_HOST`), for pulling skills from the mmQC project.
 
 ## 2. Get the checklist, and keep it current
@@ -86,16 +86,16 @@ skills, defaults = validate_skills(checklist), load_model_defaults(checklist)
 
 with runtime_session(checklist, "do-fig-checklist-pm", content, parent=runtime_dir) as layout:
     options = effective_session_options(layout, skills, defaults=defaults.session)
-    options["model"] = defaults.model_for("claude-sdk")            # claude-sonnet-5-5
+    options["model"] = defaults.model_for("openai")                # gpt-5-mini
     answer, trace, audit = asyncio.run(run_session(layout, options=options))
 ```
 
 - **Concurrency.** Run figures concurrently, since a session takes about a minute. A thread pool where each thread calls `asyncio.run(...)` is what mmQC uses. The QC pipeline is sequential today (`qc_pipeline.py:178-183`), so this is new.
 - **Failures:**
   - `run_session` raises `ValueError` when a session ends without a valid answer. Record that figure's QC as failed; do not invent rows.
-  - SDK errors (API key, credit, network) propagate. Stop the batch on an authentication or credit error, since every other figure would fail the same way.
+  - API errors (key, quota, network) propagate. Stop the batch on an authentication or credit error, since every other figure would fail the same way.
 - **Partial dispatch.** In a few percent of sessions the agent answers some checks without invoking them. `trace.invoked` lists the checks actually run. Decide whether to retry such a figure once, or record which checks ran.
-- **Cost:** about $0.15 per figure with Sonnet 5.5, from `audit.usage["total_cost_usd"]`.
+- **Cost:** OpenAI does not report cost; `audit.usage["usage"]` and `["model_usage"]` carry the token counts to price. (About $0.15 per figure with Sonnet 5.5 on `claude-sdk`, from `audit.usage["total_cost_usd"]`.)
 
 ## 5. Map the answer to `qc_results`
 
@@ -155,7 +155,7 @@ What a handler needs to interpret an answer is published with each check
 
 ## 7. Roll-out
 
-1. **Install, pull, verify.** Run the example on a few figures from real packages, as your container user. This is also the first check that the Agent SDK's bundled Claude Code CLI runs on your image: mmQC has run the harness on macOS, not in your container.
+1. **Install, pull, verify.** Run the example on a few figures from real packages, as your container user. This is also the first check that sessions reach the OpenAI API from your image: mmQC has run the harness on macOS, not in your container.
 2. **Side by side.** Add the harness behind a config flag and run both paths on the same manuscripts. Compare per check and per panel; the panel-major answer makes the comparison mechanical.
 3. **Switch** panel QC to the harness. Keep document-level QC on the current runner until mmQC publishes a `doc-checklist` of skills, then switch it the same way.
 

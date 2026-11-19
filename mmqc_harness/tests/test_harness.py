@@ -382,6 +382,139 @@ def test_a_prose_answer_is_refused(checklist, content, tmp_path):
         asyncio.run(run_session(layout, client=client))
 
 
+# --- the OpenAI runtime -----------------------------------------------------
+
+
+class _ScriptedOpenAI:
+    """Stands in for `AsyncOpenAI`: replays one response per turn and keeps
+    each request, as the API would have received it."""
+
+    def __init__(self, *turns):
+        self.turns = list(turns)
+        self.requests = []
+        self.closed = False
+        api = self
+
+        class _Responses:
+            async def create(self, **request):
+                api.requests.append(json.loads(json.dumps(request)))
+                return api.turns.pop(0)
+
+        self.responses = _Responses()
+
+    async def close(self):
+        self.closed = True
+
+
+def _turn(index, *, calls=(), content=None):
+    output = [{"type": "reasoning", "id": f"rs-{index}", "summary": [], "encrypted_content": "opaque"}]
+    output += [
+        {"type": "function_call", "id": f"fc-{index}-{n}", "call_id": f"call-{index}-{n}",
+         "name": "Skill", "arguments": json.dumps({"name": name})}
+        for n, name in enumerate(calls)
+    ]
+    if content is not None:
+        output.append({"type": "message", "role": "assistant",
+                       "content": [{"type": "output_text", "text": content}]})
+    return {
+        "id": f"resp-{index}",
+        "model": "gpt-test-2026",
+        "status": "completed",
+        "usage": {"input_tokens": 100, "output_tokens": 10,
+                  "input_tokens_details": {"cached_tokens": 40}},
+        "output": output,
+    }
+
+
+@pytest.fixture
+def scripted_openai(monkeypatch):
+    import mmqc_harness.openai_session as openai_session
+
+    def install(*turns):
+        api = _ScriptedOpenAI(*turns)
+        monkeypatch.setattr(openai_session, "_make_api", lambda: api)
+        return api
+
+    return install
+
+
+def test_an_openai_session_discovers_skills_and_answers_in_the_schema(
+    checklist, content, tmp_path, scripted_openai
+):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    api = scripted_openai(
+        _turn(1, calls=["do-toy"]),
+        _turn(2, calls=["check-a", "extra"]),
+        _turn(3, content=json.dumps({"verdict": "fail"})),
+    )
+    options = {**session_options(layout), "model": "gpt-test"}
+    prediction, trace, audit = asyncio.run(run_session(layout, options=options, provider="openai"))
+
+    assert prediction == {"verdict": "fail"}
+    assert trace.invoked == ["do-toy", "check-a", "extra"]
+    assert api.closed
+
+    first = api.requests[0]
+    assert first["model"] == "gpt-test"
+    assert first["store"] is False, "unpublished figures are not stored at OpenAI"
+    assert [t["name"] for t in first["tools"]] == ["Skill"]
+    assert first["text"]["format"] == {"type": "json_schema", "name": "answer", "schema": SCHEMA, "strict": True}
+    system, opening = first["instructions"], first["input"][0]["content"]
+    assert "check-a, described unambiguously." in system
+    assert "Look very closely." not in system, "a skill's body is sent only when it is invoked"
+    assert "extra" not in system, "only the assembled closure is offered"
+    assert opening[1]["type"] == "input_text" and opening[2]["type"] == "input_image"
+
+    third = api.requests[2]["input"]
+    assert {"type": "reasoning", "id": "rs-1", "summary": [], "encrypted_content": "opaque"} in third, \
+        "each turn's reasoning travels back with the conversation"
+    answers = {m["call_id"]: m["output"] for m in third if m.get("type") == "function_call_output"}
+    assert "Look very closely." in answers["call-2-0"]
+    assert answers["call-2-1"].startswith("No skill named 'extra'")
+
+    assert audit.session_info["tools"] == ["Skill"]
+    assert audit.session_info["skills"] == ["check-a", "do-toy", "shared"]
+    assert audit.usage["num_turns"] == 3
+    assert audit.usage["usage"]["input_tokens"] == 300
+    assert audit.usage["usage"]["cache_read_input_tokens"] == 120
+    assert audit.usage["model_usage"]["gpt-test-2026"]["output_tokens"] == 30
+    assert "total_cost_usd" not in audit.usage, "an unreported cost must not look like a free run"
+    assert [t["model"] for t in audit.turns] == ["gpt-test-2026"] * 3
+    assert [t["usage"]["input_tokens"] for t in audit.turns] == [100] * 3, \
+        "each turn keeps its own tokens, so a context's growth can be plotted"
+    assert audit.turns[0]["usage"]["cache_read_input_tokens"] == 40
+
+
+def test_an_openai_tool_call_denied_by_the_operator_runs_nothing(
+    checklist, content, tmp_path, scripted_openai
+):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    api = scripted_openai(_turn(1, calls=["check-a"]), _turn(2, content=json.dumps({"verdict": "pass"})))
+    options = {**session_options(layout), "model": "gpt-test"}
+    _, _, audit = asyncio.run(run_session(
+        layout, options=options, approver=lambda name, tool_input: (False, "not today")))
+
+    answer = [m for m in api.requests[1]["input"] if m.get("type") == "function_call_output"][0]["output"]
+    assert answer == "Denied: not today"
+    assert [e["decision"] for e in audit.entries] == ["deny"]
+
+
+def test_an_openai_session_that_never_answers_is_refused(checklist, content, tmp_path, scripted_openai):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    api = scripted_openai(*(_turn(n, calls=["shared"]) for n in range(2)))
+    options = {**session_options(layout), "model": "gpt-test", "max_turns": 2}
+    with pytest.raises(ValueError, match="no structured result"):
+        asyncio.run(run_session(layout, options=options))
+    assert len(api.requests) == 2
+
+
+def test_an_openai_session_needs_a_model(checklist, content, tmp_path, scripted_openai):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    scripted_openai()
+    with pytest.raises(ValueError, match="needs `model`"):
+        asyncio.run(run_session(layout))
+
+
 # --- a figure as the model receives it --------------------------------------
 
 
@@ -671,3 +804,24 @@ def test_the_example_runs_the_whole_path_in_mock_mode(production, tmp_path, caps
                          "--runtime-parent", str(tmp_path)]) == 0
     assert json.loads(out.read_text()) == {"verdict": "pass"}
     assert "image sent: image/jpeg" in capsys.readouterr().err
+
+
+def test_langfuse_credentials_fall_back_to_the_nearest_dotenv(tmp_path, monkeypatch):
+    from mmqc_harness.cli import langfuse_credentials
+
+    for name in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_BASE_URL", "LANGFUSE_HOST"):
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / ".env").write_text(
+        "LANGFUSE_PUBLIC_KEY=pk-file\nLANGFUSE_SECRET_KEY=sk-file\n# LANGFUSE_HOST=commented\n"
+        "LANGFUSE_BASE_URL=https://file\n"
+    )
+    nested = tmp_path / "a" / "b"
+    nested.mkdir(parents=True)
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-env")
+
+    assert langfuse_credentials(nested) == {
+        "LANGFUSE_PUBLIC_KEY": "pk-file",
+        "LANGFUSE_SECRET_KEY": "sk-env",
+        "LANGFUSE_BASE_URL": "https://file",
+    }
+    assert "LANGFUSE_PUBLIC_KEY" not in __import__("os").environ, ".env is read, not loaded"

@@ -14,8 +14,9 @@ Exit codes: 0 fine (``status``: up to date); 1 a check failed (``status``:
 an update is available); 2 a usage or configuration error.
 
 Credentials for ``pull`` and ``status``: ``LANGFUSE_PUBLIC_KEY``,
-``LANGFUSE_SECRET_KEY`` and ``LANGFUSE_BASE_URL`` (or ``LANGFUSE_HOST``).
-Requires the ``langfuse`` package, which ``verify`` does not.
+``LANGFUSE_SECRET_KEY`` and ``LANGFUSE_BASE_URL`` (or ``LANGFUSE_HOST``),
+from the environment or, for any not set there, from the nearest ``.env``
+found from the working directory upwards. Requires the ``langfuse`` package, which ``verify`` does not.
 """
 
 from __future__ import annotations
@@ -47,17 +48,43 @@ class _Uncached:
         return self.client.get_prompt(name, label=label, cache_ttl_seconds=0)
 
 
+def _dotenv_values(start: Optional[Path] = None) -> dict:
+    """The nearest ``.env`` from ``start`` (the working directory) upwards, or
+    nothing. Read, not loaded: ``os.environ`` is left as it was."""
+    from dotenv import dotenv_values
+
+    directory = (start or Path.cwd()).resolve()
+    for folder in (directory, *directory.parents):
+        candidate = folder / ".env"
+        if candidate.is_file():
+            return {k: v for k, v in dotenv_values(candidate).items() if v}
+    return {}
+
+
+def langfuse_credentials(start: Optional[Path] = None) -> dict:
+    """Each credential from the environment, else from the nearest ``.env``."""
+    names = ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_BASE_URL", "LANGFUSE_HOST")
+    found = {n: os.environ[n] for n in names if os.environ.get(n)}
+    if len(found) < len(names):
+        found = {**_dotenv_values(start), **found}
+    return {n: found[n] for n in names if found.get(n)}
+
+
 def langfuse_client() -> Any:
     try:
         from langfuse import Langfuse
     except ImportError as exc:
         raise SystemExit(f"mmqc-skills: {exc}; install the `langfuse` package") from exc
-    missing = [v for v in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY") if not os.environ.get(v)]
-    host = os.environ.get("LANGFUSE_BASE_URL") or os.environ.get("LANGFUSE_HOST")
+    env = langfuse_credentials()
+    missing = [v for v in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY") if v not in env]
+    host = env.get("LANGFUSE_BASE_URL") or env.get("LANGFUSE_HOST")
     if missing or not host:
-        raise SystemExit("mmqc-skills: set " + ", ".join(missing + ([] if host else ["LANGFUSE_BASE_URL"])))
-    return _Uncached(Langfuse(public_key=os.environ["LANGFUSE_PUBLIC_KEY"],
-                              secret_key=os.environ["LANGFUSE_SECRET_KEY"], host=host))
+        raise SystemExit(
+            "mmqc-skills: set " + ", ".join(missing + ([] if host else ["LANGFUSE_BASE_URL"]))
+            + " in the environment or in .env"
+        )
+    return _Uncached(Langfuse(public_key=env["LANGFUSE_PUBLIC_KEY"],
+                              secret_key=env["LANGFUSE_SECRET_KEY"], host=host))
 
 
 def main(argv: Optional[List[str]] = None, *, client_factory: Callable[[], Any] = langfuse_client) -> int:

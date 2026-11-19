@@ -13,14 +13,15 @@ From the mmQC repository, on one of the benchmark's figures:
         --checklist-dir /tmp/skills/fig-checklist \
         --figure $F/44318_2026_715_Fig1_HTML.webp --caption-file $F/caption.txt --mock
 
-Without --mock it runs a real session: about a minute, about $0.15.
+Without --mock it runs a real session on the OpenAI API (OPENAI_API_KEY);
+--provider claude-sdk runs it on the Claude Agent SDK instead.
 
 In general:
 
     # Get the checklist (needs the `langfuse` extra and LANGFUSE_* variables):
     mmqc-skills pull fig-checklist --entry do-fig-checklist-pm --dest skills/
 
-    # Run it on a figure (needs ANTHROPIC_API_KEY, and ImageMagick):
+    # Run it on a figure (needs OPENAI_API_KEY, and ImageMagick):
     python run_figure_checklist.py --checklist-dir skills/fig-checklist \\
         --figure figure-3.tif --caption-file figure-3.txt --out answer.json
 
@@ -53,6 +54,8 @@ import tempfile
 from pathlib import Path
 
 from mmqc_harness import (
+    DEFAULT_PROVIDER,
+    PROVIDERS,
     ExampleContent,
     effective_session_options,
     figure_parts,
@@ -65,7 +68,7 @@ from mmqc_harness.publication import verify_local_checklist
 
 
 def mock_client(answer: dict):
-    """A stand-in for the Agent SDK: one structured result, no model call."""
+    """A stand-in for a session: one structured result, no model call."""
 
     async def client(parts, options):
         yield {"result": json.dumps(answer)}
@@ -81,6 +84,8 @@ def main(argv=None) -> int:
     caption = parser.add_mutually_exclusive_group(required=True)
     caption.add_argument("--caption")
     caption.add_argument("--caption-file", type=Path)
+    parser.add_argument("--provider", choices=PROVIDERS, default=DEFAULT_PROVIDER,
+                        help="the agent runtime (default: %(default)s)")
     parser.add_argument("--model", help="overrides the checklist's model-defaults.yaml")
     parser.add_argument("--runtime-parent", type=Path, default=Path(tempfile.gettempdir()),
                         help="where the throwaway runtime is created (default: the system temp directory)")
@@ -114,9 +119,10 @@ def main(argv=None) -> int:
         with runtime_session(args.checklist_dir, entry, content,
                              parent=args.runtime_parent, keep=args.keep_runtime) as layout:
             options = effective_session_options(layout, skills, defaults=defaults.session)
-            options["model"] = args.model or defaults.model_for("claude-sdk")
+            options["model"] = args.model or defaults.model_for(args.provider)
             client = mock_client({"outputs": []}) if args.mock else None
-            answer, trace, audit = asyncio.run(run_session(layout, options=options, client=client))
+            answer, trace, audit = asyncio.run(run_session(layout, options=options, client=client,
+                                                         provider=args.provider))
             if args.keep_runtime:
                 print(f"runtime kept at {layout.root}", file=sys.stderr)
 
@@ -132,7 +138,11 @@ def main(argv=None) -> int:
           f"model {options['model']}{' (mock)' if args.mock else ''}", file=sys.stderr)
     print(f"panels answered: {len(answer.get('outputs', []))}; skills invoked: {len(trace.invoked)} "
           f"({', '.join(dict.fromkeys(trace.invoked)) or 'none'})", file=sys.stderr)
-    print(f"turns {usage.get('num_turns', '-')}, cost ${usage.get('total_cost_usd') or 0:.3f}; image sent: "
+    cost = usage.get("total_cost_usd")
+    spent = f"cost ${cost:.3f}" if cost is not None else (
+        f"tokens in {usage.get('usage', {}).get('input_tokens', '-')} "
+        f"out {usage.get('usage', {}).get('output_tokens', '-')}")
+    print(f"turns {usage.get('num_turns', '-')}, {spent}; image sent: "
           f"{image.get('media_type')} {image.get('dimensions')} sha256 {str(image.get('sha256'))[:12]}",
           file=sys.stderr)
     return 0

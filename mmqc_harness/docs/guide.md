@@ -105,7 +105,7 @@ ExampleContent(
 
 `runtime_session(...)` does the same as a context manager, and removes the runtime on exit, including after an error. `keep=True` keeps it for inspection.
 
-**3. Decide the session's options.** `session_options(layout)` is the permission profile (section 4). `effective_session_options(layout, skills, defaults=…)` adds the checklist's defaults, such as `max_turns` from `model-defaults.yaml`. Set `options["model"]` yourself, usually `load_model_defaults(checklist).model_for("claude-sdk")`.
+**3. Decide the session's options.** `session_options(layout)` is the permission profile (section 4). `effective_session_options(layout, skills, defaults=…)` adds the checklist's defaults, such as `max_turns` from `model-defaults.yaml`. Set `options["model"]` yourself, usually `load_model_defaults(checklist).model_for("openai")`. `run_session(..., provider=...)` picks the runtime: `"openai"` (the default, `mmqc_harness.openai_session`) or `"claude-sdk"` (needs the `claude` extra).
 
 **4. Run it.** `run_session(layout, options=options)` is a coroutine:
 1. It records a fingerprint of every image it will send, before sending anything.
@@ -207,7 +207,7 @@ Errors from the SDK itself, such as a bad API key, no credit or a lost connectio
 ## 6. Running many examples
 
 - **One session per example.** Sessions share nothing: each has its own runtime, its own SDK process and its own answer.
-- **Run them concurrently.** A `fig-checklist` session takes 25–30 turns, about a minute with Sonnet 5.5, and costs about $0.15. mmQC runs 38 at a time in a thread pool, each thread running its session's event loop with `asyncio.run`.
+- **Run them concurrently.** A `fig-checklist` session takes 25–30 turns, about a minute with Sonnet 5.5, and costs about $0.15 (Claude; OpenAI does not report cost, so `audit.usage` carries token counts only). mmQC runs 38 at a time in a thread pool, each thread running its session's event loop with `asyncio.run`.
 - **Expect some partial dispatch.** In a few percent of sessions the agent answers some checks without invoking them. `trace.invoked` shows it. Decide per application whether to retry such a session.
 - **Caching.** `runtime.session_cache_key(layout, model=…, options=…)` keys a session by everything that can change its answer: content, skill set, model, options, schema, the runtime's `CLAUDE.md` and the opening instruction. Never by its trace.
 
@@ -311,12 +311,13 @@ A `client` needs only `get_prompt(name, label=...)`, returning an object with `p
 
 | variable | used by |
 |---|---|
-| `ANTHROPIC_API_KEY` | every session (the Agent SDK) |
+| `OPENAI_API_KEY` | every session on the default `openai` provider |
+| `ANTHROPIC_API_KEY` | sessions with `provider="claude-sdk"` |
 | `MAGICK_HOME` | figure conversion, when ImageMagick is not on the library path (macOS + Homebrew: `/opt/homebrew/opt/imagemagick`) |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` (or `LANGFUSE_HOST`) | `mmqc-skills pull` and `status`, and publishing |
 
-The harness reads no `.env` file and configures no logging handlers. It logs under `mmqc_harness`.
+The harness library reads no `.env` file and configures no logging handlers. The `mmqc-skills` command does, for the Langfuse credentials only: any not set in the environment is taken from the nearest `.env` from the working directory upwards; the environment wins. It logs under `mmqc_harness`.
 
 ### Versions
 
-The Agent SDK is pinned exactly. A new SDK can change how a session behaves, so bumping it is a release of the harness, and mmQC re-benchmarks under the new pin before production adopts it.
+The OpenAI runtime has a floor (`openai>=1.68`); its behaviour is the harness's own loop, so a change to it is a harness release. The Claude Agent SDK (the `claude` extra) is pinned exactly. A new SDK can change how a session behaves, so bumping it is a release of the harness, and mmQC re-benchmarks under the new pin before production adopts it.

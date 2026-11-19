@@ -1,7 +1,7 @@
 [project]
 name = "mmqc-harness"
 version = "0.1.0"
-description = "Run a structured checklist of agent skills on one example, in a sealed Claude Agent SDK session, exactly as mmQC benchmarks it."
+description = "Run a structured checklist of agent skills on one example, in a sealed agent session on the OpenAI API, exactly as mmQC benchmarks it."
 readme = "README.md"
 authors = [
   {name = "Thomas Lemberger", email = "thomas.lemberger@embo.org"}
@@ -20,12 +20,9 @@ classifiers = [
 ]
 license = "Apache-2.0"
 dependencies = [
-    # Pinned exactly rather than floated: the SDK is 0.x with no semver
-    # promise and ships frequently, and a silently updated agent runtime would
-    # make scores non-comparable between runs, and production with the
-    # benchmark. Bumping it is a deliberate change. It bundles the Claude Code
-    # CLI that each session runs.
-    "claude-agent-sdk==0.2.165",
+    # The default runtime: sessions on the OpenAI Responses API, with
+    # structured output (`text.format` json_schema) and function tools.
+    "openai>=1.68.0",
     "jsonschema>=4.0.0",
     # The figure conversion (convert_to_bounded_jpeg) production and the
     # benchmark share.
@@ -36,7 +33,14 @@ requires-python = ">= 3.12"
 
 [project.optional-dependencies]
 # For `mmqc-skills pull` and `status`, which read checklists from Langfuse.
-langfuse = ["langfuse>=4.0.0"]
+# python-dotenv: credentials not in the environment are read from `.env`.
+langfuse = ["langfuse>=4.0.0", "python-dotenv>=1.0.0"]
+# The Claude Agent SDK runtime (`provider="claude-sdk"`), kept for reproducing
+# runs made on it. Pinned exactly rather than floated: the SDK is 0.x with no
+# semver promise and ships frequently, and a silently updated agent runtime
+# would make scores non-comparable between runs. It bundles the Claude Code
+# CLI that each session runs.
+claude = ["claude-agent-sdk==0.2.165"]
 
 [project.scripts]
 # Keep a local copy of a published checklist current and verified.

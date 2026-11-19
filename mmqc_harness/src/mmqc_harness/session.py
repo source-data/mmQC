@@ -66,6 +66,11 @@ SKILL_SET_FILENAME = "skill_set.json"
 __all__ = [
     "run_session",
     "runtime_session",
+    "session_client",
+    "DEFAULT_PROVIDER",
+    "PROVIDERS",
+    "PROVIDER_OPENAI",
+    "PROVIDER_CLAUDE_SDK",
     "SkillTraceRecorder",
     "ToolAuditLog",
     "make_pretooluse_hook",
@@ -225,7 +230,33 @@ def compare_declared_and_observed(
     }
 
 
-async def _default_client(
+#: The OpenAI API (:mod:`mmqc_harness.openai_session`). Needs
+#: ``OPENAI_API_KEY``. The default.
+PROVIDER_OPENAI = "openai"
+#: The Claude Agent SDK. Needs ``ANTHROPIC_API_KEY`` and the optional
+#: ``claude`` extra (``pip install "mmqc-harness[claude]"``). Kept for
+#: reproducing runs made on it.
+PROVIDER_CLAUDE_SDK = "claude-sdk"
+PROVIDERS = (PROVIDER_OPENAI, PROVIDER_CLAUDE_SDK)
+DEFAULT_PROVIDER = PROVIDER_OPENAI
+
+
+def session_client(provider: str = DEFAULT_PROVIDER):
+    """The ``client`` that runs a session on ``provider``.
+
+    Raises:
+        ValueError: If the provider is not one of :data:`PROVIDERS`.
+    """
+    if provider == PROVIDER_OPENAI:
+        from mmqc_harness.openai_session import openai_client
+
+        return openai_client
+    if provider == PROVIDER_CLAUDE_SDK:
+        return _claude_sdk_client
+    raise ValueError(f"provider must be one of {PROVIDERS}, got {provider!r}")
+
+
+async def _claude_sdk_client(
     parts: Sequence[Mapping[str, Any]], options: Mapping[str, Any]
 ):
     """Adapter over the Agent SDK's ``query()``.
@@ -239,8 +270,13 @@ async def _default_client(
     because the example's content travels with the request, and content
     blocks are how an image gets into an opening message.
     """
-    from claude_agent_sdk import ClaudeAgentOptions, HookMatcher, query
-
+    try:
+        from claude_agent_sdk import ClaudeAgentOptions, HookMatcher, query
+    except ImportError as exc:  # pragma: no cover - depends on the install
+        raise ImportError(
+            "The claude-sdk provider needs the Claude Agent SDK: "
+            'pip install "mmqc-harness[claude]"'
+        ) from exc
 
     payload = dict(options)
     # `hooks` travels through session_options() as plain callables so the
@@ -347,6 +383,11 @@ def _extract_turn(message: Any) -> Optional[Dict[str, Any]]:
         return None
     turn = {"model": model, "parent_tool_use_id": get(message, "parent_tool_use_id"),
             "message_id": get(message, "message_id"), "stop_reason": get(message, "stop_reason")}
+    usage = get(message, "usage")
+    if isinstance(usage, Mapping):
+        # This turn's own tokens, where the runtime reports them (the session
+        # totals are in the result), so a context's growth can be plotted.
+        turn["usage"] = dict(usage)
     error = get(message, "error")
     if error is not None:
         turn["error"] = str(error)
@@ -427,12 +468,16 @@ async def run_session(
     audit_log: Optional[ToolAuditLog] = None,
     approver: Optional[Any] = None,
     options: Optional[Mapping[str, Any]] = None,
+    provider: str = DEFAULT_PROVIDER,
 ) -> Tuple[Dict[str, Any], SkillTraceRecorder, ToolAuditLog]:
     """Run one session against an assembled runtime and return its output.
 
     The session is given the runtime, the entry point and the example, and
     nothing else. Every assembled skill's description is loaded -- the runner
     preselects nothing -- so the hops have to be found by the agent.
+
+    ``provider`` picks the runtime (:data:`PROVIDERS`; OpenAI by default) and
+    ``options["model"]`` the model. ``client`` overrides both, for tests.
 
     The prediction is read from the artifacts directory and **validated
     before it is returned**, so an invalid output fails before any caller can
@@ -458,7 +503,7 @@ async def run_session(
         {"source": layout.instruction_source,
          "sha256": layout.instruction_sha256}
     )
-    run = client or _default_client
+    run = client or session_client(provider)
     options = dict(options if options is not None else session_options(layout))
     options["hooks"] = {
         "PreToolUse": [
