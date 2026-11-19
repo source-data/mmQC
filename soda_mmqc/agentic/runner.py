@@ -51,6 +51,7 @@ from mmqc_harness.session import (
     run_session,
     interactive_approver,
     load_skill_file,
+    session_client,
 )
 from mmqc_harness.skills import (
     SKILL_FILENAME,
@@ -500,7 +501,7 @@ def run_check_live(
                     client = (
                         _openai_session_client(layout, model)
                         if provider == "openai"
-                        else None
+                        else session_client(provider)
                     )
                     prediction, recorder, audit = asyncio.run(
                         run_session(
