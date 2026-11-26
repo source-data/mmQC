@@ -94,3 +94,29 @@ Responses looks like the honest end state.
   — the refactor during which this surfaced. Its Phase 2 moves this driver to
   `soda_mmqc/agentic/openai_driver.py`; fixing the schema gap is deliberately
   **not** part of that move, which is meant to change no behaviour.
+
+## Resolution (2026-11-26)
+
+mmQC's runner now sends every provider through
+`mmqc_harness.session.session_client(provider)`. Before this change,
+`provider == "openai"` was routed to the in-repo driver
+(`soda_mmqc/agentic/openai_driver.py`), which called
+`chat.completions.create` without a schema. Benchmark runs on `openai` were
+therefore still subject to the confound described above, even after the
+harness client fixed it. The change:
+
+- `soda_mmqc/agentic/runner.py`: `client = session_client(provider)`;
+  `_openai_session_client` and its now-unused imports have been removed.
+- `soda_mmqc/agentic/openai_driver.py` has been deleted. The harness client
+  (`mmqc_harness/openai_session.py`) sends the session options'
+  `output_format` schema as a Responses `json_schema` text format and honours
+  `max_turns`. The driver's turn-ceiling tests have been removed along with
+  it.
+- Tests that stubbed `runner._openai_session_client` now stub
+  `runner.session_client`.
+
+**Comparability caveat.** The old driver also offered a `Read` tool scoped to
+the runtime. The harness client offers only `Skill`. Runs on `openai` from
+before and after this change therefore differ in two ways, the schema and
+the tool surface. Do not attribute a difference between them to the schema
+alone.

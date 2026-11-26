@@ -36,7 +36,6 @@ from mmqc_harness.pinning import (
 )
 from mmqc_harness.runtime import (
     ASSEMBLY_CLOSURE,
-    RuntimeLayout,
     effective_session_options,
     runtime_skill_set,
 )
@@ -50,11 +49,9 @@ from mmqc_harness.session import (
     TOOL_AUDIT_FILENAME,
     run_session,
     interactive_approver,
-    load_skill_file,
     session_client,
 )
 from mmqc_harness.skills import (
-    SKILL_FILENAME,
     load_skills,
     _read_json,
     select_versions,
@@ -498,11 +495,7 @@ def run_check_live(
                         layout, skills, defaults=defaults
                     )
                     options["model"] = model
-                    client = (
-                        _openai_session_client(layout, model)
-                        if provider == "openai"
-                        else session_client(provider)
-                    )
+                    client = session_client(provider)
                     prediction, recorder, audit = asyncio.run(
                         run_session(
                             layout,
@@ -622,30 +615,6 @@ def run_check_live(
 
 
 FAILURE_FILENAME = "failure.json"
-
-
-def _openai_session_client(layout: RuntimeLayout, model: str):
-    """Build the OpenAI-backed client for one assembled runtime.
-
-    Every assembled skill's description goes in; its *body* is handed over
-    only when the model invokes it, mirroring how the Agent SDK's `Skill`
-    tool behaves. Nothing tells the model which skill the entry point needs.
-    """
-    from soda_mmqc.agentic.openai_driver import RuntimeTools, make_openai_client
-
-    bodies, descriptions = {}, {}
-    for path in sorted(layout.skills_root.glob(f"*/{SKILL_FILENAME}")):
-        skill = load_skill_file(path)
-        bodies[path.parent.name] = skill["body"]
-        descriptions[path.parent.name] = skill["description"]
-
-    return make_openai_client(
-        bodies,
-        descriptions,
-        RuntimeTools(layout.root, layout.artifacts_root),
-        layout.orientation_path.read_text(encoding="utf-8"),
-        model=model,
-    )
 
 
 def _keep_failed_session(layout, example_dir: Path, exc: Exception, *, concurrency: int) -> None:

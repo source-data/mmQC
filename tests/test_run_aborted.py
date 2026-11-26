@@ -40,7 +40,7 @@ def _failing_with(monkeypatch, message: str) -> list[str]:
         raise RuntimeError(message)
 
     monkeypatch.setattr(runner, "run_session", fake_session)
-    monkeypatch.setattr(runner, "_openai_session_client", lambda layout, model: None)
+    monkeypatch.setattr(runner, "session_client", lambda provider: None)
     return calls
 
 
@@ -108,7 +108,7 @@ def _answering(monkeypatch, tmp_path: Path, *, fail_on: str | None = None) -> li
         return {"outputs": []}, _Recorder(), audit
 
     monkeypatch.setattr(runner, "run_session", fake_session)
-    monkeypatch.setattr(runner, "_openai_session_client", lambda layout, model: None)
+    monkeypatch.setattr(runner, "session_client", lambda provider: None)
     return calls
 
 
@@ -165,7 +165,7 @@ def test_a_failed_session_keeps_its_trace_audit_and_error(tmp_path: Path, monkey
         raise ValueError("The session's result is not JSON, which means it declined to answer")
 
     monkeypatch.setattr(runner, "run_session", fake_session)
-    monkeypatch.setattr(runner, "_openai_session_client", lambda layout, model: None)
+    monkeypatch.setattr(runner, "session_client", lambda provider: None)
     root, report = run_check_live(CHECKLIST, CHECK, output=tmp_path, examples=[example],
                                   concurrency=1)
     assert [e["status"] for e in report] == ["failed"]

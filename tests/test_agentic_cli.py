@@ -4008,101 +4008,6 @@ class TestHopsAreComparedAgainstTheVersionThatRan:
         )
 
 
-class TestTheTurnCeilingActuallyGoverns:
-    """`max_turns` parsed, validated, documented in two files and inert is
-    worse than not offering a cost ceiling at all."""
-
-    def _client(self, calls):
-        """A model that calls one harmless tool every turn, so the loop is
-        bounded only by the ceiling and never by the answer-in-chat nudge."""
-        from soda_mmqc.agentic.openai_driver import make_openai_client
-
-        class _Call:
-            id = "c1"
-            type = "function"
-
-            class function:
-                name = "Skill"
-                arguments = '{"name": "a"}'
-
-        class _Message:
-            tool_calls = [_Call()]
-            content = None
-            role = "assistant"
-
-        class _Choice:
-            message = _Message()
-
-        class _Response:
-            choices = [_Choice()]
-
-        class _Completions:
-            def create(self, **kwargs):
-                calls.append(kwargs)
-                return _Response()
-
-        class _Chat:
-            completions = _Completions()
-
-        class _Client:
-            chat = _Chat()
-
-        return make_openai_client, _Client
-
-    def test_the_session_option_overrides_the_module_ceiling(
-        self, tmp_path: Path, monkeypatch
-    ):
-        import soda_mmqc.agentic.openai_driver as ao
-
-        calls = []
-        make_openai_client, _Client = self._client(calls)
-        monkeypatch.setitem(
-            __import__("sys").modules, "openai",
-            type("m", (), {"OpenAI": _Client}),
-        )
-        tools = ao.RuntimeTools(tmp_path, tmp_path)
-        client = make_openai_client(
-            {"a": "body"}, {"a": "desc"}, tools, "orientation", model="m"
-        )
-        asyncio.run(_drain(client([{"kind": "text", "text": "go"}], {"max_turns": 3})))
-        assert len(calls) == 3, (
-            f"ran {len(calls)} turns; the ceiling from model-defaults.yaml "
-            "was ignored"
-        )
-
-    def test_the_module_ceiling_is_the_fallback(
-        self, tmp_path: Path, monkeypatch
-    ):
-        import soda_mmqc.agentic.openai_driver as ao
-
-        calls = []
-        make_openai_client, _Client = self._client(calls)
-        monkeypatch.setitem(
-            __import__("sys").modules, "openai",
-            type("m", (), {"OpenAI": _Client}),
-        )
-        tools = ao.RuntimeTools(tmp_path, tmp_path)
-        client = make_openai_client(
-            {"a": "body"}, {"a": "desc"}, tools, "orientation",
-            model="m", max_turns=2,
-        )
-        asyncio.run(_drain(client([{"kind": "text", "text": "go"}], {})))
-        assert len(calls) == 2
-
-    def test_the_real_checklist_ceiling_reaches_the_session_options(
-        self, tmp_path: Path
-    ):
-        """End to end: the file says 40, the options carry 40."""
-        defaults = load_model_defaults(FIG_CHECKLIST_DIR)
-        assert defaults.session["max_turns"] == 40
-
-
-async def _drain(agen):
-    async for _ in agen:
-        pass
-
-
-@requires_subpanel_figure
 class TestUnpinnedRunsDoNotOverwriteTheBaseline:
     """`--unpin X --versions v2` expands to exactly *one* SkillSet. Choosing
     the output directory by set count rather than by label wrote that variant
@@ -4125,7 +4030,7 @@ class TestUnpinnedRunsDoNotOverwriteTheBaseline:
             )
 
         monkeypatch.setattr(runner, "run_session", fake_session)
-        monkeypatch.setattr(runner, "_openai_session_client", lambda l, m: None)
+        monkeypatch.setattr(runner, "session_client", lambda provider: None)
         return seen
 
     def test_a_single_variant_gets_its_own_directory(
@@ -4222,7 +4127,7 @@ class TestASessionNeedsNoFilesystem:
             return _valid_prediction(), _Recorder(), _Audit()
 
         monkeypatch.setattr(runner, "run_session", fake_run_agent_session)
-        monkeypatch.setattr(runner, "_openai_session_client", lambda l, m: None)
+        monkeypatch.setattr(runner, "session_client", lambda provider: None)
 
         _, report = run_check_live(
             "fig-checklist",
@@ -4498,7 +4403,7 @@ class TestEveryAxisIsADirectory:
             )
 
         monkeypatch.setattr(runner, "run_session", fake_session)
-        monkeypatch.setattr(runner, "_openai_session_client", lambda l, m: None)
+        monkeypatch.setattr(runner, "session_client", lambda provider: None)
         return seen
 
     def test_a_plain_run_still_has_both_levels(self, tmp_path: Path, stub_session):
@@ -4675,7 +4580,7 @@ class TestAnInterruptedRunResumes:
             )
 
         monkeypatch.setattr(runner, "run_session", fake_session)
-        monkeypatch.setattr(runner, "_openai_session_client", lambda l, m: None)
+        monkeypatch.setattr(runner, "session_client", lambda provider: None)
         return calls
 
     def test_an_existing_prediction_is_not_run_again(
