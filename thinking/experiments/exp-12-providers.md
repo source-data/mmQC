@@ -96,6 +96,30 @@ run split across branches:
   nothing of its own), so that one branch carries both providers from then on.
   That is the author's call, not part of the experiment.
 
+### Proposed: a branch of its own (2026-11-26, not done)
+
+Discussed with the author: exp-12 may get its own branch instead of running
+from `agentic-openai`. Nothing has been branched; this records the proposal.
+
+- **Name**: `exp-12-providers`.
+- **Cut from** `agentic-openai` at `ae1f0a117`, the commit that preregistered
+  this note. The hypothesis then precedes every runs commit in the branch's
+  history.
+- **What goes there**: every exp-12 change (the run script, recording in
+  `openai` sessions, the price table, the notebook, the runs and findings),
+  so that work continuing on `agentic` or `agentic-openai` cannot change
+  what exp-12 ran.
+- **Guard**: `run.py` records the branch and HEAD and refuses a dirty tree or
+  any other branch.
+- **Fixes from elsewhere**: a harness fix the run needs is made on
+  `agentic-openai`, cherry-picked before the run, and recorded in Runs.
+  Nothing is picked up once the run has started.
+- **P0 parity**: compares `agentic` with `exp-12-providers` instead of
+  `agentic-openai`.
+- **Push** to `origin`. **After the run**, whether to merge, and into which
+  branch, is the author's call; the branch is kept as the record of what ran.
+  This would replace the fast-forward of `agentic` proposed above.
+
 ### Pins
 
 Every model is named exactly; no alias. The OpenAI line-up is the one
