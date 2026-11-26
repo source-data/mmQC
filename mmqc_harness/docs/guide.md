@@ -105,7 +105,7 @@ ExampleContent(
 
 `runtime_session(...)` does the same as a context manager, and removes the runtime on exit, including after an error. `keep=True` keeps it for inspection.
 
-**3. Decide the session's options.** `session_options(layout)` is the permission profile (section 4). `effective_session_options(layout, skills, defaults=…)` adds the checklist's defaults, such as `max_turns` from `model-defaults.yaml`. Set `options["model"]` yourself, usually `load_model_defaults(checklist).model_for("openai")`. `run_session(..., provider=...)` picks the runtime: `"openai"` (the default, `mmqc_harness.openai_session`) or `"claude-sdk"` (needs the `claude` extra).
+**3. Decide the session's options.** `session_options(layout)` is the permission profile (section 4). `effective_session_options(layout, skills, defaults=…)` adds the checklist's defaults, such as `max_turns` (or, for OpenAI, `reasoning_effort`: `low`, `medium`, `high`) from `model-defaults.yaml`. Set `options["model"]` yourself, usually `load_model_defaults(checklist).model_for("openai")`. `run_session(..., provider=...)` picks the runtime: `"openai"` (the default, `mmqc_harness.openai_session`) or `"claude-sdk"` (needs the `claude` extra).
 
 **4. Run it.** `run_session(layout, options=options)` is a coroutine:
 1. It records a fingerprint of every image it will send, before sending anything.

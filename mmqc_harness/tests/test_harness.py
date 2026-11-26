@@ -508,6 +508,19 @@ def test_an_openai_session_that_never_answers_is_refused(checklist, content, tmp
     assert len(api.requests) == 2
 
 
+def test_an_openai_session_sends_the_reasoning_effort_it_is_given(checklist, content, tmp_path, scripted_openai):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    answer = json.dumps({"verdict": "pass"})
+    api = scripted_openai(_turn(1, content=answer), _turn(2, content=answer))
+    options = {**session_options(layout), "model": "gpt-test"}
+    asyncio.run(run_session(layout, options=options))
+    _, _, audit = asyncio.run(run_session(layout, options={**options, "reasoning_effort": "high"}))
+
+    assert "reasoning" not in api.requests[0], "no effort given: the model's own default"
+    assert api.requests[1]["reasoning"] == {"effort": "high"}
+    assert audit.session_info["reasoning_effort"] == "high"
+
+
 def test_an_openai_session_needs_a_model(checklist, content, tmp_path, scripted_openai):
     layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
     scripted_openai()

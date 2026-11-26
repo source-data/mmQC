@@ -358,7 +358,9 @@ def _extract_session_info(message: Any) -> Optional[Dict[str, Any]]:
     source = data if isinstance(data, Mapping) else message
     return {
         key: get(source, key)
-        for key in ("tools", "skills", "model", "permissionMode", "cwd")
+        for key in (
+            "tools", "skills", "model", "reasoning_effort", "permissionMode", "cwd"
+        )
         if get(source, key) is not None
     }
 

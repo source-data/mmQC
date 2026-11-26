@@ -10,6 +10,7 @@ All notable changes to this project will be documented here.
 - `instruction=` on `assemble_runtime` and `runtime_session`: the text that opens the session's request, in place of mmQC's "Apply the `<entry>` check …". It is sent verbatim; an empty one is refused. `RuntimeLayout.instruction`, `.instruction_source` and `.instruction_sha256`; the audit records source and hash under `instruction`.
 
 - `mmqc_harness.openai_session.openai_client`: an OpenAI runtime for `run_session`. It uses the Responses API, statelessly (`store=False`, encrypted reasoning sent back each turn): Chat Completions refuses function tools together with reasoning on newer models. Same sealed runtime and contract as the Agent SDK path: skills discovered from `.claude/skills`, one `Skill` tool, operator hooks honoured, the entry point's schema as strict structured output, `max_turns` enforced, and turns and token usage recorded (cost is left unreported, not zero).
+- `reasoning_effort` in the OpenAI session's options (from the caller or `model-defaults.yaml`'s `session`): sent as the Responses API's `reasoning.effort` and recorded in the audit's session info. Absent, the model's default applies.
 - `session_client(provider)`, `PROVIDERS`, `DEFAULT_PROVIDER`, and `provider=` on `run_session`.
 - Each turn in the audit (`tool_audit.json` `turns`) carries its own token `usage` where the runtime reports it (the OpenAI runtime does), so a context's growth over a session can be plotted.
 

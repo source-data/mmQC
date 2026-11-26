@@ -279,8 +279,9 @@ async def openai_client(
 
     The ``client`` contract of :func:`mmqc_harness.session.run_session`. The
     options it reads: ``cwd`` (the runtime), ``model`` (required),
-    ``skills`` (the pool), ``max_turns``, ``output_format`` and
-    ``hooks["PreToolUse"]``. The SDK-only keys are ignored.
+    ``skills`` (the pool), ``max_turns``, ``reasoning_effort`` (sent as
+    ``reasoning.effort``; the model's default when absent), ``output_format``
+    and ``hooks["PreToolUse"]``. The SDK-only keys are ignored.
 
     Raises:
         ValueError: If the options name no model or no runtime.
@@ -303,6 +304,7 @@ async def openai_client(
     hooks = (options.get("hooks") or {}).get("PreToolUse") or []
     turn_ceiling = int(options.get("max_turns") or OPENAI_MAX_TURNS)
     text_format = _text_format(options)
+    effort = options.get("reasoning_effort")
 
     yield {
         "subtype": "init",
@@ -310,6 +312,7 @@ async def openai_client(
             "tools": [SKILL_TOOL],
             "skills": sorted(skills),
             "model": model,
+            "reasoning_effort": effort,
             "cwd": str(root),
         },
     }
@@ -326,6 +329,8 @@ async def openai_client(
         # nothing is stored; other models return none, and this is harmless.
         "include": ["reasoning.encrypted_content"],
     }
+    if effort:
+        request["reasoning"] = {"effort": effort}
     if text_format is not None:
         request["text"] = {"format": text_format}
 
