@@ -46,6 +46,16 @@ INTERMEDIATES_DIRNAME = "intermediates"
 #: Name of the file holding one example's final leaf JSON.
 PREDICTION_FILENAME = "prediction.json"
 
+#: The largest PDF a session is sent, in bytes.
+#:
+#: Above about 19 MB (25 MB once base64-encoded) the Claude Code CLI under the
+#: Agent SDK drops a document block without a word: the session runs, and the
+#: model answers that nothing was attached. Measured on 2026-11-26 with
+#: claude-agent-sdk 0.2.165, one-page PDFs padded to size: 18.5 MB arrived,
+#: 19.5 MB did not. The API itself takes more; this is the CLI's ceiling. A
+#: session over it is refused before it starts rather than run blind.
+MAX_DOCUMENT_BYTES = 18_000_000
+
 #: Tool inputs longer than this are recorded by shape rather than in full.
 #:
 #: The one that matters is the structured answer: the session passes it back
@@ -487,7 +497,8 @@ async def run_session(
 
     Raises:
         ValueError: If the session wrote no prediction, or wrote one that
-            does not satisfy the leaf schema.
+            does not satisfy the leaf schema; or, before anything is sent, if
+            a document is over :data:`MAX_DOCUMENT_BYTES`.
     """
     intermediates = layout.artifacts_root / INTERMEDIATES_DIRNAME
     recorder = SkillTraceRecorder(
@@ -497,6 +508,16 @@ async def run_session(
     # Before anything is sent, so a session that fails still records what
     # the model was shown.
     audit.note_inputs(image_fingerprints(layout.input_parts, layout.root))
+    oversized = [
+        f for f in audit.inputs
+        if f["kind"] == "document" and f["bytes"] > MAX_DOCUMENT_BYTES
+    ]
+    if oversized:
+        raise ValueError(
+            f"a document over {MAX_DOCUMENT_BYTES:,} bytes would be dropped "
+            "without notice by the CLI the session runs in; got "
+            + ", ".join(f"{f['source']} ({f['bytes']:,} bytes)" for f in oversized)
+        )
     audit.note_orientation(
         {"source": layout.orientation_source,
          "sha256": layout.orientation_sha256}

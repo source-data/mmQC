@@ -605,15 +605,123 @@ def test_the_session_records_what_the_model_was_shown(checklist, content, tmp_pa
     client = _client({"result": json.dumps({"verdict": "pass"})})
     _, _, audit = asyncio.run(run_session(layout, client=client))
     assert audit.inputs == [{
+        "kind": "image",
         "part": 1,
         "source": "inline" if inline else "input/figure.png",
         "media_type": "image/png",
         "bytes": len(PNG),
-        "dimensions": [1, 1],
         "sha256": hashlib.sha256(PNG).hexdigest(),
+        "dimensions": [1, 1],
     }]
     recorded = json.loads(audit.path.read_text(encoding="utf-8"))
     assert recorded["inputs"] == audit.inputs
+
+
+# --- a PDF the provider reads itself -----------------------------------------
+
+# A one-page PDF, empty but well formed: enough for every check on this side,
+# which never opens the document -- the provider does.
+PDF = (
+    b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+    b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+    b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>endobj\n"
+    b"trailer<</Root 1 0 R>>\n%%EOF\n"
+)
+
+
+def _with_pdf(content: ExampleContent, *, inline: bool) -> ExampleContent:
+    if inline:
+        part = {"kind": "document", "media_type": "application/pdf", "data": PDF}
+    else:
+        (content.source_root / "manuscript.pdf").write_bytes(PDF)
+        part = {"kind": "document", "path": "manuscript.pdf"}
+    parts = ({"kind": "text", "text": "The manuscript:"}, part)
+    return ExampleContent(**{**vars(content), "parts": parts})
+
+
+@pytest.mark.parametrize("inline", [False, True], ids=["staged", "inline"])
+def test_a_pdf_is_sent_as_a_document_block(checklist, content, tmp_path, inline):
+    layout = assemble_runtime(checklist, "do-toy", _with_pdf(content, inline=inline), root=tmp_path / "rt")
+    if not inline:
+        assert layout.input_parts[1] == {"kind": "document", "path": "input/manuscript.pdf"}
+    block = render_anthropic(layout.input_parts, layout.root)[1]
+    assert block["type"] == "document"
+    assert block["source"]["type"] == "base64"
+    assert block["source"]["media_type"] == "application/pdf"
+    assert base64.b64decode(block["source"]["data"]) == PDF
+
+
+@pytest.mark.parametrize("inline", [False, True], ids=["staged", "inline"])
+def test_a_pdf_is_sent_to_openai_as_a_file_part(checklist, content, tmp_path, inline):
+    from mmqc_harness.render import render_openai
+
+    layout = assemble_runtime(checklist, "do-toy", _with_pdf(content, inline=inline), root=tmp_path / "rt")
+    part = render_openai(layout.input_parts, layout.root)[1]
+    assert part["type"] == "file"
+    assert part["file"]["filename"] == ("document-1.pdf" if inline else "manuscript.pdf")
+    prefix = "data:application/pdf;base64,"
+    assert part["file"]["file_data"].startswith(prefix)
+    assert base64.b64decode(part["file"]["file_data"][len(prefix):]) == PDF
+
+
+def test_only_a_pdf_is_a_document(tmp_path):
+    from mmqc_harness.render import document_bytes
+
+    with pytest.raises(ValueError, match="is a PDF"):
+        document_bytes({"kind": "document", "media_type": "text/html", "data": b"<p>"}, tmp_path)
+    with pytest.raises(ValueError, match="do not open as a PDF"):
+        document_bytes({"kind": "document", "media_type": "application/pdf", "data": PNG}, tmp_path)
+    (tmp_path / "figure.png").write_bytes(PNG)
+    with pytest.raises(ValueError, match="is a PDF"):
+        document_bytes({"kind": "document", "path": "figure.png"}, tmp_path)
+    with pytest.raises(ValueError, match="exactly one"):
+        document_bytes({"kind": "document"}, tmp_path)
+
+
+@pytest.mark.parametrize("inline", [False, True], ids=["staged", "inline"])
+def test_the_session_records_the_pdf_it_sent(checklist, content, tmp_path, inline):
+    import hashlib
+
+    layout = assemble_runtime(checklist, "do-toy", _with_pdf(content, inline=inline), root=tmp_path / "rt")
+    client = _client({"result": json.dumps({"verdict": "pass"})})
+    _, _, audit = asyncio.run(run_session(layout, client=client))
+    assert audit.inputs == [{
+        "kind": "document",
+        "part": 1,
+        "source": "inline" if inline else "input/manuscript.pdf",
+        "media_type": "application/pdf",
+        "bytes": len(PDF),
+        "sha256": hashlib.sha256(PDF).hexdigest(),
+    }]
+
+
+def test_a_pdf_the_cli_would_drop_is_refused(checklist, content, tmp_path, monkeypatch):
+    from mmqc_harness import session
+
+    monkeypatch.setattr(session, "MAX_DOCUMENT_BYTES", len(PDF) - 1)
+    layout = assemble_runtime(checklist, "do-toy", _with_pdf(content, inline=True), root=tmp_path / "rt")
+    sent = []
+
+    async def client(parts, options):
+        sent.append(parts)
+        yield {"result": json.dumps({"verdict": "pass"})}
+
+    with pytest.raises(ValueError, match="dropped without notice"):
+        asyncio.run(run_session(layout, client=client))
+    assert not sent, "refused before anything is sent"
+
+
+def test_the_cache_key_follows_an_inline_pdf(checklist, content, tmp_path):
+    def key(data, name):
+        example = _with_pdf(content, inline=True)
+        parts = (example.parts[0], {**example.parts[1], "data": data})
+        example = ExampleContent(**{**vars(example), "parts": parts})
+        layout = assemble_runtime(checklist, "do-toy", example, root=tmp_path / name)
+        return session_cache_key(layout, model="m", options=session_options(layout))
+
+    same = key(PDF, "a")
+    assert same == key(PDF, "b")
+    assert same != key(PDF + b"%changed\n", "c")
 
 
 # --- publishing a production checklist, and loading it back ------------------

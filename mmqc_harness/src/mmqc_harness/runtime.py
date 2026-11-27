@@ -332,7 +332,10 @@ class ExampleContent:
     #: What the example is, in order, as provider-neutral parts:
     #: ``{"kind": "text", "text": str}``, ``{"kind": "image", "path": str}``,
     #: or an image carrying its bytes,
-    #: ``{"kind": "image", "media_type": str, "data": bytes}``.
+    #: ``{"kind": "image", "media_type": str, "data": bytes}``; and a PDF the
+    #: provider reads itself, named or carried the same way,
+    #: ``{"kind": "document", "path": str}`` or
+    #: ``{"kind": "document", "media_type": "application/pdf", "data": bytes}``.
     parts: Tuple[Mapping[str, Any], ...]
     #: Files that accompany the content without being sent: role to a path,
     #: ``None``, or a list of paths. Named in ``input/inputs.json``.
@@ -414,14 +417,14 @@ def _rebase_into_input(value: Any) -> Any:
 def _rebase_parts(
     parts: Sequence[Mapping[str, Any]]
 ) -> Tuple[Mapping[str, Any], ...]:
-    """Rebase image paths onto the runtime; everything else passes through.
+    """Rebase image and document paths onto the runtime; the rest passes.
 
-    An image carrying its bytes has no path to rebase: it travels in the
+    A part carrying its bytes has no path to rebase: it travels in the
     request and is never written into the runtime.
     """
     rebased: List[Mapping[str, Any]] = []
     for part in parts:
-        if part["kind"] == "image" and "path" in part:
+        if part["kind"] in ("image", "document") and "path" in part:
             rebased.append({**part, "path": _rebase_into_input(part["path"])})
         else:
             rebased.append(dict(part))
@@ -929,15 +932,18 @@ def session_cache_key(
             layout.instruction.encode("utf-8")
         ).hexdigest(),
     }
-    # Images carried in the request are not files in the runtime. Added only
-    # when present, so a key for an all-file example is what it always was.
-    inline = [
-        hashlib.sha256(part["data"]).hexdigest()
-        for part in layout.input_parts
-        if part.get("kind") == "image" and "data" in part
-    ]
-    if inline:
-        parts["inline_images"] = inline
+    # Images and documents carried in the request are not files in the
+    # runtime. Added only when present, so a key for an all-file example is
+    # what it always was.
+    for kind, field in (("image", "inline_images"),
+                        ("document", "inline_documents")):
+        inline = [
+            hashlib.sha256(part["data"]).hexdigest()
+            for part in layout.input_parts
+            if part.get("kind") == kind and "data" in part
+        ]
+        if inline:
+            parts[field] = inline
     return hashlib.sha256(
         json.dumps(parts, sort_keys=True).encode()
     ).hexdigest()
