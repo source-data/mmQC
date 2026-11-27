@@ -9,7 +9,12 @@ All notable changes to this project will be documented here.
 - `RuntimeLayout.orientation_source` and `.orientation_sha256`; the audit (`tool_audit.json`) records both under `orientation`.
 - `instruction=` on `assemble_runtime` and `runtime_session`: the text that opens the session's request, in place of mmQC's "Apply the `<entry>` check …". It is sent verbatim; an empty one is refused. `RuntimeLayout.instruction`, `.instruction_source` and `.instruction_sha256`; the audit records source and hash under `instruction`.
 
+- A `document` part: a PDF sent as the file itself, named (`{"kind": "document", "path": str}`) or carried (`{"kind": "document", "media_type": "application/pdf", "data": bytes}`). `render_anthropic` sends it as a `document` block and `render_openai` as a `file` part, so the provider extracts each page's text and renders each page. Only PDF is accepted, checked by media type and by the bytes' `%PDF-` header. `render.document_bytes` returns what is sent.
+- `session.MAX_DOCUMENT_BYTES` (18 MB): `run_session` refuses a document over it before anything is sent, because the Claude Code CLI under the Agent SDK drops a larger one without notice (measured: 18.5 MB arrives, 19.5 MB does not).
+
 ### Changed
+- `image_fingerprints` also records document parts, and every entry now has a `kind` (`image` or `document`); `dimensions` is recorded for images only. The audit's `inputs` change accordingly.
+- `session_cache_key` adds `inline_documents`, the SHA-256 of each PDF carried in the request, when there is one; keys for examples without one are unchanged.
 - `session_cache_key` includes the SHA-256 of the runtime's `CLAUDE.md` and of the opening instruction. Keys computed before this change no longer match, including for runs on the default template.
 
 ## [0.1.0] - Unreleased

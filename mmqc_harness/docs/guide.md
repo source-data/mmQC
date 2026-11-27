@@ -131,7 +131,7 @@ Content is a short list of provider-neutral **parts**:
 | `{"kind": "image", "path": str}` | an image file, relative to `source_root`; it is staged, then read and encoded when the request is built |
 | `{"kind": "image", "media_type": str, "data": bytes}` | an image carried as bytes; it travels in the request and is never written into the runtime |
 
-An image part names a file or carries bytes, exactly one of the two. `render.render_anthropic` and `render.render_openai` turn parts into each provider's content blocks. The vocabulary is closed on purpose: a new kind is a deliberate change to the renderers.
+An image part names a file or carries bytes, exactly one of the two. `render.render_anthropic` and `render.render_openai` turn parts into each provider's content blocks. A `document` part is a PDF, named or carried the same way (`{"kind": "document", "path": ...}` or `{"kind": "document", "media_type": "application/pdf", "data": ...}`). It is sent as the file itself, an Anthropic `document` block or an OpenAI `file` part, and the provider reads it: each page's text beside an image of the page. Nothing is extracted on this side, and only PDF is accepted. The vocabulary is closed on purpose: a new kind is a deliberate change to the renderers.
 
 ### Figures
 
