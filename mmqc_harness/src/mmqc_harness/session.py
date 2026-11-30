@@ -46,14 +46,18 @@ INTERMEDIATES_DIRNAME = "intermediates"
 #: Name of the file holding one example's final leaf JSON.
 PREDICTION_FILENAME = "prediction.json"
 
-#: The largest PDF a session is sent, in bytes.
+#: The most a ``claude-sdk`` session carrying a PDF is sent, in bytes: the
+#: documents and images of its message together.
 #:
 #: Above about 19 MB (25 MB once base64-encoded) the Claude Code CLI under the
-#: Agent SDK drops a document block without a word: the session runs, and the
+#: Agent SDK drops document blocks without a word: the session runs, and the
 #: model answers that nothing was attached. Measured on 2026-11-26 with
-#: claude-agent-sdk 0.2.165, one-page PDFs padded to size: 18.5 MB arrived,
-#: 19.5 MB did not. The API itself takes more; this is the CLI's ceiling. A
-#: session over it is refused before it starts rather than run blind.
+#: claude-agent-sdk 0.2.165, one-page PDFs padded to size: one PDF of 18.5 MB
+#: arrived, 19.5 MB did not; two of 15 MB each in one message were both
+#: dropped, so the ceiling is on the message, not on each document. Whether
+#: images count was not measured; they are counted, as a precaution. The API
+#: itself takes more; this is the CLI's ceiling. A session over it is refused
+#: before it starts rather than run blind.
 MAX_DOCUMENT_BYTES = 18_000_000
 
 #: Tool inputs longer than this are recorded by shape rather than in full.
@@ -498,8 +502,8 @@ async def run_session(
     Raises:
         ValueError: If the session wrote no prediction, or wrote one that
             does not satisfy the leaf schema; or, before anything is sent, if
-            a ``claude-sdk`` session's document is over
-            :data:`MAX_DOCUMENT_BYTES`.
+            a ``claude-sdk`` session carries a document and its documents
+            and images together are over :data:`MAX_DOCUMENT_BYTES`.
     """
     intermediates = layout.artifacts_root / INTERMEDIATES_DIRNAME
     recorder = SkillTraceRecorder(
@@ -511,17 +515,18 @@ async def run_session(
     audit.note_inputs(image_fingerprints(layout.input_parts, layout.root))
     # The CLI's ceiling, so only a session that runs in the CLI is held to
     # it. The OpenAI API's own limits are not measured here.
-    oversized = [
-        f for f in audit.inputs
-        if provider == PROVIDER_CLAUDE_SDK
-        and f["kind"] == "document" and f["bytes"] > MAX_DOCUMENT_BYTES
-    ]
-    if oversized:
-        raise ValueError(
-            f"a document over {MAX_DOCUMENT_BYTES:,} bytes would be dropped "
-            "without notice by the CLI the session runs in; got "
-            + ", ".join(f"{f['source']} ({f['bytes']:,} bytes)" for f in oversized)
-        )
+    if provider == PROVIDER_CLAUDE_SDK and any(
+        f["kind"] == "document" for f in audit.inputs
+    ):
+        total = sum(f["bytes"] for f in audit.inputs)
+        if total > MAX_DOCUMENT_BYTES:
+            raise ValueError(
+                f"documents and images over {MAX_DOCUMENT_BYTES:,} bytes in "
+                "all would be dropped without notice by the CLI the session "
+                f"runs in; got {total:,} bytes: "
+                + ", ".join(f"{f['source']} ({f['bytes']:,})"
+                            for f in audit.inputs)
+            )
     audit.note_orientation(
         {"source": layout.orientation_source,
          "sha256": layout.orientation_sha256}

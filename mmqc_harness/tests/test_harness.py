@@ -711,6 +711,29 @@ def test_a_pdf_the_cli_would_drop_is_refused(checklist, content, tmp_path, monke
     assert not sent, "refused before anything is sent"
 
 
+def test_the_cli_ceiling_is_on_the_message_not_each_document(checklist, content, tmp_path, monkeypatch):
+    from mmqc_harness import session
+
+    # Each PDF is under the ceiling; the two together are not.
+    monkeypatch.setattr(session, "MAX_DOCUMENT_BYTES", len(PDF) + len(PDF) // 2)
+    example = _with_pdf(content, inline=True)
+    example = ExampleContent(**{**vars(example), "parts": example.parts + (example.parts[1],)})
+    layout = assemble_runtime(checklist, "do-toy", example, root=tmp_path / "rt")
+    client = _client({"result": json.dumps({"verdict": "pass"})})
+    with pytest.raises(ValueError, match="in all would be dropped"):
+        asyncio.run(run_session(layout, client=client, provider="claude-sdk"))
+
+
+def test_images_alone_are_not_held_to_the_cli_ceiling(checklist, content, tmp_path, monkeypatch):
+    from mmqc_harness import session
+
+    monkeypatch.setattr(session, "MAX_DOCUMENT_BYTES", 0)
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    client = _client({"result": json.dumps({"verdict": "pass"})})
+    prediction, _, _ = asyncio.run(run_session(layout, client=client, provider="claude-sdk"))
+    assert prediction == {"verdict": "pass"}
+
+
 def test_an_openai_session_sends_the_pdf_as_an_input_file(
     checklist, content, tmp_path, scripted_openai, monkeypatch
 ):

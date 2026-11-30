@@ -156,7 +156,7 @@ A manuscript is sent either as text or as the PDF itself.
 - **As text.** Convert it to HTML with `mmqc_utils.document_to_html` and send the HTML as a text part. The conversion removes images and empty elements, so the model sees the text, not embedded pictures.
 - **As a PDF.** Send a `document` part. The provider extracts each page's text and renders each page as an image, and the model reads both; nothing is extracted or converted on this side. Use it when text extracted locally comes out garbled: in one application, 211 of 1,350 reviews written from locally extracted text complained about it. Expect more input tokens than for the text alone, since every page is also an image.
 
-**Size.** A `claude-sdk` session refuses a document over `session.MAX_DOCUMENT_BYTES` (18 MB) with a `ValueError`, before anything is sent. The Claude Code CLI under the Agent SDK drops a larger one without notice: the session runs, and the model answers that nothing was attached. This was measured with claude-agent-sdk 0.2.165 on padded one-page PDFs: 18.5 MB arrived, 19.5 MB did not. The API itself takes more; this is the CLI's ceiling, so an OpenAI session is not held to it. The OpenAI API has limits of its own, not measured here; an HTTP API is expected to reject a request over them rather than drop part of it. The harness does not shrink a PDF: reduce a larger one, and check the copy, before sending it.
+**Size.** A `claude-sdk` session that carries a document refuses, with a `ValueError` and before anything is sent, a message whose documents and images together are over `session.MAX_DOCUMENT_BYTES` (18 MB). The Claude Code CLI under the Agent SDK drops the documents of a larger message without notice: the session runs, and the model answers that nothing was attached. This was measured with claude-agent-sdk 0.2.165 on padded one-page PDFs: one of 18.5 MB arrived, one of 19.5 MB did not, and two of 15 MB each in the same message were both dropped. Splitting a PDF therefore does not help. Images were not measured; they are counted as a precaution. The API itself takes more; this is the CLI's ceiling, so an OpenAI session is not held to it. The OpenAI API has limits of its own, not measured here; an HTTP API is expected to reject a request over them rather than drop part of it. The harness does not shrink a PDF: reduce a larger one, and check the copy, before sending it.
 
 ### Supporting files
 
@@ -203,7 +203,7 @@ The profile is **not configurable**. A checklist's `model-defaults.yaml` may set
 **The fingerprint** lets you check later what the model saw without keeping the image: re-convert the source with `figure_image_part` and compare the SHA-256. A mismatch means the source or a library underneath (ImageMagick, the JPEG encoder) has changed. A document is sent unconverted, so its SHA-256 is the PDF file's own.
 
 **Failures.** `run_session` raises `ValueError` when:
-- a `claude-sdk` session's document is over `MAX_DOCUMENT_BYTES` (checked before anything is sent; see [Documents](#documents));
+- a `claude-sdk` session carries a document, and its documents and images together are over `MAX_DOCUMENT_BYTES` (checked before anything is sent; see [Documents](#documents));
 - the session ends without an answer;
 - the answer is not JSON, which is how a model declining to answer within the schema shows up;
 - the answer does not satisfy the schema.
