@@ -332,6 +332,69 @@ def test_the_session_has_one_tool_and_no_way_out(checklist, content, tmp_path):
     assert options["output_format"] == {"type": "json_schema", "schema": SCHEMA}
 
 
+# --- the web, when the caller grants it --------------------------------------
+
+
+def test_the_web_grant_adds_search_and_fetch_and_nothing_else(checklist, content, orientation, tmp_path):
+    plain = session_options(assemble_runtime(checklist, "do-toy", content, root=tmp_path / "a"))
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "b",
+                              orientation=orientation, web=True)
+    assert layout.web
+    options = session_options(layout)
+    assert options["tools"] == ["Skill", "WebSearch", "WebFetch"]
+    assert options["allowed_tools"] == ["Skill", "WebSearch", "WebFetch"]
+    assert set(options["disallowed_tools"]) == set(AGENTIC_FORBIDDEN_TOOLS) - {"WebSearch", "WebFetch"}
+    changed = {k for k in options if k not in ("cwd", "skills", "env") and options[k] != plain[k]}
+    assert changed == {"tools", "allowed_tools", "disallowed_tools"}
+
+
+def test_the_web_needs_an_orientation_of_the_callers(checklist, content, tmp_path):
+    root = tmp_path / "rt"
+    with pytest.raises(ValueError, match="needs an orientation"):
+        assemble_runtime(checklist, "do-toy", content, root=root, web=True)
+    assert not root.exists()
+
+
+def test_the_cache_key_follows_the_web_grant(checklist, content, orientation, tmp_path):
+    def key(name, web):
+        layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / name,
+                                  orientation=orientation, web=web)
+        return session_cache_key(layout, model="m", options=session_options(layout))
+
+    assert key("a", False) == key("b", False)
+    assert key("c", True) == key("d", True)
+    assert key("e", True) != key("f", False)
+
+
+def test_the_audit_records_the_web_grant(checklist, content, orientation, tmp_path):
+    for web in (False, True):
+        layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / f"rt-{web}",
+                                  orientation=orientation, web=web)
+        client = _client({"result": json.dumps({"verdict": "pass"})})
+        _, _, audit = asyncio.run(run_session(layout, client=client, provider="claude-sdk"))
+        assert json.loads(audit.path.read_text(encoding="utf-8"))["web"] is web
+
+
+def test_the_web_is_refused_off_claude_sdk(checklist, content, orientation, tmp_path):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt",
+                              orientation=orientation, web=True)
+    sent = []
+
+    async def client(parts, options):
+        sent.append(parts)
+        yield {"result": json.dumps({"verdict": "pass"})}
+
+    with pytest.raises(ValueError, match="claude-sdk provider only"):
+        asyncio.run(run_session(layout, client=client, provider="openai"))
+    assert not sent, "refused before anything is sent"
+
+
+def test_the_runtime_session_passes_the_web_grant(checklist, content, orientation, tmp_path):
+    with runtime_session(checklist, "do-toy", content, root=tmp_path / "rt",
+                         orientation=orientation, web=True) as layout:
+        assert "WebSearch" in session_options(layout)["tools"]
+
+
 def test_the_content_renders_for_anthropic(checklist, content, tmp_path):
     layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
     blocks = render_anthropic(layout.input_parts, layout.root)

@@ -115,6 +115,7 @@ def runtime_session(
     assembly: str = ASSEMBLY_CLOSURE,
     orientation: Optional[Path] = None,
     instruction: Optional[str] = None,
+    web: bool = False,
 ) -> Iterator[RuntimeLayout]:
     """Assemble a runtime, yield it, and remove it afterwards.
 
@@ -127,6 +128,7 @@ def runtime_session(
     layout = assemble_runtime(
         checklist_dir, check, content, root=root, parent=parent, pins=pins,
         assembly=assembly, orientation=orientation, instruction=instruction,
+        web=web,
     )
     try:
         yield layout
@@ -494,6 +496,8 @@ async def run_session(
 
     ``provider`` picks the runtime (:data:`PROVIDERS`; OpenAI by default) and
     ``options["model"]`` the model. ``client`` overrides both, for tests.
+    Pass ``provider`` even with a ``client``: the checks that depend on the
+    runtime (the CLI's document ceiling, the web grant) read it.
 
     The prediction is read from the artifacts directory and **validated
     before it is returned**, so an invalid output fails before any caller can
@@ -503,7 +507,8 @@ async def run_session(
         ValueError: If the session wrote no prediction, or wrote one that
             does not satisfy the leaf schema; or, before anything is sent, if
             a ``claude-sdk`` session carries a document and its documents
-            and images together are over :data:`MAX_DOCUMENT_BYTES`.
+            and images together are over :data:`MAX_DOCUMENT_BYTES`; or if
+            the layout grants the web and the provider is not ``claude-sdk``.
     """
     intermediates = layout.artifacts_root / INTERMEDIATES_DIRNAME
     recorder = SkillTraceRecorder(
@@ -535,6 +540,13 @@ async def run_session(
         {"source": layout.instruction_source,
          "sha256": layout.instruction_sha256}
     )
+    audit.note_web(layout.web)
+    if layout.web and provider != PROVIDER_CLAUDE_SDK:
+        # The OpenAI session would run without them, silently.
+        raise ValueError(
+            "web=True is supported on the claude-sdk provider only; "
+            f"got provider={provider!r}"
+        )
     run = client or session_client(provider)
     options = dict(options if options is not None else session_options(layout))
     options["hooks"] = {
@@ -659,6 +671,8 @@ class ToolAuditLog:
         #: The text that opened the request: "default" or "caller", and its
         #: SHA-256. The text itself is on the layout.
         self.instruction: Dict[str, Any] = {}
+        #: Whether the session was granted the web tools.
+        self.web: bool = False
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._flush()
 
@@ -689,6 +703,7 @@ class ToolAuditLog:
                     "session": self.session_info,
                     "orientation": self.orientation,
                     "instruction": self.instruction,
+                    "web": self.web,
                     "inputs": self.inputs,
                     "usage": self.usage,
                     "turns": self.turns,
@@ -712,6 +727,10 @@ class ToolAuditLog:
 
     def note_instruction(self, info: Mapping[str, Any]) -> None:
         self.instruction = dict(info)
+        self._flush()
+
+    def note_web(self, granted: bool) -> None:
+        self.web = bool(granted)
         self._flush()
 
     def note_session(self, info: Mapping[str, Any]) -> None:

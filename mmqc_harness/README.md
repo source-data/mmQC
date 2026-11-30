@@ -115,7 +115,11 @@ The content arrives in the request, and the answer is the structured output. `se
 - Its source (a path, or `"default"`) and SHA-256 are on the layout (`layout.orientation_source`, `layout.orientation_sha256`), in `tool_audit.json` under `orientation`, and in `session_cache_key`.
 - It changes what the session is told, not what it may do: the permission profile is the same.
 
-**Its opening instruction** comes before the content in the request. By default it is mmQC's: "Apply the `<entry>` check to the example below, and answer with the structured output you were given a schema for." Pass `instruction="..."` to `runtime_session` or `assemble_runtime` to word the task your own way. It is sent verbatim, and an empty one is refused. Name the entry point in it if the session should start there, because nothing else in the request does. Its source (`"default"` or `"caller"`) and SHA-256 are recorded like the orientation's: on the layout, under `instruction` in `tool_audit.json`, and in the cache key. Checklist defaults (`model-defaults.yaml`) may set the model and session knobs such as `max_turns`, nothing else.
+**Its opening instruction** comes before the content in the request. By default it is mmQC's: "Apply the `<entry>` check to the example below, and answer with the structured output you were given a schema for." Pass `instruction="..."` to `runtime_session` or `assemble_runtime` to word the task your own way. It is sent verbatim, and an empty one is refused. Name the entry point in it if the session should start there, because nothing else in the request does. Its source (`"default"` or `"caller"`) and SHA-256 are recorded like the orientation's: on the layout, under `instruction` in `tool_audit.json`, and in the cache key.
+
+**Web search and fetch** are off unless the caller grants them: `runtime_session(..., orientation=Path("review.md"), web=True)` gives a `claude-sdk` session Claude Code's `WebSearch` and `WebFetch`, and nothing else changes. The grant needs your own orientation, since the default one says `Skill` is the only tool; it is refused on other providers; it is recorded under `web` in `tool_audit.json` and in the cache key. See the [guide](docs/guide.md#4-containment-what-a-session-can-do) for what `WebFetch` returns and what leaves the process.
+
+Checklist defaults (`model-defaults.yaml`) may set the model and session knobs such as `max_turns`, nothing else.
 
 ## The production rules
 

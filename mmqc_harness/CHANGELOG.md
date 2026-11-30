@@ -5,6 +5,7 @@ All notable changes to this project will be documented here.
 ## [Unreleased]
 
 ### Added
+- `web=` on `assemble_runtime` and `runtime_session`: grants a `claude-sdk` session Claude Code's `WebSearch` and `WebFetch` (`runtime.AGENTIC_WEB_TOOLS`), added to `tools` and `allowed_tools` and dropped from `disallowed_tools`; nothing else in the profile changes. Off by default, so sessions and their cache keys are as before. Needs `orientation=` (the default `CLAUDE.md` says `Skill` is the only tool); `run_session` refuses it on any other provider before anything is sent. `RuntimeLayout.web`; the audit records it under `web`, and `session_cache_key` adds it when granted.
 - `orientation=` on `assemble_runtime` and `runtime_session`: a file copied verbatim as the runtime's `CLAUDE.md`, in place of the harness's mmQC template, for applications whose sessions do something else. A missing file, a directory or a symbolic link is refused. Without it, the runtime is as before.
 - `RuntimeLayout.orientation_source` and `.orientation_sha256`; the audit (`tool_audit.json`) records both under `orientation`.
 - `instruction=` on `assemble_runtime` and `runtime_session`: the text that opens the session's request, in place of mmQC's "Apply the `<entry>` check …". It is sent verbatim; an empty one is refused. `RuntimeLayout.instruction`, `.instruction_source` and `.instruction_sha256`; the audit records source and hash under `instruction`.
