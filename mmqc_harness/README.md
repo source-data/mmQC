@@ -94,7 +94,7 @@ with runtime_session(checklist, "do-fig-checklist-pm", content, parent=Path("/va
 **The answer.** `run_session` returns:
 - `answer`, already validated against the entry point's schema;
 - `trace.invoked`, the skills the session called, in order;
-- `audit`, which records the session's tool calls, its cost and token usage (`audit.usage`), and a **fingerprint of every image sent** (`audit.inputs`: media type, size, dimensions, SHA-256).
+- `audit`, which records the session's tool calls, its cost and token usage (`audit.usage`), and a **fingerprint of every image and document sent** (`audit.inputs`: kind, media type, size, SHA-256, and dimensions for an image).
 
 `run_session` raises `ValueError` when the session ends without an answer, or with one that is not JSON or does not satisfy the schema. The audit is also written to `tool_audit.json` in the runtime; copy it out before the runtime is removed if you keep it.
 

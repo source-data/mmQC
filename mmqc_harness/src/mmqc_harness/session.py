@@ -510,7 +510,7 @@ async def run_session(
     # the model was shown.
     audit.note_inputs(image_fingerprints(layout.input_parts, layout.root))
     # The CLI's ceiling, so only a session that runs in the CLI is held to
-    # it; the OpenAI API refuses an oversized file itself, out loud.
+    # it. The OpenAI API's own limits are not measured here.
     oversized = [
         f for f in audit.inputs
         if provider == PROVIDER_CLAUDE_SDK

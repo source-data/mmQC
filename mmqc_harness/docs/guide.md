@@ -130,8 +130,10 @@ Content is a short list of provider-neutral **parts**:
 | `{"kind": "text", "text": str}` | literal text |
 | `{"kind": "image", "path": str}` | an image file, relative to `source_root`; it is staged, then read and encoded when the request is built |
 | `{"kind": "image", "media_type": str, "data": bytes}` | an image carried as bytes; it travels in the request and is never written into the runtime |
+| `{"kind": "document", "path": str}` | a PDF file, relative to `source_root`; staged like an image, and sent as the file itself |
+| `{"kind": "document", "media_type": "application/pdf", "data": bytes}` | a PDF carried as bytes; like an inline image, it is never written into the runtime |
 
-An image part names a file or carries bytes, exactly one of the two. `render.render_anthropic` and `render.render_openai` turn parts into each provider's content blocks. A `document` part is a PDF, named or carried the same way (`{"kind": "document", "path": ...}` or `{"kind": "document", "media_type": "application/pdf", "data": ...}`). It is sent as the file itself, an Anthropic `document` block or an OpenAI `file` part, and the provider reads it: each page's text beside an image of the page. Nothing is extracted on this side, and only PDF is accepted. The vocabulary is closed on purpose: a new kind is a deliberate change to the renderers.
+An image or document part names a file or carries bytes, exactly one of the two. `render.render_anthropic` and `render.render_openai` turn parts into each provider's content blocks; a document becomes an Anthropic `document` block, or an OpenAI file part (an `input_file` in the OpenAI session). Only PDF is a document, checked by media type and by the bytes' `%PDF-` header. The vocabulary is closed on purpose: a new kind is a deliberate change to the renderers.
 
 ### Figures
 
@@ -149,7 +151,12 @@ The provider downscales further when an image exceeds its own limits. Sonnet 5.5
 
 ### Documents
 
-A manuscript is a text part: convert it to HTML with `mmqc_utils.document_to_html` and send the HTML as text. The conversion removes images and empty elements, so the model sees the text, not embedded pictures.
+A manuscript is sent either as text or as the PDF itself.
+
+- **As text.** Convert it to HTML with `mmqc_utils.document_to_html` and send the HTML as a text part. The conversion removes images and empty elements, so the model sees the text, not embedded pictures.
+- **As a PDF.** Send a `document` part. The provider extracts each page's text and renders each page as an image, and the model reads both; nothing is extracted or converted on this side. Use it when text extracted locally comes out garbled: in one application, 211 of 1,350 reviews written from locally extracted text complained about it. Expect more input tokens than for the text alone, since every page is also an image.
+
+**Size.** A `claude-sdk` session refuses a document over `session.MAX_DOCUMENT_BYTES` (18 MB) with a `ValueError`, before anything is sent. The Claude Code CLI under the Agent SDK drops a larger one without notice: the session runs, and the model answers that nothing was attached. This was measured with claude-agent-sdk 0.2.165 on padded one-page PDFs: 18.5 MB arrived, 19.5 MB did not. The API itself takes more; this is the CLI's ceiling, so an OpenAI session is not held to it. The OpenAI API has limits of its own, not measured here; an HTTP API is expected to reject a request over them rather than drop part of it. The harness does not shrink a PDF: reduce a larger one, and check the copy, before sending it.
 
 ### Supporting files
 
@@ -186,16 +193,17 @@ The profile is **not configurable**. A checklist's `model-defaults.yaml` may set
 - **`answer`**: the parsed structured result, already valid against the entry point's schema. For `fig-checklist` it is panel-major: `{"outputs": [{"panel_label", "panel_classes", "<check>": {…}, …}]}`.
 - **`trace`** (`SkillTraceRecorder`): `trace.invoked` is the list of skills the session called, in order. The trace is also written to `artifacts/intermediates/skill_trace.json`. A session that answered without invoking its checks shows up here, and nowhere else.
 - **`audit`** (`ToolAuditLog`), also written to `artifacts/intermediates/tool_audit.json`:
-  - `inputs`: the fingerprint of every image sent (`part`, `source`, `media_type`, `bytes`, `dimensions`, `sha256`);
+  - `inputs`: the fingerprint of every image and document sent (`kind`, `part`, `source`, `media_type`, `bytes`, `sha256`, and `dimensions` for an image);
   - `usage`: cost in dollars, turns, duration and token counts, from the SDK;
   - `session`: what the SDK reported at start-up, including the tool set it actually granted;
   - `turns`: the model that wrote each message;
   - `events`: other system messages, truncated;
   - `calls`: every tool call attempted, and whether it was allowed.
 
-**The fingerprint** lets you check later what the model saw without keeping the image: re-convert the source with `figure_image_part` and compare the SHA-256. A mismatch means the source or a library underneath (ImageMagick, the JPEG encoder) has changed.
+**The fingerprint** lets you check later what the model saw without keeping the image: re-convert the source with `figure_image_part` and compare the SHA-256. A mismatch means the source or a library underneath (ImageMagick, the JPEG encoder) has changed. A document is sent unconverted, so its SHA-256 is the PDF file's own.
 
 **Failures.** `run_session` raises `ValueError` when:
+- a `claude-sdk` session's document is over `MAX_DOCUMENT_BYTES` (checked before anything is sent; see [Documents](#documents));
 - the session ends without an answer;
 - the answer is not JSON, which is how a model declining to answer within the schema shows up;
 - the answer does not satisfy the schema.
@@ -305,7 +313,7 @@ A `client` needs only `get_prompt(name, label=...)`, returning an object with `p
 
 ### Module `mmqc_harness.render`
 
-`render_anthropic(parts, root)`, `render_openai(parts, root)`, `image_bytes(part, root)`, `image_fingerprints(parts, root)`.
+`render_anthropic(parts, root)`, `render_openai(parts, root)`, `image_bytes(part, root)`, `document_bytes(part, root)`, `image_fingerprints(parts, root)` (images and documents alike).
 
 ### Environment
 
