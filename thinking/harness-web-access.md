@@ -1,7 +1,7 @@
 # Web search and web fetch in `mmqc-harness` — design note
 
-**Status:** step 1 implemented, 2026-11-30, on branch `harness-web-access`
-(from `harness-pdf-part`). Not yet run against a live session.
+**Status:** step 1 implemented and checked live, 2026-11-30, on branch
+`harness-web-access` (from `harness-pdf-part`).
 
 ## What is asked
 
@@ -95,14 +95,36 @@ can come later as its own step.
 - **Cost.** Anthropic bills $10 per 1,000 searches plus the tokens of the
   results, which count again in every later turn.
 
+## Live check (2026-11-30)
+
+Two sessions on a throwaway one-skill checklist (find a paper's DOI with
+`WebSearch`, then read a record with `WebFetch`), `claude-haiku-5-5`,
+claude-agent-sdk 0.2.165, `ANTHROPIC_API_KEY` from the environment.
+
+- **Reported tool set:** `Skill`, `StructuredOutput`, `WebFetch`,
+  `WebSearch`. `StructuredOutput` is how the SDK enforces `output_format`,
+  in every session. Nothing else.
+- **Under `dontAsk` and the isolated `CLAUDE_CONFIG_DIR`,** every call was
+  allowed, and each appears in the audit's `calls` with its input: the
+  search query, and the URL and prompt of each fetch.
+- **Search worked;** the model found DOI `10.1126/science.1225829` itself.
+- **Fetch, publisher page:** `https://doi.org/…` redirected to science.org,
+  which answered HTTP 403. The model retried on the final URL, then
+  reported the failure instead of inventing a title. Publisher sites that
+  block automated fetches will be common for a reviewer's lookups.
+- **Fetch, open source:** `https://api.crossref.org/works/…` returned the
+  title exactly as Crossref has it ("A Programmable Dual-RNA–Guided DNA
+  Endonuclease in Adaptive Bacterial Immunity", en dash included).
+- About $0.013 and 6–7 turns per session.
+
+**Login.** The harness gives each session its own `CLAUDE_CONFIG_DIR`, so a
+Claude Code login on the machine is not found ("Not logged in"). Sessions
+need `ANTHROPIC_API_KEY` in the environment, as dagskill already provides
+from its `.env`.
+
 ## Next
 
-1. **A live check, before dagskill relies on it.** One `claude-sdk` session
-   with the grant. Check that the tool set the SDK *reports* at start-up is
-   `Skill`, `WebSearch` and `WebFetch` and nothing else, as gate 3B did for
-   the base profile, and that a search and a fetch both go through under
-   `dontAsk` with the isolated `CLAUDE_CONFIG_DIR`.
-2. dagskill's v2 orientation and a few runs; count the web calls in the
-   audit.
-3. Later, if wanted: a domain allowlist (`WebFetch(domain:…)` rules in
+1. dagskill's v2 orientation and a few runs; count the web calls in the
+   audit, and how many fetches hit a 403.
+2. Later, if wanted: a domain allowlist (`WebFetch(domain:…)` rules in
    `allowed_tools`); OpenAI's hosted `web_search`; recording what came back.
