@@ -335,49 +335,102 @@ def test_the_session_has_one_tool_and_no_way_out(checklist, content, tmp_path):
 # --- the web, when the caller grants it --------------------------------------
 
 
-def test_the_web_grant_adds_search_and_fetch_and_nothing_else(checklist, content, orientation, tmp_path):
+def _web_layout(checklist, content, orientation, tmp_path, web, name="rt"):
+    return assemble_runtime(checklist, "do-toy", content, root=tmp_path / name,
+                            orientation=orientation, web=web)
+
+
+def test_web_true_grants_every_network_capability_and_nothing_else(checklist, content, orientation, tmp_path):
     plain = session_options(assemble_runtime(checklist, "do-toy", content, root=tmp_path / "a"))
-    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "b",
-                              orientation=orientation, web=True)
-    assert layout.web
+    layout = _web_layout(checklist, content, orientation, tmp_path, True, "b")
+    assert layout.web == ("WebSearch", "WebFetch", "pubmed")
     options = session_options(layout)
     assert options["tools"] == ["Skill", "WebSearch", "WebFetch"]
-    assert options["allowed_tools"] == ["Skill", "WebSearch", "WebFetch"]
+    assert options["allowed_tools"] == ["Skill", "WebSearch", "WebFetch", "mcp__pubmed"]
     assert set(options["disallowed_tools"]) == set(AGENTIC_FORBIDDEN_TOOLS) - {"WebSearch", "WebFetch"}
-    changed = {k for k in options if k not in ("cwd", "skills", "env") and options[k] != plain[k]}
-    assert changed == {"tools", "allowed_tools", "disallowed_tools"}
+    assert options["mcp_servers"] == {"pubmed": {"type": "http", "url": "https://pubmed.mcp.claude.com/mcp"}}
+    changed = {k for k in options if k not in ("cwd", "skills", "env") and options.get(k) != plain.get(k)}
+    assert changed == {"tools", "allowed_tools", "disallowed_tools", "mcp_servers"}
+
+
+def test_web_false_means_no_network_at_all(checklist, content, tmp_path):
+    options = session_options(assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt", web=False))
+    assert options["tools"] == ["Skill"]
+    assert options["allowed_tools"] == ["Skill"]
+    assert "mcp_servers" not in options
+
+
+def test_web_can_grant_pubmed_alone(checklist, content, orientation, tmp_path):
+    layout = _web_layout(checklist, content, orientation, tmp_path, ["pubmed"])
+    options = session_options(layout)
+    assert layout.web == ("pubmed",)
+    assert options["tools"] == ["Skill"]
+    assert options["allowed_tools"] == ["Skill", "mcp__pubmed"]
+    assert set(options["disallowed_tools"]) == set(AGENTIC_FORBIDDEN_TOOLS)
+    assert list(options["mcp_servers"]) == ["pubmed"]
+
+
+def test_web_can_grant_search_and_fetch_without_pubmed(checklist, content, orientation, tmp_path):
+    options = session_options(_web_layout(checklist, content, orientation, tmp_path, ("WebFetch", "WebSearch")))
+    assert options["tools"] == ["Skill", "WebSearch", "WebFetch"]
+    assert "mcp_servers" not in options
+
+
+@pytest.mark.parametrize("web", [("nope",), "pubmed"], ids=["unknown", "bare-string"])
+def test_an_unknown_network_capability_is_refused(checklist, content, orientation, tmp_path, web):
+    with pytest.raises(ValueError, match="web="if isinstance(web, str) else "Unknown network capability"):
+        _web_layout(checklist, content, orientation, tmp_path, web)
 
 
 def test_the_web_needs_an_orientation_of_the_callers(checklist, content, tmp_path):
     root = tmp_path / "rt"
-    with pytest.raises(ValueError, match="needs an orientation"):
-        assemble_runtime(checklist, "do-toy", content, root=root, web=True)
-    assert not root.exists()
+    for web in (True, ("pubmed",)):
+        with pytest.raises(ValueError, match="needs an orientation"):
+            assemble_runtime(checklist, "do-toy", content, root=root, web=web)
+        assert not root.exists()
 
 
 def test_the_cache_key_follows_the_web_grant(checklist, content, orientation, tmp_path):
     def key(name, web):
-        layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / name,
-                                  orientation=orientation, web=web)
+        layout = _web_layout(checklist, content, orientation, tmp_path, web, name)
         return session_cache_key(layout, model="m", options=session_options(layout))
 
     assert key("a", False) == key("b", False)
     assert key("c", True) == key("d", True)
     assert key("e", True) != key("f", False)
+    assert key("g", ("pubmed",)) != key("h", True)
 
 
 def test_the_audit_records_the_web_grant(checklist, content, orientation, tmp_path):
-    for web in (False, True):
-        layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / f"rt-{web}",
-                                  orientation=orientation, web=web)
+    for web, recorded in ((False, []), (True, ["WebSearch", "WebFetch", "pubmed"]), (("pubmed",), ["pubmed"])):
+        layout = _web_layout(checklist, content, orientation, tmp_path, web, f"rt-{len(recorded)}")
         client = _client({"result": json.dumps({"verdict": "pass"})})
         _, _, audit = asyncio.run(run_session(layout, client=client, provider="claude-sdk"))
-        assert json.loads(audit.path.read_text(encoding="utf-8"))["web"] is web
+        assert json.loads(audit.path.read_text(encoding="utf-8"))["web"] == recorded
+
+
+def test_a_checklist_cannot_add_tools_or_servers(checklist, content, orientation, tmp_path):
+    from mmqc_harness.runtime import effective_session_options
+
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    options = effective_session_options(
+        layout, {}, defaults={"tools": ["Skill", "WebSearch"], "mcp_servers": {"x": {"type": "http", "url": "u"}}},
+    )
+    assert options["tools"] == ["Skill"]
+    assert "mcp_servers" not in options
+
+
+@pytest.mark.parametrize("key", ["tools", "mcp_servers"])
+def test_model_defaults_cannot_set_tools_or_servers(checklist, key):
+    from mmqc_harness import load_model_defaults
+
+    (checklist / "model-defaults.yaml").write_text(f"models: {{}}\nsession:\n  {key}: []\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=f"may not set {key}"):
+        load_model_defaults(checklist)
 
 
 def test_the_web_is_refused_off_claude_sdk(checklist, content, orientation, tmp_path):
-    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt",
-                              orientation=orientation, web=True)
+    layout = _web_layout(checklist, content, orientation, tmp_path, ("pubmed",))
     sent = []
 
     async def client(parts, options):
@@ -392,7 +445,7 @@ def test_the_web_is_refused_off_claude_sdk(checklist, content, orientation, tmp_
 def test_the_runtime_session_passes_the_web_grant(checklist, content, orientation, tmp_path):
     with runtime_session(checklist, "do-toy", content, root=tmp_path / "rt",
                          orientation=orientation, web=True) as layout:
-        assert "WebSearch" in session_options(layout)["tools"]
+        assert "mcp__pubmed" in session_options(layout)["allowed_tools"]
 
 
 def test_the_content_renders_for_anthropic(checklist, content, tmp_path):

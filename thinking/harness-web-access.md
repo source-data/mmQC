@@ -1,6 +1,6 @@
 # Web search and web fetch in `mmqc-harness` — design note
 
-**Status:** step 1 implemented and checked live, 2026-11-30, on branch
+**Status:** implemented and checked live (web tools and PubMed), 2026-11-30, on branch
 `harness-web-access` (from `harness-pdf-part`).
 
 ## What is asked
@@ -40,29 +40,48 @@ manuscript cites, a protocol. It costs only tokens and the model uses it
 only when search falls short. The audit records every call, so after a few
 runs dagskill can count how often `WebFetch` was used; if rarely, drop it.
 
-**3. The caller grants it, off by default.** `web=True` on `runtime_session`
-or `assemble_runtime`. Without it, a session is exactly what it was: same
-options, same `CLAUDE.md`, same cache key. mmQC's checks never set it.
+**3. The caller grants it, off by default, with one switch.** `web=` on
+`runtime_session` or `assemble_runtime` covers everything that reaches the
+network: `False` (the default) means none of it, `True` all of it, and a
+collection of names a subset. Without it, a session is exactly what it was:
+same options, same `CLAUDE.md`, same cache key. mmQC's checks never set it.
 
 **4. Claude only, for now.** `run_session` refuses a grant on any provider
 other than `claude-sdk`, before anything is sent. Otherwise the OpenAI
 session would run without web tools, silently. OpenAI's hosted `web_search`
 can come later as its own step.
 
+**5. PubMed is part of the network grant (decided 2026-11-30).** Anthropic's
+PubMed MCP server (`https://pubmed.mcp.claude.com/mcp`) gives structured,
+read-only lookups (search, metadata, related articles, citation lookup, ID
+conversion, PMC full text) that publisher pages often refuse to
+`WebFetch`. It needs no credentials: an unauthenticated MCP `initialize`
+answered 200. It is granted through `web=`, not a switch of its own,
+because a caller who sets `web=False` expects no network at all (Thomas).
+`web=("pubmed",)` grants it alone, for an arm without open web access.
+
 ## What was implemented
 
-- `runtime.AGENTIC_WEB_TOOLS = ("WebSearch", "WebFetch")`.
-- `RuntimeLayout.web`; `web=` on `assemble_runtime` and `runtime_session`.
-- `session_options`: with the grant, the two tools are added to `tools` and
-  `allowed_tools` and dropped from `disallowed_tools`. Nothing else changes;
-  a test pins that. All domains are allowed.
+- `runtime.AGENTIC_WEB_TOOLS = ("WebSearch", "WebFetch")`;
+  `runtime.AGENTIC_MCP_SERVERS = {"pubmed": …}`, a list a caller chooses
+  from and cannot add to; `runtime.AGENTIC_NETWORK_CAPABILITIES`, the two
+  together: what `web=True` grants.
+- `RuntimeLayout.web`, the granted names; `web=` on `assemble_runtime` and
+  `runtime_session`. Unknown names are refused.
+- `session_options`: granted web tools are added to `tools` and
+  `allowed_tools` and dropped from `disallowed_tools`; a granted server goes
+  into `mcp_servers`, with `mcp__<name>` in `allowed_tools`. Nothing else
+  changes; a test pins that. All domains are allowed.
+- `model-defaults.yaml` may set neither `tools` nor `mcp_servers`, like the
+  other permission keys.
 - **The grant needs the caller's orientation.** The default `CLAUDE.md`
   tells the session that `Skill` is its only tool and nothing has to be
   found, so `web=True` without `orientation=` is refused. The harness does
   not supply a web-aware template: what the web is for is the
   application's call.
-- `tool_audit.json` has `web: true|false`. Every query and URL is already in
-  `calls`, through the `PreToolUse` hook.
+- `tool_audit.json` has `web`, the granted names (empty for none). Every
+  query, URL and PubMed call is already in `calls`, through the `PreToolUse`
+  hook.
 - `session_cache_key` adds `web` when granted; keys without it are
   unchanged.
 - Guide §4, README and CHANGELOG.
@@ -122,9 +141,24 @@ Claude Code login on the machine is not found ("Not logged in"). Sessions
 need `ANTHROPIC_API_KEY` in the environment, as dagskill already provides
 from its `.env`.
 
+## Live check of PubMed (2026-11-30)
+
+Two sessions, same toy checklist rewritten to look the paper up through
+PubMed, `claude-haiku-5-5`.
+
+- **`web=True`:** reported `Skill`, `StructuredOutput`, `WebFetch`,
+  `WebSearch` and the seven `mcp__pubmed__…` tools. The model used
+  `lookup_article_by_citation`, `search_articles` and
+  `get_article_metadata`; all allowed; PMID 22745249, the right DOI and
+  title. $0.0024, 7 turns.
+- **`web=("pubmed",)`:** reported `Skill`, `StructuredOutput` and the seven
+  PubMed tools; no `WebSearch` or `WebFetch`. `tools` does not filter MCP
+  tools; the grant alone decides. Same answer, $0.0021, 6 turns.
+
 ## Next
 
 1. dagskill's v2 orientation and a few runs; count the web calls in the
    audit, and how many fetches hit a 403.
 2. Later, if wanted: a domain allowlist (`WebFetch(domain:…)` rules in
-   `allowed_tools`); OpenAI's hosted `web_search`; recording what came back.
+   `allowed_tools`); OpenAI's hosted `web_search`; recording what came back;
+   more MCP servers in `AGENTIC_MCP_SERVERS`.

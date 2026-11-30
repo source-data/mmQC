@@ -23,7 +23,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import (
-    Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple,
+    Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple, Union,
 )
 
 from mmqc_harness.pinning import (
@@ -230,13 +230,28 @@ AGENTIC_SETTING_SOURCES = ("project",)
 AGENTIC_ALLOWED_TOOL_NAMES = ("Skill",)
 
 #: Claude Code's own web tools, which a session has only when the caller
-#: grants ``web=True``. Built in rather than our own: the model is trained on
-#: them and Anthropic runs them, and for reviews performance and reliability
-#: come before replaying a run. `WebFetch` answers a prompt the session writes
-#: about the page with a second, small model, so the session reads that
-#: answer, not the page. Granted together, all domains, auto-approved; see
+#: grants them through ``web=``. Built in rather than our own: the model is
+#: trained on them and Anthropic runs them, and for reviews performance and
+#: reliability come before replaying a run. `WebFetch` answers a prompt the
+#: session writes about the page with a second, small model, so the session
+#: reads that answer, not the page. All domains, auto-approved; see
 #: thinking/harness-web-access.md.
 AGENTIC_WEB_TOOLS = ("WebSearch", "WebFetch")
+
+#: Remote MCP servers a session may be granted, by name, through ``web=``.
+#: A caller chooses from this list and cannot add to it. Each server's tools
+#: are allowed by the server-level rule ``mcp__<name>``.
+#:
+#: `pubmed`: Anthropic's PubMed server (search, metadata, related articles,
+#: citation lookup, ID conversion, PMC full text), read-only, no credentials:
+#: an unauthenticated MCP `initialize` answered 200 on 2026-11-30.
+AGENTIC_MCP_SERVERS: Dict[str, Dict[str, str]] = {
+    "pubmed": {"type": "http", "url": "https://pubmed.mcp.claude.com/mcp"},
+}
+
+#: Everything ``web=True`` grants: every capability that reaches the
+#: network. ``web=False``, the default, means none of them.
+AGENTIC_NETWORK_CAPABILITIES = AGENTIC_WEB_TOOLS + tuple(AGENTIC_MCP_SERVERS)
 
 #: Tools removed from the model's context entirely, each for a specific
 #: reason. Bare names are required: a scoped rule leaves the tool available.
@@ -260,8 +275,8 @@ AGENTIC_FORBIDDEN_TOOLS = {
     # both an exfiltration path for gold-derived content and a source of
     # irreproducibility between runs. Lifted, for these two only, when the
     # caller grants `web=True` (AGENTIC_WEB_TOOLS).
-    "WebFetch": "network only when the caller grants web=True",
-    "WebSearch": "network only when the caller grants web=True",
+    "WebFetch": "network only when the caller grants it through web=",
+    "WebSearch": "network only when the caller grants it through web=",
     # --- Added 2026-09-14 after observing the SDK's *reported* tool set ---
     # The first live session reported 20 tools where this profile names 3.
     # `allowed_tools` auto-approves; it does not remove. Everything below was
@@ -393,9 +408,10 @@ class RuntimeLayout:
     #: SHA-256 of :attr:`instruction`, UTF-8 encoded.
     instruction_sha256: str = ""
 
-    #: Whether the session may search and fetch the web
-    #: (:data:`AGENTIC_WEB_TOOLS`). Off unless the caller grants it.
-    web: bool = False
+    #: The network capabilities the session was granted, in the order of
+    #: :data:`AGENTIC_NETWORK_CAPABILITIES`. Empty unless the caller grants
+    #: them.
+    web: Tuple[str, ...] = ()
 
 
 
@@ -489,6 +505,26 @@ def _orientation_file(orientation: Optional[Path]) -> Tuple[Path, str]:
     return path, str(path.absolute())
 
 
+def _network_grant(web: Union[bool, Iterable[str], None]) -> Tuple[str, ...]:
+    """The network capabilities ``web=`` grants, in canonical order."""
+    if web is None or web is False:
+        return ()
+    if web is True:
+        return AGENTIC_NETWORK_CAPABILITIES
+    if isinstance(web, str):
+        raise ValueError(
+            f"web= takes True, False or a collection of names, not {web!r}"
+        )
+    names = set(web)
+    unknown = sorted(names - set(AGENTIC_NETWORK_CAPABILITIES))
+    if unknown:
+        raise ValueError(
+            f"Unknown network capability {', '.join(unknown)}; known: "
+            f"{', '.join(AGENTIC_NETWORK_CAPABILITIES)}"
+        )
+    return tuple(n for n in AGENTIC_NETWORK_CAPABILITIES if n in names)
+
+
 def _instruction_text(
     instruction: Optional[str], entry_point: str
 ) -> Tuple[str, str]:
@@ -515,7 +551,7 @@ def assemble_runtime(
     assembly: str = ASSEMBLY_CLOSURE,
     orientation: Optional[Path] = None,
     instruction: Optional[str] = None,
-    web: bool = False,
+    web: Union[bool, Iterable[str]] = False,
 ) -> RuntimeLayout:
     """Assemble a sealed runtime directory for one example.
 
@@ -562,10 +598,13 @@ def assemble_runtime(
             check to the example below, ...". Recorded and hashed like the
             orientation. Name the entry point in it if the session should
             start there: nothing else in the request does.
-        web: Grant Claude Code's ``WebSearch`` and ``WebFetch``
-            (``claude-sdk`` sessions only). Needs ``orientation``: the
-            default one tells the session it has a single tool. On the
-            layout, in the session options, the audit and the cache key.
+        web: Network access (``claude-sdk`` sessions only). ``False``, the
+            default: none. ``True``: every capability in
+            :data:`AGENTIC_NETWORK_CAPABILITIES` (``WebSearch``,
+            ``WebFetch``, the ``pubmed`` MCP server). Or a subset by name,
+            such as ``("pubmed",)``. Needs ``orientation``: the default one
+            tells the session it has a single tool. On the layout, in the
+            session options, the audit and the cache key.
 
     Raises:
         FileNotFoundError: If the checklist or the content's source
@@ -573,12 +612,13 @@ def assemble_runtime(
         ValueError: If the check is not a skill of the checklist, has no
             ``schema.json``, or the skills are invalid; or if the
             orientation is missing, not a regular file, or a symbolic link;
-            or if the instruction is empty; or if ``web`` is granted with
-            the default orientation.
+            or if the instruction is empty; or if ``web`` names an unknown
+            capability, or grants any with the default orientation.
     """
+    web = _network_grant(web)
     if web and orientation is None:
         raise ValueError(
-            "web=True needs an orientation: the default CLAUDE.md tells the "
+            "web= needs an orientation: the default CLAUDE.md tells the "
             "session that Skill is its only tool and that nothing has to be "
             "found. Pass orientation= with text that says what the web is for."
         )
@@ -685,7 +725,7 @@ def assemble_runtime(
             instruction_sha256=hashlib.sha256(
                 instruction_text.encode("utf-8")
             ).hexdigest(),
-            web=bool(web),
+            web=web,
         )
 
         _assert_sealed(staging)
@@ -759,12 +799,17 @@ def session_options(layout: RuntimeLayout) -> Dict[str, Any]:
     because delegating discovery to the agent is the premise under test. It is
     not a widening -- the set is bounded by what was assembled.
 
-    A layout assembled with ``web=True`` adds :data:`AGENTIC_WEB_TOOLS` to
-    ``tools`` and ``allowed_tools`` and drops them from
-    ``disallowed_tools``; nothing else changes.
+    A layout granted network capabilities (``web=``) adds the granted web
+    tools to ``tools`` and ``allowed_tools`` and drops them from
+    ``disallowed_tools``; a granted MCP server goes into ``mcp_servers``,
+    with ``mcp__<name>`` in ``allowed_tools``. Nothing else changes.
     """
-    web = AGENTIC_WEB_TOOLS if layout.web else ()
-    return {
+    web = tuple(n for n in layout.web if n in AGENTIC_WEB_TOOLS)
+    servers = {
+        n: dict(AGENTIC_MCP_SERVERS[n])
+        for n in layout.web if n in AGENTIC_MCP_SERVERS
+    }
+    options = {
         "cwd": str(layout.root),
         "setting_sources": list(AGENTIC_SETTING_SOURCES),
         # The assembled skills by name, never "all". Naming the pool does not
@@ -804,7 +849,10 @@ def session_options(layout: RuntimeLayout) -> Dict[str, Any]:
         # there are no file tools: the content arrives in the request and the
         # runner serialises the structured result, so nothing the session
         # does touches the filesystem.
-        "allowed_tools": list(AGENTIC_ALLOWED_TOOL_NAMES) + list(web),
+        "allowed_tools": (
+            list(AGENTIC_ALLOWED_TOOL_NAMES) + list(web)
+            + [f"mcp__{name}" for name in servers]
+        ),
         "disallowed_tools": sorted(set(AGENTIC_FORBIDDEN_TOOLS) - set(web)),
         "permission_mode": AGENTIC_PERMISSION_MODE,
         # Without this the session dies the moment it opens the figure: the
@@ -824,6 +872,9 @@ def session_options(layout: RuntimeLayout) -> Dict[str, Any]:
             "schema": _leaf_schema(layout),
         },
     }
+    if servers:
+        options["mcp_servers"] = servers
+    return options
 
 
 def describe_permission_profile(layout: RuntimeLayout) -> str:
@@ -851,6 +902,8 @@ def describe_permission_profile(layout: RuntimeLayout) -> str:
     lines.append("  forbidden tools  :")
     for tool in options["disallowed_tools"]:
         lines.append(f"      {tool:<14} {AGENTIC_FORBIDDEN_TOOLS[tool]}")
+    for name, server in options.get("mcp_servers", {}).items():
+        lines.append(f"  MCP server       : {name} ({server['url']})")
     return "\n".join(lines)
 
 
@@ -874,7 +927,7 @@ def effective_session_options(
     options = session_options(layout)
     for key, value in (defaults or {}).items():
         if key in ("allowed_tools", "disallowed_tools", "permission_mode",
-                   "setting_sources", "cwd"):
+                   "setting_sources", "cwd", "tools", "mcp_servers"):
             logger.warning(
                 "Ignoring checklist default %r: the permission profile is "
                 "not configurable per checklist", key

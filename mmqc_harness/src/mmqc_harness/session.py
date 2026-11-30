@@ -17,7 +17,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import (
-    Any, Dict, Iterator, List, Mapping, Optional, Sequence, Set, Tuple,
+    Any, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Set,
+    Tuple, Union,
 )
 
 import yaml
@@ -115,7 +116,7 @@ def runtime_session(
     assembly: str = ASSEMBLY_CLOSURE,
     orientation: Optional[Path] = None,
     instruction: Optional[str] = None,
-    web: bool = False,
+    web: Union[bool, Iterable[str]] = False,
 ) -> Iterator[RuntimeLayout]:
     """Assemble a runtime, yield it, and remove it afterwards.
 
@@ -544,7 +545,7 @@ async def run_session(
     if layout.web and provider != PROVIDER_CLAUDE_SDK:
         # The OpenAI session would run without them, silently.
         raise ValueError(
-            "web=True is supported on the claude-sdk provider only; "
+            "web= is supported on the claude-sdk provider only; "
             f"got provider={provider!r}"
         )
     run = client or session_client(provider)
@@ -671,8 +672,8 @@ class ToolAuditLog:
         #: The text that opened the request: "default" or "caller", and its
         #: SHA-256. The text itself is on the layout.
         self.instruction: Dict[str, Any] = {}
-        #: Whether the session was granted the web tools.
-        self.web: bool = False
+        #: The network capabilities the session was granted (``web=``).
+        self.web: List[str] = []
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._flush()
 
@@ -729,8 +730,8 @@ class ToolAuditLog:
         self.instruction = dict(info)
         self._flush()
 
-    def note_web(self, granted: bool) -> None:
-        self.web = bool(granted)
+    def note_web(self, granted: Sequence[str]) -> None:
+        self.web = list(granted)
         self._flush()
 
     def note_session(self, info: Mapping[str, Any]) -> None:
