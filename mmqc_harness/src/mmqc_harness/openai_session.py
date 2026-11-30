@@ -174,8 +174,12 @@ def _responses_content(parts: Sequence[Mapping[str, Any]], root: Path) -> List[D
     for block in render_openai(parts, root):
         if block["type"] == "text":
             content.append({"type": "input_text", "text": block["text"]})
-        else:
+        elif block["type"] == "image_url":
             content.append({"type": "input_image", "image_url": block["image_url"]["url"]})
+        elif block["type"] == "file":
+            content.append({"type": "input_file", **block["file"]})
+        else:
+            raise ValueError(f"no Responses API input for a {block['type']!r} part")
     return content
 
 

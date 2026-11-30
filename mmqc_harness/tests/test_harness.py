@@ -707,8 +707,27 @@ def test_a_pdf_the_cli_would_drop_is_refused(checklist, content, tmp_path, monke
         yield {"result": json.dumps({"verdict": "pass"})}
 
     with pytest.raises(ValueError, match="dropped without notice"):
-        asyncio.run(run_session(layout, client=client))
+        asyncio.run(run_session(layout, client=client, provider="claude-sdk"))
     assert not sent, "refused before anything is sent"
+
+
+def test_an_openai_session_sends_the_pdf_as_an_input_file(
+    checklist, content, tmp_path, scripted_openai, monkeypatch
+):
+    from mmqc_harness import session
+
+    monkeypatch.setattr(session, "MAX_DOCUMENT_BYTES", len(PDF) - 1)
+    layout = assemble_runtime(checklist, "do-toy", _with_pdf(content, inline=True), root=tmp_path / "rt")
+    api = scripted_openai(_turn(1, content=json.dumps({"verdict": "pass"})))
+    options = {**session_options(layout), "model": "gpt-test"}
+    prediction, _, _ = asyncio.run(run_session(layout, options=options, provider="openai"))
+
+    assert prediction == {"verdict": "pass"}, "the CLI's ceiling is not the API's"
+    sent = api.requests[0]["input"][0]["content"]
+    assert [p["type"] for p in sent[1:]] == ["input_text", "input_file"]
+    assert sent[2]["filename"].endswith(".pdf")
+    prefix = "data:application/pdf;base64,"
+    assert base64.b64decode(sent[2]["file_data"][len(prefix):]) == PDF
 
 
 def test_the_cache_key_follows_an_inline_pdf(checklist, content, tmp_path):

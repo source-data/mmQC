@@ -498,7 +498,8 @@ async def run_session(
     Raises:
         ValueError: If the session wrote no prediction, or wrote one that
             does not satisfy the leaf schema; or, before anything is sent, if
-            a document is over :data:`MAX_DOCUMENT_BYTES`.
+            a ``claude-sdk`` session's document is over
+            :data:`MAX_DOCUMENT_BYTES`.
     """
     intermediates = layout.artifacts_root / INTERMEDIATES_DIRNAME
     recorder = SkillTraceRecorder(
@@ -508,9 +509,12 @@ async def run_session(
     # Before anything is sent, so a session that fails still records what
     # the model was shown.
     audit.note_inputs(image_fingerprints(layout.input_parts, layout.root))
+    # The CLI's ceiling, so only a session that runs in the CLI is held to
+    # it; the OpenAI API refuses an oversized file itself, out loud.
     oversized = [
         f for f in audit.inputs
-        if f["kind"] == "document" and f["bytes"] > MAX_DOCUMENT_BYTES
+        if provider == PROVIDER_CLAUDE_SDK
+        and f["kind"] == "document" and f["bytes"] > MAX_DOCUMENT_BYTES
     ]
     if oversized:
         raise ValueError(
