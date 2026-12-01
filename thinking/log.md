@@ -420,3 +420,9 @@ grep '^## \[' thinking/log.md | tail -5
 ## [2026-11-26] query | Runner routes `openai` through harness `session_client` (schema now enforced); retired `soda_mmqc/agentic/openai_driver.py`. See `openai-agentic-structured-output.md` § Resolution (tool-surface caveat: `Read` dropped).
 
 ## [2026-11-26] experiment | exp-12 planned: two providers on exp-07's configuration (`fig-checklist-exp07`, `A|B ← C_i ← D`, 37 figures, `gold-v6`). Pinned: `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6-luna` (openai) against `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` (claude-sdk), all rerun. 3 replicates, extended to 5 by exp-07's rule on the cross-provider pairs. Note: `experiments/exp-12-providers.md`.
+
+## [2026-12-01] experiment | exp-12 revised before any run: production configuration, not exp-07's. `fig-checklist` panel-major (`do-fig-checklist-pm`), `gold-v7`, converted images; all six models rerun, nothing of exp-07 reused. exp-11's converted Sonnet arm is the reference for the Sonnet rerun. Decided with the author.
+
+## [2026-12-01] experiment | exp-12 hypothesis restated before any run: not provider against provider, but at least one of the six models better than each of the other five on E1 and E2 (all 15 pairs, ±0.02 margin). Outcomes fixed: one best model, top set equivalent, or top set undecided. Extension to 5 replicates only if the top set is unresolved; 5 is the ceiling. Decided with the author.
+
+## [2026-12-01] decision | Provider to be mandatory everywhere: the harness defaults to `openai` (since `46c5928b1`), `soda_mmqc` runner, CLI and gold_drafts to `claude-sdk`; an omitted provider silently picks a runtime. Planned as exp-12 P0b: remove `DEFAULT_PROVIDER` and all defaults, `--provider` required. Decided with the author.

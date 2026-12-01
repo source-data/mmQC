@@ -1,27 +1,38 @@
 ---
-title: exp-12 — two providers, three tiers each, on the full checklist
+title: exp-12 — the best of six models, two providers, on the production checklist
 date: 2026-11-26
 status: planned        # draft | planned | running | done | abandoned
 kind: experiment
-extends: exp-07
-tags: [experiment, models, providers, openai, anthropic, full-checklist]
+extends: exp-07, exp-11
+tags: [experiment, models, providers, openai, anthropic, full-checklist, panel-major, production]
 ---
 
-# exp-12 — two providers, three tiers each, on the full checklist
+# exp-12 — the best of six models, two providers, on the production checklist
 
-*exp-07's comparison, widened from one provider to two. The rule is exp-07's:
-for each pair and each primary endpoint, the run says better, equivalent or
-undecided, and undecided pairs decide whether the run is extended. The note is
-committed before the run, so that the arms, the pins, the margin and the
-extension rule are fixed before any number exists.*
+*A search for the best model among six, from two providers, on the
+production checklist. exp-07's classification is kept — for each pair and
+each primary endpoint, better, equivalent or undecided — and a rule on top of
+it names the best model, or says that none is. The note is committed before
+the run, so that the arms, the pins, the margin, the rule and the extension
+are fixed before any number exists.*
 
 ## Question
 
-On exp-07's configuration — all eleven checks, check-major `A|B ← C_i ← D`,
-one session per figure, scored against `gold-v6` — how do OpenAI's **GPT-6.1
+On the production checklist — `fig-checklist`, all eleven checks,
+panel-major (`do-fig-checklist-pm`), one session per figure, scored against
+the latest gold, `gold-v7` — how do OpenAI's **GPT-6.1
 Sol, GPT-6.1 Terra and GPT-6 Luna** compare with Anthropic's **Claude Opus
-5.5, Sonnet 5.5 and Haiku 5.5**, tier for tier and per check and layer, and at
-what cost and time?
+5.5, Sonnet 5.5 and Haiku 5.5** — and is there **at least one model that is
+better than all the others**? Per check and layer, and at what cost and time?
+
+## Hypothesis
+
+Committed before the run (decided with the author, 2026-12-01): **at least
+one of the six models is better than each of the other five**, by the rule
+under *The comparison*. The hypothesis is about models, not providers: it
+does not predict which provider, or which tier, the best model comes from,
+and no provider-against-provider claim is made. It is wrong if, at five
+replicates at most, no model meets the rule.
 
 ## Why
 
@@ -34,26 +45,36 @@ whether the skills carry over from Claude to OpenAI models — written on one,
 run on another — is now the open lever, and the cheapest one to answer with
 the series' machinery.
 
+**On production's configuration, not exp-07's** (decided with the author,
+2026-12-01). exp-07 compared models on `fig-checklist-exp07`: check-major,
+`do-fig-checklist-cm`, scored against `gold-v6`. Production has since moved
+to panel-major (exp-10, 2026-10-22), to `gold-v7`, and to figures converted
+as production converts them (exp-11, gate 4B). A model comparison is worth
+most on what production runs, so exp-12 runs the current `fig-checklist`
+against the current gold. Nothing of exp-07's output is reused, for any
+model; exp-07 lends the design — arms, endpoints, margin, extension rule —
+and not its data.
+
 ## Design
 
 | | |
 |---|---|
-| Checklist | **`fig-checklist-exp07`**, unchanged — exp-07's skills, contract and wording, including the `Skill`-tool naming |
-| Arrangement | **`A\|B ← C_i ← D`** only, as exp-07 |
-| Entry skill | `do-fig-checklist-cm` v2, the eleven checks in exp-06's order |
-| Contract | exp-07's (`experiments/exp-07-models/build_contract.py`), not rebuilt |
-| Gold | **`gold-v6`** — exp-07's, not `gold-v7`, so that the Anthropic arms are scored as exp-07 scored them |
+| Checklist | **`fig-checklist`**, the production checklist, as of the run's commit: its pins (`do-fig-checklist-pm` v1, `classify-panels` v1, the eleven checks v2), its contracts and wording, including the `Skill`-tool naming. Not `fig-checklist-exp07` |
+| Shape | **panel-major**: one row per panel, `panel_label` and the unscored `panel_classes` once, each check's fields under its name (exp-10) |
+| Entry skill | `do-fig-checklist-pm` v1, the eleven checks in production's order |
+| Contract | `fig-checklist`'s own, not rebuilt |
+| Gold | **`gold-v7`**, the latest: the panel-major merged gold of `do-fig-checklist-pm` (exp-10, exp-11) |
+| Images | as `FigureExample` sends them since gate 4B: converted once (300 dpi, 2,048 px, JPEG 80), to both providers |
 | Figures | exp-07's 37 |
 | Harness | `mmqc_harness.session_client`, both providers, from branch `agentic-openai` at one commit (≥ `8ad709f50`; see below); `claude-sdk` arms on exp-07's `claude-agent-sdk` 0.2.165, CLI 2.1.294, or the version the run records |
 | Models, OpenAI | **`gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6-luna`**, provider `openai` |
 | Models, Anthropic | **`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`**, provider `claude-sdk` |
-| Tier pairing | Sol ↔ Opus, Terra ↔ Sonnet, Luna ↔ Haiku |
 | Reasoning | each model's default: OpenAI `reasoning_effort` unset; Claude adaptive thinking, not displayed, as exp-07 |
 | Assembly | closure |
 | Replicates | **3**, extended to **5** for all six models by the rule below |
 | Concurrency | 50; the models run one after another, not side by side |
 | Sessions | 6 models × 37 figures × 3 replicates = **666**; **1,110** if extended |
-| Turn limit | none, as exp-07 |
+| Turn limit | `fig-checklist`'s `model-defaults.yaml`, `max_turns: 40`, for both providers. Its `models` entries are not used: `run.py` names every model |
 
 ### One branch, one commit, both providers
 
@@ -78,23 +99,45 @@ run split across branches:
 - **Environment.** One venv with `mmqc-harness[claude]` installed, so that
   both clients import; `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` both set. The
   smoke test fails fast if either client cannot start.
-- **Provider is always explicit.** The harness default is now `openai`, and
-  the runner's is `claude-sdk`; `run.py` passes `provider` for every model
-  and never relies on either default. Each session's audit records provider,
-  requested model and answering model.
+- **Provider is mandatory, everywhere (P0b).** Today the provider has a
+  default, and two different ones (2026-12-01, `agentic-openai`):
+
+  | where | default |
+  |---|---|
+  | `mmqc_harness.session`: `DEFAULT_PROVIDER`, used by `session_client()` and `run_session()` | `openai` (since `46c5928b1`; before, sessions were Claude) |
+  | `mmqc_harness/examples/run_figure_checklist.py`, `--provider` | `openai`, from `DEFAULT_PROVIDER` |
+  | `soda_mmqc.agentic.runner.run_example` | `claude-sdk` |
+  | `soda_mmqc/cli.py`, `--provider` on both agentic commands | `claude-sdk` |
+  | `soda_mmqc.core.gold_drafts` | `claude-sdk` |
+
+  The danger: a caller that omits `provider` gets a runtime chosen by which
+  layer it calls, and the harness's default changed silently in
+  `46c5928b1`. Production code written against the harness when sessions were
+  Claude would now run on OpenAI, with a model resolved from
+  `model-defaults.yaml` for the other provider (`gpt-5-mini`), and nothing
+  would fail: the answer is schema-valid either way. In exp-12, an arm that
+  dropped its provider would run the wrong runtime and still score.
+
+  So, decided with the author (2026-12-01), **no provider default anywhere**:
+  `DEFAULT_PROVIDER` is removed; `provider` becomes a required argument of
+  `session_client`, `run_session`, `run_example` and `gold_drafts`; every
+  `--provider` flag becomes `required=True`; a missing or unknown provider is
+  an error before any request. Callers and tests that relied on a default
+  are updated to name theirs. This is a harness change for production as much
+  as for exp-12, made before the run so that the run uses it. Each session's
+  audit records provider, requested model and answering model, and the
+  notebook checks each arm's provider against its model.
 - **One commit.** The run is made from a clean tree; `run.py` records
   `git rev-parse HEAD` in the run manifest and refuses a dirty tree. Both
   providers' sessions share that commit.
 - **Claude parity (P0).** Because the Claude arms now run on a branch whose
-  harness changed, exp-07's three smoke figures are run on `claude-sonnet-5-5`
+  harness changed, exp-07's three smoke figures are run on `claude-sonnet-5-5`,
+  on `fig-checklist`,
   from `agentic` and from `agentic-openai`, one replicate each, before the
   run: same dispatch, a valid answer each, and turns and cost in the same
   range. A difference stops the run and the author decides. The
-  comparison with exp-07's numbers (below) is the full-scale version of this
-  check.
-- **After the run**, `agentic` is fast-forwarded to `agentic-openai` (it has
-  nothing of its own), so that one branch carries both providers from then on.
-  That is the author's call, not part of the experiment.
+  comparison with exp-11's converted arm (below) is the full-scale version of
+  this check.
 
 ### Proposed: a branch of its own (2026-11-26, not done)
 
@@ -118,7 +161,6 @@ from `agentic-openai`. Nothing has been branched; this records the proposal.
   `agentic-openai`.
 - **Push** to `origin`. **After the run**, whether to merge, and into which
   branch, is the author's call; the branch is kept as the record of what ran.
-  This would replace the fast-forward of `agentic` proposed above.
 
 ### Pins
 
@@ -132,22 +174,34 @@ whose answering model differs from its pin is reported per arm, not dropped.
 
 ### Anthropic arms: rerun, not reused
 
-exp-07's Anthropic sessions are not reused. Six weeks and harness changes
-(the runner now goes through `mmqc_harness.session_client`) separate them from
-this run, and the comparison across providers has to share a harness and a
-date. exp-07's numbers are a check on the rerun, not an arm: a Claude model
-whose E1 or E2 moves by more than 0.02 from exp-07 is reported as such.
+No earlier session is reused, for any model. exp-07's Anthropic sessions ran
+another checklist (check-major, `fig-checklist-exp07`) against another gold
+(`gold-v6`) on stored images; they are not comparable and are not an arm.
+All six models run afresh on `fig-checklist`, from one harness and one
+commit, on the same days.
+
+exp-11's converted arm is the one earlier run on this configuration:
+`claude-sonnet-5-5`, `fig-checklist` panel-major, `gold-v7`, converted
+figures, 3 replicates (E1 1.000 and E2 0.986 on complete sessions). It is a
+check on the Sonnet rerun, not an arm: if Sonnet's E1 or E2 moves by more than
+0.02 from it, that is reported. exp-07's numbers are cited only for context,
+as a different configuration.
 
 ### What has to hold for OpenAI
 
 - **The `Skill` tool.** The skills say "invoke … with the `Skill` tool". The
   `openai` session exposes skills as tools of its own; its tool name and
   invocation are what the run measures as dispatch. If the smoke test shows
-  that OpenAI models do not dispatch under exp-07's wording, the run stops
+  that OpenAI models do not dispatch under `fig-checklist`'s wording, the run stops
   and the author decides; the wording is not changed for one provider.
 - **Images.** Figures are sent as `FigureExample` sends them since gate 4B
-  (300 dpi, 2,048 px, JPEG 80), to both providers. Each provider resizes on
-  its side; that is part of the provider, and not equalized.
+  (300 dpi, 2,048 px, JPEG 80), to both providers; every session records
+  each image's fingerprint, and the notebook checks that all six arms sent
+  identical bytes. Each provider resizes on its side; that is part of the
+  provider, and not equalized.
+- **Panel-major answer.** The OpenAI models must answer `do-fig-checklist-pm`'s
+  schema: one row per panel, each check's fields under its name. The schema
+  is enforced; whether the rows are complete is what layer S measures.
 - **Structured output.** The `openai` session enforces the schema; a session
   that ends without a valid answer is a failure, as in exp-07.
 
@@ -166,9 +220,10 @@ two are reported side by side with their source.
 
 ## The comparison
 
-### Primary endpoints
+### Endpoints
 
-Exp-07's, per figure, replicates averaged:
+Exp-07's, per figure, replicates averaged. E1 and E2 decide (below); E3 is
+reported:
 
 | | endpoint | how many |
 |---|---|---|
@@ -178,31 +233,56 @@ Exp-07's, per figure, replicates averaged:
 
 ### Pairs
 
-Primary — **across providers, tier for tier**: Sol − Opus, Terra − Sonnet,
-Luna − Haiku; and **the two baselines**, Sol − Sonnet and Terra − Sonnet
-(Sonnet 5.5 being production's model).
+**All fifteen pairs** of the six models, each classified like any other. No
+pair is privileged: not by provider, not by tier, not against production's
+Sonnet 5.5. The three Anthropic pairs are **re-run, not carried over**
+(decided with the author, 2026-12-01): exp-07 answered them check-major,
+against `gold-v6`, and that classification does not transfer to panel-major;
+exp-07's are cited only as context.
 
-Secondary — **within OpenAI**: Sol − Terra, Terra − Luna, Sol − Luna. Within
-Anthropic is exp-07's question; it is reported, not classified again.
-
-For each pair, the paired difference over figures with a 95% percentile
-bootstrap interval:
+For each pair and each endpoint, the paired difference over figures with a
+95% percentile bootstrap interval:
 
 - **better**: the interval excludes 0;
 - **equivalent**: the interval lies within **±0.02** (exp-07's margin);
 - **undecided**: neither.
 
+### The best model
+
+The decision is made on **E1 and E2**. E3 is reported per check — with, for
+each check, the models no other model is better than — but does not decide:
+eleven decisions on as few as 13 applicable figures would leave almost any
+rule undecided.
+
+A model **M is best** if, against **each** of the other five models N:
+
+- M − N is **better** (the interval excludes 0, in M's favour) on at least one
+  of E1 and E2; and
+- N − M is better on **neither** of E1 and E2.
+
+At most one model can meet this. The outcomes, fixed now:
+
+| outcome | meaning | hypothesis |
+|---|---|---|
+| **one best model** | a model meets the rule | supported |
+| **top set, equivalent** | no model meets it; the models no other is better than on E1 or E2 (the *top set*) are pairwise equivalent on both | not supported: several models are as good, within the margin |
+| **top set, undecided** | no model meets it; some pair in the top set is undecided on E1 or E2 | inconclusive at five replicates |
+
+The top set is reported in every outcome. Cost, time and dispatch are
+reported for its members side by side; they do not enter the rule, and which
+model production uses is the author's call afterwards.
+
 ### Extension to five replicates
 
 After three replicates, the run is extended to five — for all six models —
-if, for any **primary** pair:
+if no model is best and the top set has **more than one model, with at least
+one pair undecided on E1 or E2**. If a model is best, or the top set is a
+single model or pairwise equivalent, the run stops at three.
 
-- E1 or E2 is undecided; or
-- more than three of the eleven E3 decisions are undecided.
-
-As in exp-07, the rule says whether to extend and **the author decides**; it
+As in exp-07, the rule says whether to extend and **the author decides**.
+**Five replicates is the ceiling** (decided with the author, 2026-12-01): it
 is decided once, there is no third round, and if extended every number uses
-all five replicates.
+all five replicates. Whatever stands at five is the result.
 
 ## Threats to validity
 
@@ -210,9 +290,9 @@ all five replicates.
   on Sonnet models, and the wording names Claude Code's `Skill` tool. Any
   OpenAI deficit may be the skills' and not the model's; dispatch is read
   first to separate the two.
-- **Tiers are labels, not equivalences.** Sol, Terra and Luna are not built to
-  match Opus, Sonnet and Haiku; the pairing is by position in each line-up,
-  and Luna is a generation older than Sol and Terra.
+- **Not a provider comparison.** Three models per provider is not a sample
+  of either provider; a best model says nothing about the provider it comes
+  from. Luna is a generation older than Sol and Terra.
 - **Two runtimes.** Claude runs in the Claude Agent SDK's CLI, OpenAI in the
   harness's own loop. Tool presentation, context handling and image resizing
   differ; the comparison is of each provider as the harness runs it.
@@ -221,22 +301,29 @@ all five replicates.
   this run.
 - **Cost from two sources.** CLI estimates and API usage at list price are not
   the same measurement.
-- **Many intervals.** 13 endpoints × 8 pairs = 104 classifications at 95%;
-  about five would exclude 0 by chance. They are read together.
+- **Many intervals.** The rule reads 2 endpoints × 15 pairs = 30 intervals at
+  95%. A best model needs five favourable intervals at once and none against
+  it, which chance alone rarely produces; but one spurious interval can still
+  move a model in or out of the top set. E3 adds 165 more, reported, not used
+  by the rule.
 - **Conditional extension, 37 figures, fixed order** — as exp-07.
-- **`gold-v6`, not `gold-v7`.** Chosen for comparability with exp-07; the one
-  panel `gold-v7` corrects is scored as `gold-v6` has it, equally for all arms.
+- **Not comparable with exp-07.** Checklist shape, gold and images all differ
+  from exp-07's; a model's movement from exp-07 cannot be attributed to any
+  one of them. The only like-for-like reference is exp-11's Sonnet arm.
+- **`fig-checklist` moves.** It is the production checklist and may change;
+  the run's commit pins what ran, and `run.py` refuses a dirty tree.
 
 ## Preparation
 
 | # | step | done |
 |---|---|---|
 | P0 | Claude parity: `claude-sonnet-5-5` on the three smoke figures from `agentic` and from `agentic-openai`; one venv with `mmqc-harness[claude]` and both API keys | |
-| P1 | `experiments/exp-12-providers/run.py`, from exp-07's: six models in turn, provider per model, replicates 3, `--extend` to 5, concurrency 50, `GOLD_TAG = "gold-v6"`; stops on connection errors; explicit `provider` per model; records the commit and refuses a dirty tree | |
+| P0b | Provider mandatory: remove `DEFAULT_PROVIDER` and every provider default (harness, runner, `soda_mmqc` CLI, `gold_drafts`, the example); `--provider` required; callers and tests name theirs; full test suite green | |
+| P1 | `experiments/exp-12-providers/run.py`, from exp-07's and exp-11's: `fig-checklist` with entry `do-fig-checklist-pm`, six models in turn, provider per model, replicates 3, `--extend` to 5, concurrency 50, `GOLD_TAG = "gold-v7"`; stops on connection errors; explicit `provider` per model; records the commit and refuses a dirty tree | |
 | P2 | Each `openai` session records the model that answered, usage including reasoning tokens, and the skills it invoked, in `tool_audit.json`, as `claude-sdk` does | |
 | P3 | Price table for the three OpenAI models, with the date read | |
 | P4 | Smoke test: each of the six models on exp-07's three smoke figures, one replicate; dispatch read before the run | |
-| P5 | Notebook `notebooks/experiments/exp-12-providers.ipynb`, from exp-07's: readings per model, pairwise classification for primary and secondary pairs, the extension rule, and the check against exp-07's Anthropic numbers | |
+| P5 | Notebook `notebooks/experiments/exp-12-providers.ipynb`, from exp-07's and exp-11's (panel-major scoring): readings per model, image fingerprints per arm, classification of all fifteen pairs, the best-model rule and top set, the extension rule, and the check against exp-11's converted Sonnet arm | |
 
 ## Runs
 
@@ -249,7 +336,8 @@ all five replicates.
 
 ## Gold this is scored against
 
-**`gold-v6`**.
+**`gold-v7`**, the latest tag, with the panel-major merged gold of
+`do-fig-checklist-pm`.
 
 ## Status and next
 
