@@ -35,7 +35,7 @@ def _two_examples() -> list[str]:
 def _failing_with(monkeypatch, message: str) -> list[str]:
     calls: list[str] = []
 
-    async def fake_session(layout, *, versions, approver, options, client):
+    async def fake_session(layout, *, versions, approver, options, client, provider):
         calls.append(str(layout))
         raise RuntimeError(message)
 
@@ -99,7 +99,7 @@ def _answering(monkeypatch, tmp_path: Path, *, fail_on: str | None = None) -> li
         invoked: list[str] = []
         entries: list = []
 
-    async def fake_session(layout, *, versions, approver, options, client):
+    async def fake_session(layout, *, versions, approver, options, client, provider):
         example = str(layout.example) if hasattr(layout, "example") else str(layout)
         calls.append(example)
         if fail_on is not None and fail_on in example:
@@ -157,7 +157,7 @@ def test_a_failed_session_keeps_its_trace_audit_and_error(tmp_path: Path, monkey
     from mmqc_harness.session import SKILL_TRACE_FILENAME, TOOL_AUDIT_FILENAME
     (example,) = _examples(1)
 
-    async def fake_session(layout, *, versions, approver, options, client):
+    async def fake_session(layout, *, versions, approver, options, client, provider):
         intermediates = layout.artifacts_root / "intermediates"
         audit = ToolAuditLog(intermediates / TOOL_AUDIT_FILENAME)
         audit.note_usage({"total_cost_usd": 0.02, "num_turns": 9})

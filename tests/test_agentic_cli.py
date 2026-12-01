@@ -4019,7 +4019,7 @@ class TestUnpinnedRunsDoNotOverwriteTheBaseline:
         seen = []
         real = run_session
 
-        async def fake_session(layout, *, versions, approver, options, client):
+        async def fake_session(layout, *, versions, approver, options, client, provider):
             seen.append(dict(versions))
             return await real(
                 layout,
@@ -4027,6 +4027,7 @@ class TestUnpinnedRunsDoNotOverwriteTheBaseline:
                 approver=approver,
                 options=options,
                 client=_fake_client([], writes=_valid_prediction()),
+                provider=provider,
             )
 
         monkeypatch.setattr(runner, "run_session", fake_session)
@@ -4122,7 +4123,7 @@ class TestASessionNeedsNoFilesystem:
                 self.session_info = dict(info)
 
         async def fake_run_agent_session(
-            layout, *, versions, approver, options, client
+            layout, *, versions, approver, options, client, provider
         ):
             return _valid_prediction(), _Recorder(), _Audit()
 
@@ -4137,6 +4138,47 @@ class TestASessionNeedsNoFilesystem:
         )
         assert report[0]["status"] == "ok"
         assert SHARED_SKILL in (report[0].get("hops") or {}).get("observed", [])
+
+    @pytest.mark.parametrize("provider", ["claude-sdk", "openai"])
+    def test_the_session_is_told_its_provider(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str
+    ):
+        """`run_session` reads `provider` as well as the client.
+
+        The CLI's document ceiling and the web grant depend on it; without
+        it a claude-sdk session would be judged as the default, openai.
+        """
+        seen = {}
+
+        class _Recorder:
+            invoked = []
+            entries = []
+
+        class _Audit:
+            path = tmp_path / "missing-audit.json"
+            session_info = {}
+            usage = {}
+
+            def summary(self):
+                return ""
+
+            def note_session(self, info):
+                self.session_info = dict(info)
+
+        async def fake_session(
+            layout, *, versions, approver, options, client, provider
+        ):
+            seen["provider"] = provider
+            return _valid_prediction(), _Recorder(), _Audit()
+
+        monkeypatch.setattr(runner, "run_session", fake_session)
+        monkeypatch.setattr(runner, "session_client", lambda provider: None)
+
+        run_check_live(
+            "fig-checklist", PILOT_LEAF, output=tmp_path / "preds",
+            examples=[SUBPANEL_FIGURE], provider=provider,
+        )
+        assert seen["provider"] == provider
 
 class TestNoRunIsDeniedOrSeeded:
     """What `--all-checks` used to do, asserted as something that cannot return.
@@ -4392,7 +4434,7 @@ class TestEveryAxisIsADirectory:
         seen = []
         real = run_session
 
-        async def fake_session(layout, *, versions, approver, options, client):
+        async def fake_session(layout, *, versions, approver, options, client, provider):
             seen.append(dict(versions))
             return await real(
                 layout,
@@ -4400,6 +4442,7 @@ class TestEveryAxisIsADirectory:
                 approver=approver,
                 options=options,
                 client=_fake_client([], writes=_valid_prediction()),
+                provider=provider,
             )
 
         monkeypatch.setattr(runner, "run_session", fake_session)
@@ -4572,11 +4615,11 @@ class TestAnInterruptedRunResumes:
         calls = []
         real = run_session
 
-        async def fake_session(layout, *, versions, approver, options, client):
+        async def fake_session(layout, *, versions, approver, options, client, provider):
             calls.append(layout.example)
             return await real(
                 layout, versions=versions, approver=approver, options=options,
-                client=_fake_client([], writes=_valid_prediction()),
+                client=_fake_client([], writes=_valid_prediction()), provider=provider,
             )
 
         monkeypatch.setattr(runner, "run_session", fake_session)
