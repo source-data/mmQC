@@ -73,7 +73,7 @@ class TestInitFromAnExistingRun:
         _write_one_prediction(leaf, EXAMPLE_B, _prediction("B"))
         saved = _capture_saved_expected_outputs(monkeypatch)
 
-        written = init_expected_outputs(CHECKLIST, [CHECK], from_run=tmp_path)
+        written = init_expected_outputs(CHECKLIST, [CHECK], from_run=tmp_path, provider="claude-sdk")
 
         assert sorted(written[CHECK]) == sorted([EXAMPLE_A, EXAMPLE_B])
         assert len(saved) == 2
@@ -89,7 +89,7 @@ class TestInitFromAnExistingRun:
             )
         saved = _capture_saved_expected_outputs(monkeypatch)
 
-        init_expected_outputs(CHECKLIST, [CHECK], from_run=tmp_path)
+        init_expected_outputs(CHECKLIST, [CHECK], from_run=tmp_path, provider="claude-sdk")
 
         drafted = next(iter(saved.values()))
         assert drafted["outputs"][0]["panel_label"] == "A"
@@ -101,7 +101,7 @@ class TestInitFromAnExistingRun:
         _capture_saved_expected_outputs(monkeypatch)
 
         with pytest.raises(ValueError, match=DRAFT_REPLICATE):
-            init_expected_outputs(CHECKLIST, [CHECK], from_run=tmp_path)
+            init_expected_outputs(CHECKLIST, [CHECK], from_run=tmp_path, provider="claude-sdk")
 
     def test_it_refuses_a_root_with_no_baseline_arm(
         self, tmp_path, monkeypatch
@@ -115,7 +115,7 @@ class TestInitFromAnExistingRun:
         _capture_saved_expected_outputs(monkeypatch)
 
         with pytest.raises(ValueError, match="pinned"):
-            init_expected_outputs(CHECKLIST, [CHECK], from_run=tmp_path)
+            init_expected_outputs(CHECKLIST, [CHECK], from_run=tmp_path, provider="claude-sdk")
 
     def test_it_finds_the_per_check_level_of_a_multi_check_root(
         self, tmp_path, monkeypatch
@@ -128,7 +128,7 @@ class TestInitFromAnExistingRun:
         )
         saved = _capture_saved_expected_outputs(monkeypatch)
 
-        written = init_expected_outputs(CHECKLIST, [CHECK], from_run=tmp_path)
+        written = init_expected_outputs(CHECKLIST, [CHECK], from_run=tmp_path, provider="claude-sdk")
 
         assert written[CHECK] == [EXAMPLE_A]
         assert len(saved) == 1
@@ -150,7 +150,7 @@ class TestInitByRunning:
         )
         saved = _capture_saved_expected_outputs(monkeypatch)
 
-        written = init_expected_outputs(CHECKLIST, [CHECK], limit=1)
+        written = init_expected_outputs(CHECKLIST, [CHECK], limit=1, provider="claude-sdk")
 
         assert calls == [(CHECKLIST, CHECK)]
         assert written[CHECK] == [EXAMPLE_A]
@@ -173,7 +173,7 @@ class TestInitByRunning:
         )
         _capture_saved_expected_outputs(monkeypatch)
 
-        init_expected_outputs(CHECKLIST, [CHECK], limit=1)
+        init_expected_outputs(CHECKLIST, [CHECK], limit=1, provider="claude-sdk")
 
         assert not seen["output"].exists(), (
             "the scratch run should be cleaned up, not left beside real runs"
@@ -183,4 +183,9 @@ class TestInitByRunning:
 class TestCheckSelection:
     def test_an_unknown_check_is_named(self):
         with pytest.raises(ValueError, match="no-such-check"):
-            init_expected_outputs(CHECKLIST, ["no-such-check"])
+            init_expected_outputs(CHECKLIST, ["no-such-check"], provider="claude-sdk")
+
+
+def test_drafting_requires_a_provider(tmp_path):
+    with pytest.raises(TypeError, match="provider"):
+        init_expected_outputs(CHECKLIST, [CHECK], from_run=tmp_path)

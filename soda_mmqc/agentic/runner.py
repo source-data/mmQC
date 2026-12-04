@@ -40,6 +40,7 @@ from mmqc_harness.runtime import (
     runtime_skill_set,
 )
 from mmqc_harness.session import (
+    check_provider,
     compare_declared_and_observed,
     INTERMEDIATES_DIRNAME,
     runtime_session,
@@ -354,7 +355,7 @@ def run_check_live(
     limit: Optional[int] = None,
     keep_runtime: bool = False,
     approve_tools: bool = False,
-    provider: str = "claude-sdk",
+    provider: str,
     unpin: Optional[Mapping[str, Optional[Sequence[str]]]] = None,
     replicates: int = 1,
     force: bool = False,
@@ -399,6 +400,7 @@ def run_check_live(
         ``(run root, per-example report)``. The root holds one directory per
         arm, each holding one per replicate; scoring is pointed at a leaf.
     """
+    check_provider(provider)
     if replicates < 1:
         raise ValueError(f"replicates must be at least one, got {replicates}")
     if concurrency < 1:
@@ -499,6 +501,7 @@ def run_check_live(
                     prediction, recorder, audit = asyncio.run(
                         run_session(
                             layout,
+                            provider=provider,
                             versions=versions,
                             approver=approver,
                             options=options,

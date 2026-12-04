@@ -33,6 +33,7 @@ from soda_mmqc.config import (
     resolve_check_dir,
 )
 from soda_mmqc.agentic.benchmark import example_content
+from mmqc_harness import PROVIDERS
 from mmqc_harness.pinning import MODEL_DEFAULTS_FILENAME
 from soda_mmqc.agentic.runner import run_check_live, run_check_mock
 from mmqc_harness.runtime import describe_permission_profile
@@ -134,10 +135,10 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument(
         "--provider",
-        choices=("openai", "claude-sdk"),
-        default="claude-sdk",
+        choices=PROVIDERS,
+        required=True,
         help=(
-            "Which agent runtime to drive (default: %(default)s). "
+            "Which agent runtime to drive; there is no default. "
             "claude-sdk needs ANTHROPIC_API_KEY, openai needs "
             "OPENAI_API_KEY. API_PROVIDER in .env does not affect this"
         ),
@@ -257,9 +258,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     init.add_argument(
         "--provider",
-        choices=("openai", "claude-sdk"),
-        default="claude-sdk",
-        help="Agent runtime for a live run (default: %(default)s)",
+        choices=PROVIDERS,
+        required=True,
+        help="Agent runtime for a live run; there is no default",
     )
     init.add_argument(
         "--limit",

@@ -31,6 +31,7 @@ from soda_mmqc.core.run_layout import (
     replicate_dirname,
     resolve_check_root,
 )
+from mmqc_harness import check_provider
 from mmqc_harness.skills import _read_json
 from soda_mmqc.config import resolve_check_dir
 from soda_mmqc.core.examples import EXAMPLE_FACTORY
@@ -103,7 +104,7 @@ def init_expected_outputs(
     *,
     from_run: Optional[Path] = None,
     model: Optional[str] = None,
-    provider: str = "claude-sdk",
+    provider: str,
     overwrite: bool = True,
     examples: Optional[Sequence[str]] = None,
     limit: Optional[int] = None,
@@ -116,7 +117,7 @@ def init_expected_outputs(
         from_run: Take drafts from this existing run root instead of
             running the check. Costs nothing, and uses ``rep-00``.
         model: Model for a live run. Ignored with ``from_run``.
-        provider: Agent runtime for a live run. Ignored with ``from_run``.
+        provider: Agent runtime. Required, with no default; used only for a live run.
         overwrite: Replace an ``expected_output.json`` that already exists.
         examples: Limit a live run to these examples.
         limit: Limit a live run to this many examples.
@@ -124,6 +125,7 @@ def init_expected_outputs(
     Returns:
         ``{check_name: [relative_source_path, ...]}`` -- what was written.
     """
+    check_provider(provider)
     checklist_dir = CHECKLIST_DIR / checklist
     available = list_checks(checklist_dir)
     if not available:

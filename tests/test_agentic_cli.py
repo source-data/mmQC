@@ -2855,6 +2855,7 @@ def _valid_prediction():
 
 def _run(layout, **kwargs):
     """Returns (prediction, trace recorder, audit log)."""
+    kwargs.setdefault("provider", "claude-sdk")
     return asyncio.run(run_session(layout, **kwargs))
 
 
@@ -3274,7 +3275,7 @@ class TestToolAudit:
         path = tmp_path / "a.json"
         ToolAuditLog(path)
         assert json.loads(path.read_text()) == {
-            "session": {}, "orientation": {}, "instruction": {}, "inputs": [],
+            "request": {}, "session": {}, "orientation": {}, "instruction": {}, "inputs": [],
             "usage": {}, "turns": [], "events": [], "calls": [],
         }
 
@@ -4019,10 +4020,11 @@ class TestUnpinnedRunsDoNotOverwriteTheBaseline:
         seen = []
         real = run_session
 
-        async def fake_session(layout, *, versions, approver, options, client):
+        async def fake_session(layout, *, provider, versions, approver, options, client):
             seen.append(dict(versions))
             return await real(
                 layout,
+                provider=provider,
                 versions=versions,
                 approver=approver,
                 options=options,
@@ -4050,6 +4052,7 @@ class TestUnpinnedRunsDoNotOverwriteTheBaseline:
                 "fig-checklist", PILOT_LEAF,
                 output=out, examples=[SUBPANEL_FIGURE],
                 unpin={PILOT_LEAF: (VARIANT_VERSION,)},
+                provider="claude-sdk",
             )
             assert (out / f"{PILOT_LEAF}@{VARIANT_VERSION}" / "rep-00" / SUBPANEL_FIGURE
                     / PREDICTION_FILENAME).is_file()
@@ -4065,7 +4068,7 @@ class TestUnpinnedRunsDoNotOverwriteTheBaseline:
         """A directory name is not evidence."""
         out = tmp_path / "preds"
         run_check_live(
-            "fig-checklist", PILOT_LEAF, output=out, examples=[SUBPANEL_FIGURE]
+            "fig-checklist", PILOT_LEAF, output=out, examples=[SUBPANEL_FIGURE], provider="claude-sdk"
         )
         recorded = json.loads(
             (out / "pinned" / "rep-00" / SUBPANEL_FIGURE
@@ -4088,6 +4091,7 @@ class TestUnpinnedRunsDoNotOverwriteTheBaseline:
         run_check_live(
             "fig-checklist", PILOT_LEAF,
             output=tmp_path / "p", examples=[SUBPANEL_FIGURE],
+            provider="claude-sdk",
         )
         assert stub_session[0][SHARED_SKILL] == "v1"
 
@@ -4122,7 +4126,7 @@ class TestASessionNeedsNoFilesystem:
                 self.session_info = dict(info)
 
         async def fake_run_agent_session(
-            layout, *, versions, approver, options, client
+            layout, *, provider, versions, approver, options, client
         ):
             return _valid_prediction(), _Recorder(), _Audit()
 
@@ -4134,6 +4138,7 @@ class TestASessionNeedsNoFilesystem:
             PILOT_LEAF,
             output=tmp_path / "preds",
             examples=[SUBPANEL_FIGURE],
+            provider="claude-sdk",
         )
         assert report[0]["status"] == "ok"
         assert SHARED_SKILL in (report[0].get("hops") or {}).get("observed", [])
@@ -4197,7 +4202,7 @@ class TestNoRunIsDeniedOrSeeded:
         # argparse rejects the flag outright, which is the clearest possible
         # statement that the feature is gone.
         with pytest.raises(SystemExit) as exc:
-            cli.main(["run", "fig-checklist", "--all-checks", "--mock"])
+            cli.main(["run", "fig-checklist", "--all-checks", "--mock", "--provider", "claude-sdk"])
         assert exc.value.code != 0
 
 
@@ -4392,10 +4397,11 @@ class TestEveryAxisIsADirectory:
         seen = []
         real = run_session
 
-        async def fake_session(layout, *, versions, approver, options, client):
+        async def fake_session(layout, *, provider, versions, approver, options, client):
             seen.append(dict(versions))
             return await real(
                 layout,
+                provider=provider,
                 versions=versions,
                 approver=approver,
                 options=options,
@@ -4410,6 +4416,7 @@ class TestEveryAxisIsADirectory:
         out = tmp_path / "preds"
         run_check_live(
             "fig-checklist", PILOT_LEAF, output=out, examples=[SUBPANEL_FIGURE],
+            provider="claude-sdk",
         )
         assert (
             out / "pinned" / "rep-00" / SUBPANEL_FIGURE / PREDICTION_FILENAME
@@ -4425,6 +4432,7 @@ class TestEveryAxisIsADirectory:
         run_check_live(
             "fig-checklist", PILOT_LEAF, output=out,
             examples=[SUBPANEL_FIGURE], replicates=3,
+            provider="claude-sdk",
         )
         for i in range(3):
             assert (
@@ -4444,6 +4452,7 @@ class TestEveryAxisIsADirectory:
         run_check_live(
             "fig-checklist", PILOT_LEAF, output=out,
             examples=[SUBPANEL_FIGURE], replicates=2,
+            provider="claude-sdk",
         )
         for i in range(2):
             sidecar = json.loads(
@@ -4471,6 +4480,7 @@ class TestEveryAxisIsADirectory:
             run_check_live(
                 "fig-checklist", PILOT_LEAF, output=tmp_path / "p",
                 examples=[SUBPANEL_FIGURE], replicates=0,
+                provider="claude-sdk",
             )
 
 
@@ -4493,7 +4503,7 @@ class TestReplicatesOnTheCommandLine:
     def test_the_flag_reaches_the_runner(self, monkeypatch: pytest.MonkeyPatch):
         seen = self._capture(monkeypatch)
         cli.main([
-            "run", "fig-checklist", "--check", PILOT_LEAF,
+            "run", "fig-checklist", "--check", PILOT_LEAF, "--provider", "claude-sdk",
             "--example", SUBPANEL_FIGURE, "--replicates", "4",
         ])
         assert seen["replicates"] == 4
@@ -4501,7 +4511,7 @@ class TestReplicatesOnTheCommandLine:
     def test_the_default_is_one(self, monkeypatch: pytest.MonkeyPatch):
         seen = self._capture(monkeypatch)
         cli.main([
-            "run", "fig-checklist", "--check", PILOT_LEAF,
+            "run", "fig-checklist", "--check", PILOT_LEAF, "--provider", "claude-sdk",
             "--example", SUBPANEL_FIGURE,
         ])
         assert seen["replicates"] == 1
@@ -4513,7 +4523,7 @@ class TestReplicatesOnTheCommandLine:
         self._capture(monkeypatch)
         with caplog.at_level("INFO"):
             cli.main([
-                "run", "fig-checklist", "--check", PILOT_LEAF,
+                "run", "fig-checklist", "--check", PILOT_LEAF, "--provider", "claude-sdk",
                 "--example", SUBPANEL_FIGURE, "--replicates", "5",
             ])
         assert "5 replicate(s)" in caplog.text
@@ -4523,7 +4533,7 @@ class TestReplicatesOnTheCommandLine:
     ):
         self._capture(monkeypatch)
         assert cli.main([
-            "run", "fig-checklist", "--check", PILOT_LEAF,
+            "run", "fig-checklist", "--check", PILOT_LEAF, "--provider", "claude-sdk",
             "--example", SUBPANEL_FIGURE, "--replicates", "0",
         ]) == 2
 
@@ -4572,11 +4582,11 @@ class TestAnInterruptedRunResumes:
         calls = []
         real = run_session
 
-        async def fake_session(layout, *, versions, approver, options, client):
+        async def fake_session(layout, *, provider, versions, approver, options, client):
             calls.append(layout.example)
             return await real(
-                layout, versions=versions, approver=approver, options=options,
-                client=_fake_client([], writes=_valid_prediction()),
+                layout, provider=provider, versions=versions, approver=approver,
+                options=options, client=_fake_client([], writes=_valid_prediction()),
             )
 
         monkeypatch.setattr(runner, "run_session", fake_session)
@@ -4589,11 +4599,13 @@ class TestAnInterruptedRunResumes:
         out = tmp_path / "preds"
         run_check_live(
             "fig-checklist", PILOT_LEAF, output=out, examples=[SUBPANEL_FIGURE],
+            provider="claude-sdk",
         )
         assert len(stub_session) == 1
 
         run_check_live(
             "fig-checklist", PILOT_LEAF, output=out, examples=[SUBPANEL_FIGURE],
+            provider="claude-sdk",
         )
         assert len(stub_session) == 1, "a completed example was run again"
 
@@ -4603,9 +4615,11 @@ class TestAnInterruptedRunResumes:
         out = tmp_path / "preds"
         run_check_live(
             "fig-checklist", PILOT_LEAF, output=out, examples=[SUBPANEL_FIGURE],
+            provider="claude-sdk",
         )
         _, report = run_check_live(
             "fig-checklist", PILOT_LEAF, output=out, examples=[SUBPANEL_FIGURE],
+            provider="claude-sdk",
         )
         assert [e["status"] for e in report] == ["skipped"]
 
@@ -4613,10 +4627,12 @@ class TestAnInterruptedRunResumes:
         out = tmp_path / "preds"
         run_check_live(
             "fig-checklist", PILOT_LEAF, output=out, examples=[SUBPANEL_FIGURE],
+            provider="claude-sdk",
         )
         run_check_live(
             "fig-checklist", PILOT_LEAF, output=out,
             examples=[SUBPANEL_FIGURE], force=True,
+            provider="claude-sdk",
         )
         assert len(stub_session) == 2
 
@@ -4785,3 +4801,16 @@ def test_a_run_root_has_the_same_shape_everywhere():
     assert root.name != "predictions", (
         "the segment named 'predictions' now holds analyses too"
     )
+
+
+@pytest.mark.parametrize("argv", [
+    ["run", "fig-checklist", "--check", "do-fig-checklist-pm", "--mock"],
+    ["init", "fig-checklist", "--from-run", "somewhere"],
+])
+def test_the_agentic_commands_require_a_provider(argv, capsys):
+    from soda_mmqc import cli
+
+    with pytest.raises(SystemExit) as exit_:
+        cli.main(argv)
+    assert exit_.value.code == 2
+    assert "--provider" in capsys.readouterr().err
