@@ -890,3 +890,18 @@ def test_the_audit_records_the_provider_and_the_model_requested(
     assert on_disk["request"] == {"provider": "openai", "model": "gpt-test"}
     assert list(on_disk["usage"]["model_usage"]) == ["gpt-test-2026"], \
         "the requested model and the answering model are both on record"
+
+
+def test_an_openai_session_records_reasoning_tokens_and_wall_time(
+    checklist, content, tmp_path, scripted_openai
+):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    turn = _turn(1, content=json.dumps({"verdict": "pass"}))
+    turn["usage"]["output_tokens_details"] = {"reasoning_tokens": 7}
+    scripted_openai(turn)
+    options = {**session_options(layout), "model": "gpt-test"}
+    _, _, audit = asyncio.run(run_session(layout, options=options, provider="openai"))
+
+    assert audit.usage["usage"]["reasoning_tokens"] == 7
+    assert audit.usage["model_usage"]["gpt-test-2026"]["reasoning_tokens"] == 7
+    assert isinstance(audit.usage["duration_ms"], int) and audit.usage["duration_ms"] >= 0

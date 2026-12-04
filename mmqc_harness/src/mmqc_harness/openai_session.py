@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List, Mapping, Optional, Sequence
 
@@ -283,6 +284,9 @@ async def openai_client(
     ``reasoning.effort``; the model's default when absent), ``output_format``
     and ``hooks["PreToolUse"]``. The SDK-only keys are ignored.
 
+    The final message reports ``duration_ms``, the loop's wall time, as the
+    Agent SDK does.
+
     Raises:
         ValueError: If the options name no model or no runtime.
     """
@@ -338,6 +342,7 @@ async def openai_client(
     turns = 0
     stop_reason: Optional[str] = None
     result: Optional[str] = None
+    started = time.monotonic()
     api = _make_api()
     try:
         while turns < turn_ceiling:
@@ -406,6 +411,7 @@ async def openai_client(
 
     final: Dict[str, Any] = {
         "num_turns": turns,
+        "duration_ms": int((time.monotonic() - started) * 1000),
         "usage": usage.totals,
         "model_usage": usage.per_model,
         "stop_reason": stop_reason,

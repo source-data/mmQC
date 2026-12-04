@@ -13,6 +13,7 @@ All notable changes to this project will be documented here.
 - `reasoning_effort` in the OpenAI session's options (from the caller or `model-defaults.yaml`'s `session`): sent as the Responses API's `reasoning.effort` and recorded in the audit's session info. Absent, the model's default applies.
 - `session_client(provider)`, `PROVIDERS`, `check_provider`, and `provider=` on `run_session`.
 - The audit (`tool_audit.json`) records `request`: the provider and the model asked for.
+- The OpenAI session reports `duration_ms` (the loop's wall time) in its usage, as the Agent SDK does.
 - Each turn in the audit (`tool_audit.json` `turns`) carries its own token `usage` where the runtime reports it (the OpenAI runtime does), so a context's growth over a session can be plotted.
 
 ### Changed
