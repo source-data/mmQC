@@ -316,7 +316,7 @@ git commit -m "mmqc-harness: no default provider; the audit records provider and
   - `init_expected_outputs(checklist, checks=None, *, provider: str, …)`: required.
   - `mmqc run` and `mmqc init` exit 2 without `--provider`.
 
-- [ ] **Step 1: Write the failing tests.** Append the following to `tests/test_run_aborted.py`. It reuses that file's `_failing_with`, `_two_examples`, `CHECKLIST` and `CHECK`.
+- [x] **Step 1: Write the failing tests.** Append the following to `tests/test_run_aborted.py`. It reuses that file's `_failing_with`, `_two_examples`, `CHECKLIST` and `CHECK`.
 
 ```python
 def test_a_run_without_a_provider_does_not_start(tmp_path: Path, monkeypatch):
@@ -359,13 +359,13 @@ def test_drafting_requires_a_provider(tmp_path):
         init_expected_outputs(CHECKLIST, [CHECK], from_run=tmp_path)
 ```
 
-- [ ] **Step 2: Run the tests and check that they fail.**
+- [x] **Step 2: Run the tests and check that they fail.**
 
 Run: `export MAGICK_HOME=/opt/homebrew/opt/imagemagick && uv run pytest tests/test_run_aborted.py tests/test_agentic_cli.py tests/test_gold_drafts.py -k "provider" -q`
 
 Expected: the new tests FAIL, because the defaults (`"claude-sdk"`) still apply.
 
-- [ ] **Step 3: Implement the change in `runner.py`.** In `run_check_live`'s signature, replace `provider: str = "claude-sdk",` with `provider: str,`, which stays keyword-only after `*`. Make the first statement of the body, before the `replicates` check:
+- [x] **Step 3: Implement the change in `runner.py`.** In `run_check_live`'s signature, replace `provider: str = "claude-sdk",` with `provider: str,`, which stays keyword-only after `*`. Make the first statement of the body, before the `replicates` check:
 
 ```python
     check_provider(provider)
@@ -386,9 +386,9 @@ Add `check_provider` to the existing `mmqc_harness` import in `runner.py`; if th
                     )
 ```
 
-- [ ] **Step 4: Implement the change in `gold_drafts.py`.** In `init_expected_outputs`, replace `provider: str = "claude-sdk",` with `provider: str,`. Update the docstring line to "provider: Agent runtime. Required, with no default; used only for a live run." Then add `check_provider(provider)` as the first statement, with `from mmqc_harness import check_provider` at the top.
+- [x] **Step 4: Implement the change in `gold_drafts.py`.** In `init_expected_outputs`, replace `provider: str = "claude-sdk",` with `provider: str,`. Update the docstring line to "provider: Agent runtime. Required, with no default; used only for a live run." Then add `check_provider(provider)` as the first statement, with `from mmqc_harness import check_provider` at the top.
 
-- [ ] **Step 5: Implement the change in `cli.py`.** Replace both `--provider` arguments with:
+- [x] **Step 5: Implement the change in `cli.py`.** Replace both `--provider` arguments with:
 
 ```python
     run.add_argument(
@@ -416,7 +416,7 @@ and, for `init`:
 
 with `from mmqc_harness import PROVIDERS` at the top of `cli.py`.
 
-- [ ] **Step 6: Name the provider in the existing tests.**
+- [x] **Step 6: Name the provider in the existing tests.**
   - Every `async def fake_session(layout, *, versions, approver, options, client):` becomes `async def fake_session(layout, *, provider, versions, approver, options, client):`. There are three in `tests/test_run_aborted.py` (lines ~38, 102, 160) and three in `tests/test_agentic_cli.py` (lines ~4022, 4395, 4575). Where a fake forwards to the real `run_session` (`tests/test_agentic_cli.py:4026`), forward `provider=provider` too.
   - Every `run_check_live(...)` call in those two files without a `provider=` gains `provider="claude-sdk"`. The exception is the two new "without a provider" tests.
   - Every `init_expected_outputs(...)` in `tests/test_gold_drafts.py` gains `provider="claude-sdk"`, except the new test.
@@ -424,30 +424,35 @@ with `from mmqc_harness import PROVIDERS` at the top of `cli.py`.
 
 To find the stragglers, run: `uv run pytest tests -q -x 2>&1 | grep -E "TypeError|required: --provider" | head`.
 
-- [ ] **Step 7: Run the full suite.**
+- [x] **Step 7: Run the full suite.**
 
 Run: `export MAGICK_HOME=/opt/homebrew/opt/imagemagick && uv run pytest tests mmqc_harness/tests -q -p no:cacheprovider`
 
 Expected: all pass. Integration tests stay deselected by `addopts`.
 
-- [ ] **Step 8: Check that nothing still relies on a default.**
+- [x] **Step 8: Check that nothing still relies on a default.**
 
 Run: `grep -rn --include=*.py -E "DEFAULT_PROVIDER|provider: str = |default=\"claude-sdk\"|default=\"openai\"" soda_mmqc mmqc_harness experiments --exclude-dir=runs`
 
 Expected: no output. `soda_mmqc/lib/api.py`'s `provider: str = None` / `""` belong to the single-prompt layer, which is not an agent runtime, and are left as they are. If this grep shows them, that is expected. Every `experiments/exp-*/run.py` already passes `provider=PROVIDER`, so none needs changing.
 
-- [ ] **Step 9: Update the docs.**
+- [x] **Step 9: Update the docs.**
   - `README.md:200`: change `# for --provider claude-sdk, the default` to `# for --provider claude-sdk`, and add after line 201: "`mmqc run` and `mmqc init` require `--provider`; there is no default."
   - `.env.example:7-8`: change to `# Agent runtime keys: ANTHROPIC_API_KEY for --provider claude-sdk,` / `# OPENAI_API_KEY for --provider openai. --provider is required; there is no default.`
   - The untracked `notebooks/openai-pipeline-*.ipynb` belong to the author. Do not edit or commit them. Mention in the task report that any `run_session` call in them now needs `provider=`.
 
-- [ ] **Step 10: Commit.**
+- [x] **Step 10: Commit.**
 
 ```bash
 git add soda_mmqc/agentic/runner.py soda_mmqc/core/gold_drafts.py soda_mmqc/cli.py \
   tests/test_run_aborted.py tests/test_agentic_cli.py tests/test_gold_drafts.py README.md .env.example
 git commit -m "soda_mmqc: provider required on run_check_live, init_expected_outputs and the CLI"
 ```
+
+**Done 2026-12-04, `7518c28`.** Full suite: 1048 passed, 4 skipped. One test is deselected, see below. Deviations:
+- `tests/test_agentic_cli.py` needed more than the six `fake_session`s: the `_run` helper (now defaults `provider="claude-sdk"`), a fourth fake (`fake_run_agent_session`), and the "audit starts as an empty file" expectation, which gains `"request": {}` from Task 1.
+- README: the `mmqc run`/`mmqc init` usage examples gained `--provider claude-sdk`. The "require `--provider`" sentence went after the `.env` code block, not inside it.
+- `tests/test_no_cross_property_aggregate.py::test_the_notebooks_do_not_reimplement_the_walker` fails only because of the author's untracked `notebooks/openai-pipeline-smoke-test.ipynb`. That notebook was left untouched. Any `run_session` call in the untracked `notebooks/openai-pipeline-*.ipynb` now needs `provider=`.
 
 ---
 
