@@ -537,19 +537,19 @@ The preregistration still precedes every runs commit. Record this deviation in t
 **Files:**
 - Modify: `thinking/experiments/exp-12-providers.md` (§ "Proposed: a branch of its own", § Preparation)
 
-- [ ] **Step 1: Check that the tree is clean and the suite passes on `agentic-openai`.**
+- [x] **Step 1: Check that the tree is clean and the suite passes on `agentic-openai`.**
 
 Run: `git status --short --untracked-files=no && export MAGICK_HOME=/opt/homebrew/opt/imagemagick && uv run pytest tests mmqc_harness/tests -q -p no:cacheprovider 2>&1 | tail -1`
 
 Expected: no modified tracked files; the final line reports only passes.
 
-- [ ] **Step 2: Cut the branch.**
+- [x] **Step 2: Cut the branch.**
 
 ```bash
 git switch -c exp-12-providers
 ```
 
-- [ ] **Step 3: Check that one environment can run both providers.**
+- [x] **Step 3: Check that one environment can run both providers.**
 
 Run: `uv run python -c "import claude_agent_sdk, openai; from importlib.metadata import version as v; print(v('claude-agent-sdk'), v('openai'))"`
 
@@ -559,7 +559,7 @@ Then run: `[ -n "$OPENAI_API_KEY" ] && [ -n "$ANTHROPIC_API_KEY" ] && echo both-
 
 Expected: `both-keys`. If a key is set only in `.env`, export it in the shell; `run.py` reads the environment.
 
-- [ ] **Step 4: Update the note.** In `thinking/experiments/exp-12-providers.md`, retitle § "Proposed: a branch of its own (2026-11-26, not done)" to "A branch of its own (done 2026-12-04)". Replace its first paragraph with: "exp-12 runs from branch `exp-12-providers`, cut from `agentic-openai` at `<sha of Task 3's commit>` rather than `ae1f0a117`, so that it carries the revised preregistration (`c840b4350`), P0b and P2; the preregistration precedes every runs commit." In § Preparation, put `2026-12-04, <Task 1 sha>, <Task 2 sha>` in P0b's "done" cell and `2026-12-04, <Task 1 sha> (request), <Task 3 sha> (duration)` in P2's.
+- [x] **Step 4: Update the note.** In `thinking/experiments/exp-12-providers.md`, retitle § "Proposed: a branch of its own (2026-11-26, not done)" to "A branch of its own (done 2026-12-04)". Replace its first paragraph with: "exp-12 runs from branch `exp-12-providers`, cut from `agentic-openai` at `<sha of Task 3's commit>` rather than `ae1f0a117`, so that it carries the revised preregistration (`c840b4350`), P0b and P2; the preregistration precedes every runs commit." In § Preparation, put `2026-12-04, <Task 1 sha>, <Task 2 sha>` in P0b's "done" cell and `2026-12-04, <Task 1 sha> (request), <Task 3 sha> (duration)` in P2's.
 
 - [ ] **Step 5: Commit and push.**
 
@@ -569,6 +569,11 @@ git commit -m "exp-12: branch cut; P0b and P2 done"
 git push -u origin exp-12-providers
 git push origin agentic-openai
 ```
+
+**Done 2026-12-04, `eee7347` (push pending).** Branch `exp-12-providers` cut at `e054dbe1b`: Task 3's `1d23c37` plus the plan's progress commit. Suite: 1049 passed, with the notebook test deselected as in Task 2. `claude-agent-sdk` 0.2.165, `openai` 3.11.0. Deviations and open items:
+- The note's stale "Cut from `ae1f0a117`" bullet was updated as well.
+- `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are not set in the agent's shell (`MISSING`), and `.env` is content-excluded for the agent. The author exports both before Task 8.
+- Step 5's push waits for the author's confirmation.
 
 ---
 
