@@ -139,15 +139,17 @@ run split across branches:
   comparison with exp-11's converted arm (below) is the full-scale version of
   this check.
 
-### Proposed: a branch of its own (2026-11-26, not done)
+### A branch of its own (done 2026-12-04)
 
-Discussed with the author: exp-12 may get its own branch instead of running
-from `agentic-openai`. Nothing has been branched; this records the proposal.
+exp-12 runs from branch `exp-12-providers`, cut from `agentic-openai` at
+`e054dbe1b` (Task 3's commit `1d23c37e`, plus the plan's progress update)
+rather than `ae1f0a117`. It therefore carries the revised preregistration
+(`c840b4350`), P0b and P2. The preregistration precedes every runs commit.
 
 - **Name**: `exp-12-providers`.
-- **Cut from** `agentic-openai` at `ae1f0a117`, the commit that preregistered
-  this note. The hypothesis then precedes every runs commit in the branch's
-  history.
+- **Cut from** `agentic-openai` at `e054dbe1b` (proposed: `ae1f0a117`, the
+  commit that preregistered this note). The hypothesis precedes every runs
+  commit in the branch's history.
 - **What goes there**: every exp-12 change (the run script, recording in
   `openai` sessions, the price table, the notebook, the runs and findings),
   so that work continuing on `agentic` or `agentic-openai` cannot change
@@ -318,9 +320,9 @@ all five replicates. Whatever stands at five is the result.
 | # | step | done |
 |---|---|---|
 | P0 | Claude parity: `claude-sonnet-5-5` on the three smoke figures from `agentic` and from `agentic-openai`; one venv with `mmqc-harness[claude]` and both API keys | |
-| P0b | Provider mandatory: remove `DEFAULT_PROVIDER` and every provider default (harness, runner, `soda_mmqc` CLI, `gold_drafts`, the example); `--provider` required; callers and tests name theirs; full test suite green | |
+| P0b | Provider mandatory: remove `DEFAULT_PROVIDER` and every provider default (harness, runner, `soda_mmqc` CLI, `gold_drafts`, the example); `--provider` required; callers and tests name theirs; full test suite green | 2026-12-04, `e433be4f`, `7518c280` |
 | P1 | `experiments/exp-12-providers/run.py`, from exp-07's and exp-11's: `fig-checklist` with entry `do-fig-checklist-pm`, six models in turn, provider per model, replicates 3, `--extend` to 5, concurrency 50, `GOLD_TAG = "gold-v7"`; stops on connection errors; explicit `provider` per model; records the commit and refuses a dirty tree | |
-| P2 | Each `openai` session records the model that answered, usage including reasoning tokens, and the skills it invoked, in `tool_audit.json`, as `claude-sdk` does | |
+| P2 | Each `openai` session records the model that answered, usage including reasoning tokens, and the skills it invoked, in `tool_audit.json`, as `claude-sdk` does | 2026-12-04, `e433be4f` (request), `1d23c37e` (duration) |
 | P3 | Price table for the three OpenAI models, with the date read | |
 | P4 | Smoke test: each of the six models on exp-07's three smoke figures, one replicate; dispatch read before the run | |
 | P5 | Notebook `notebooks/experiments/exp-12-providers.ipynb`, from exp-07's and exp-11's (panel-major scoring): readings per model, image fingerprints per arm, classification of all fifteen pairs, the best-model rule and top set, the extension rule, and the check against exp-11's converted Sonnet arm | |
