@@ -54,7 +54,6 @@ import tempfile
 from pathlib import Path
 
 from mmqc_harness import (
-    DEFAULT_PROVIDER,
     PROVIDERS,
     ExampleContent,
     effective_session_options,
@@ -84,8 +83,8 @@ def main(argv=None) -> int:
     caption = parser.add_mutually_exclusive_group(required=True)
     caption.add_argument("--caption")
     caption.add_argument("--caption-file", type=Path)
-    parser.add_argument("--provider", choices=PROVIDERS, default=DEFAULT_PROVIDER,
-                        help="the agent runtime (default: %(default)s)")
+    parser.add_argument("--provider", choices=PROVIDERS, required=True,
+                        help="the agent runtime; there is no default")
     parser.add_argument("--model", help="overrides the checklist's model-defaults.yaml")
     parser.add_argument("--runtime-parent", type=Path, default=Path(tempfile.gettempdir()),
                         help="where the throwaway runtime is created (default: the system temp directory)")

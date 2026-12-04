@@ -11,12 +11,13 @@ All notable changes to this project will be documented here.
 
 - `mmqc_harness.openai_session.openai_client`: an OpenAI runtime for `run_session`. It uses the Responses API, statelessly (`store=False`, encrypted reasoning sent back each turn): Chat Completions refuses function tools together with reasoning on newer models. Same sealed runtime and contract as the Agent SDK path: skills discovered from `.claude/skills`, one `Skill` tool, operator hooks honoured, the entry point's schema as strict structured output, `max_turns` enforced, and turns and token usage recorded (cost is left unreported, not zero).
 - `reasoning_effort` in the OpenAI session's options (from the caller or `model-defaults.yaml`'s `session`): sent as the Responses API's `reasoning.effort` and recorded in the audit's session info. Absent, the model's default applies.
-- `session_client(provider)`, `PROVIDERS`, `DEFAULT_PROVIDER`, and `provider=` on `run_session`.
+- `session_client(provider)`, `PROVIDERS`, `check_provider`, and `provider=` on `run_session`.
+- The audit (`tool_audit.json`) records `request`: the provider and the model asked for.
 - Each turn in the audit (`tool_audit.json` `turns`) carries its own token `usage` where the runtime reports it (the OpenAI runtime does), so a context's growth over a session can be plotted.
 
 ### Changed
 - `mmqc-skills pull` and `status` take Langfuse credentials missing from the environment from the nearest `.env` (working directory upwards); the environment still wins. The `langfuse` extra brings `python-dotenv`.
-- **The default provider is `openai`.** The Claude Agent SDK moved to the optional extra `claude` (`pip install "mmqc-harness[claude]"`, `provider="claude-sdk"`), still pinned exactly; `openai>=1.68.0` is a dependency. The SDK client is `session._claude_sdk_client` (was `_default_client`).
+- **There is no default provider.** `provider` is required on `session_client` and `run_session`; an unknown one is a `ValueError` before anything is sent. The Claude Agent SDK is the optional extra `claude` (`pip install "mmqc-harness[claude]"`), still pinned exactly; `openai>=1.68.0` is a dependency. The SDK client is `session._claude_sdk_client` (was `_default_client`).
 - `session_cache_key` includes the SHA-256 of the runtime's `CLAUDE.md` and of the opening instruction. Keys computed before this change no longer match, including for runs on the default template.
 
 ## [0.1.0] - Unreleased

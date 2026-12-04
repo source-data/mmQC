@@ -105,9 +105,9 @@ ExampleContent(
 
 `runtime_session(...)` does the same as a context manager, and removes the runtime on exit, including after an error. `keep=True` keeps it for inspection.
 
-**3. Decide the session's options.** `session_options(layout)` is the permission profile (section 4). `effective_session_options(layout, skills, defaults=…)` adds the checklist's defaults, such as `max_turns` (or, for OpenAI, `reasoning_effort`: `low`, `medium`, `high`) from `model-defaults.yaml`. Set `options["model"]` yourself, usually `load_model_defaults(checklist).model_for("openai")`. `run_session(..., provider=...)` picks the runtime: `"openai"` (the default, `mmqc_harness.openai_session`) or `"claude-sdk"` (needs the `claude` extra).
+**3. Decide the session's options.** `session_options(layout)` is the permission profile (section 4). `effective_session_options(layout, skills, defaults=…)` adds the checklist's defaults, such as `max_turns` (or, for OpenAI, `reasoning_effort`: `low`, `medium`, `high`) from `model-defaults.yaml`. Set `options["model"]` yourself, usually `load_model_defaults(checklist).model_for("openai")`. `run_session(..., provider=...)` picks the runtime, and is required: `"openai"` (`mmqc_harness.openai_session`) or `"claude-sdk"` (needs the `claude` extra). There is no default; an unknown provider is a `ValueError` before anything is sent.
 
-**4. Run it.** `run_session(layout, options=options)` is a coroutine:
+**4. Run it.** `run_session(layout, options=options, provider="openai")` is a coroutine:
 1. It records a fingerprint of every image it will send, before sending anything.
 2. It sends one message: an instruction naming the entry point ("Apply the `do-fig-checklist-pm` check to the example below, and answer with the structured output you were given a schema for"), then the content parts. `assemble_runtime(..., instruction="...")` replaces that sentence with the caller's own, sent verbatim; its source and SHA-256 are on the layout, in the audit (`instruction`) and in the cache key.
 3. It follows the session, recording every `Skill` call in the trace and every tool call, turn, event and token in the audit.
@@ -186,6 +186,7 @@ The profile is **not configurable**. A checklist's `model-defaults.yaml` may set
 - **`answer`**: the parsed structured result, already valid against the entry point's schema. For `fig-checklist` it is panel-major: `{"outputs": [{"panel_label", "panel_classes", "<check>": {…}, …}]}`.
 - **`trace`** (`SkillTraceRecorder`): `trace.invoked` is the list of skills the session called, in order. The trace is also written to `artifacts/intermediates/skill_trace.json`. A session that answered without invoking its checks shows up here, and nowhere else.
 - **`audit`** (`ToolAuditLog`), also written to `artifacts/intermediates/tool_audit.json`:
+  - `request`: what the caller asked for, `provider` and `model` (the model that answered is in `usage`'s `model_usage`);
   - `inputs`: the fingerprint of every image sent (`part`, `source`, `media_type`, `bytes`, `dimensions`, `sha256`);
   - `usage`: cost in dollars, turns, duration and token counts, from the SDK;
   - `session`: what the SDK reported at start-up, including the tool set it actually granted;
@@ -281,7 +282,7 @@ On top of it, the `mmqc-skills` command and its functions:
 | `runtime_session` | the same as a context manager, `keep=False`; removes the runtime on exit |
 | `session_options` | `(layout) -> dict`: the permission profile |
 | `effective_session_options` | `(layout, skills, *, defaults=None) -> dict`: plus the checklist's session defaults |
-| `run_session` | `async (layout, *, client=None, options=None, trace_path=None, versions=None, audit_log=None, approver=None) -> (answer, trace, audit)`. `client` replaces the SDK, for tests; `versions` labels the trace; `approver` asks a human before each tool call (interactive use only) |
+| `run_session` | `async (layout, *, provider, client=None, options=None, trace_path=None, versions=None, audit_log=None, approver=None) -> (answer, trace, audit)`. `provider` is `"openai"` or `"claude-sdk"`, with no default; `client` replaces the runtime, for tests; `versions` labels the trace; `approver` asks a human before each tool call (interactive use only) |
 | `validate_skills` | `(checklist_dir) -> {name: {version: Skill}}`, or `ValueError` naming every problem |
 | `call_closure` | `(entry, selected) -> set of names` |
 | `checklist_pins` | `(checklist_dir) -> {name: version}`, or `None` without a manifest |
@@ -311,7 +312,7 @@ A `client` needs only `get_prompt(name, label=...)`, returning an object with `p
 
 | variable | used by |
 |---|---|
-| `OPENAI_API_KEY` | every session on the default `openai` provider |
+| `OPENAI_API_KEY` | sessions with `provider="openai"` |
 | `ANTHROPIC_API_KEY` | sessions with `provider="claude-sdk"` |
 | `MAGICK_HOME` | figure conversion, when ImageMagick is not on the library path (macOS + Homebrew: `/opt/homebrew/opt/imagemagick`) |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` (or `LANGFUSE_HOST`) | `mmqc-skills pull` and `status`, and publishing |

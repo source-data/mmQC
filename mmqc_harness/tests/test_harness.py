@@ -26,6 +26,7 @@ from mmqc_harness import (
     assemble_runtime,
     run_session,
     runtime_session,
+    session_client,
     session_options,
 )
 from mmqc_harness.render import render_anthropic
@@ -215,7 +216,7 @@ def test_a_custom_orientation_is_copied_verbatim_and_recorded(checklist, content
     assert layout.orientation_sha256 == _sha256(orientation.read_bytes())
 
     client = _client({"result": json.dumps({"verdict": "pass"})})
-    _, _, audit = asyncio.run(run_session(layout, client=client))
+    _, _, audit = asyncio.run(run_session(layout, client=client, provider="claude-sdk"))
     recorded = json.loads(audit.path.read_text(encoding="utf-8"))
     assert recorded["orientation"] == {
         "source": str(orientation), "sha256": _sha256(orientation.read_bytes()),
@@ -272,7 +273,7 @@ def _sent(layout):
         sent.extend(parts)
         yield {"result": json.dumps({"verdict": "pass"})}
 
-    _, _, audit = asyncio.run(run_session(layout, client=client))
+    _, _, audit = asyncio.run(run_session(layout, client=client, provider="claude-sdk"))
     return sent, json.loads(audit.path.read_text(encoding="utf-8"))
 
 
@@ -362,7 +363,7 @@ def test_a_session_returns_its_validated_answer_and_its_trace(checklist, content
         _skill_call("shared", "t2"),
         {"result": json.dumps({"verdict": "pass"})},
     )
-    prediction, trace, audit = asyncio.run(run_session(layout, client=client))
+    prediction, trace, audit = asyncio.run(run_session(layout, client=client, provider="claude-sdk"))
     assert prediction == {"verdict": "pass"}
     assert trace.invoked == ["check-a", "shared"]
     assert json.loads((layout.artifacts_root / "prediction.json").read_text()) == prediction
@@ -372,14 +373,14 @@ def test_an_answer_outside_the_schema_is_refused(checklist, content, tmp_path):
     layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
     client = _client({"result": json.dumps({"verdict": "maybe"})})
     with pytest.raises(ValueError):
-        asyncio.run(run_session(layout, client=client))
+        asyncio.run(run_session(layout, client=client, provider="claude-sdk"))
 
 
 def test_a_prose_answer_is_refused(checklist, content, tmp_path):
     layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
     client = _client({"result": "I cannot answer within this schema."})
     with pytest.raises(ValueError, match="not JSON"):
-        asyncio.run(run_session(layout, client=client))
+        asyncio.run(run_session(layout, client=client, provider="claude-sdk"))
 
 
 # --- the OpenAI runtime -----------------------------------------------------
@@ -492,7 +493,8 @@ def test_an_openai_tool_call_denied_by_the_operator_runs_nothing(
     api = scripted_openai(_turn(1, calls=["check-a"]), _turn(2, content=json.dumps({"verdict": "pass"})))
     options = {**session_options(layout), "model": "gpt-test"}
     _, _, audit = asyncio.run(run_session(
-        layout, options=options, approver=lambda name, tool_input: (False, "not today")))
+        layout, options=options, provider="openai",
+        approver=lambda name, tool_input: (False, "not today")))
 
     answer = [m for m in api.requests[1]["input"] if m.get("type") == "function_call_output"][0]["output"]
     assert answer == "Denied: not today"
@@ -504,7 +506,7 @@ def test_an_openai_session_that_never_answers_is_refused(checklist, content, tmp
     api = scripted_openai(*(_turn(n, calls=["shared"]) for n in range(2)))
     options = {**session_options(layout), "model": "gpt-test", "max_turns": 2}
     with pytest.raises(ValueError, match="no structured result"):
-        asyncio.run(run_session(layout, options=options))
+        asyncio.run(run_session(layout, options=options, provider="openai"))
     assert len(api.requests) == 2
 
 
@@ -513,8 +515,9 @@ def test_an_openai_session_sends_the_reasoning_effort_it_is_given(checklist, con
     answer = json.dumps({"verdict": "pass"})
     api = scripted_openai(_turn(1, content=answer), _turn(2, content=answer))
     options = {**session_options(layout), "model": "gpt-test"}
-    asyncio.run(run_session(layout, options=options))
-    _, _, audit = asyncio.run(run_session(layout, options={**options, "reasoning_effort": "high"}))
+    asyncio.run(run_session(layout, options=options, provider="openai"))
+    _, _, audit = asyncio.run(run_session(
+        layout, options={**options, "reasoning_effort": "high"}, provider="openai"))
 
     assert "reasoning" not in api.requests[0], "no effort given: the model's own default"
     assert api.requests[1]["reasoning"] == {"effort": "high"}
@@ -525,7 +528,7 @@ def test_an_openai_session_needs_a_model(checklist, content, tmp_path, scripted_
     layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
     scripted_openai()
     with pytest.raises(ValueError, match="needs `model`"):
-        asyncio.run(run_session(layout))
+        asyncio.run(run_session(layout, provider="openai"))
 
 
 # --- a figure as the model receives it --------------------------------------
@@ -603,7 +606,7 @@ def test_the_session_records_what_the_model_was_shown(checklist, content, tmp_pa
     example = _inline(content) if inline else content
     layout = assemble_runtime(checklist, "do-toy", example, root=tmp_path / "rt")
     client = _client({"result": json.dumps({"verdict": "pass"})})
-    _, _, audit = asyncio.run(run_session(layout, client=client))
+    _, _, audit = asyncio.run(run_session(layout, client=client, provider="claude-sdk"))
     assert audit.inputs == [{
         "part": 1,
         "source": "inline" if inline else "input/figure.png",
@@ -814,6 +817,7 @@ def test_the_example_runs_the_whole_path_in_mock_mode(production, tmp_path, caps
     out = tmp_path / "answer.json"
     assert example.main(["--checklist-dir", str(dest / "toy"), "--figure", str(figure),
                          "--caption", "A cell.", "--mock", "--out", str(out),
+                         "--provider", "openai",
                          "--runtime-parent", str(tmp_path)]) == 0
     assert json.loads(out.read_text()) == {"verdict": "pass"}
     assert "image sent: image/jpeg" in capsys.readouterr().err
@@ -838,3 +842,51 @@ def test_langfuse_credentials_fall_back_to_the_nearest_dotenv(tmp_path, monkeypa
         "LANGFUSE_BASE_URL": "https://file",
     }
     assert "LANGFUSE_PUBLIC_KEY" not in __import__("os").environ, ".env is read, not loaded"
+
+
+def test_there_is_no_default_provider():
+    import mmqc_harness
+
+    assert not hasattr(mmqc_harness, "DEFAULT_PROVIDER")
+    with pytest.raises(TypeError):
+        session_client()
+
+
+def test_a_session_without_a_provider_does_not_start(checklist, content, tmp_path):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    sent = []
+
+    async def client(parts, options):
+        sent.append(parts)
+        yield {"result": json.dumps({"verdict": "pass"})}
+
+    with pytest.raises(TypeError, match="provider"):
+        asyncio.run(run_session(layout, client=client))
+    assert sent == []
+
+
+def test_an_unknown_provider_is_refused_before_any_request(checklist, content, tmp_path):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    sent = []
+
+    async def client(parts, options):
+        sent.append(parts)
+        yield {"result": json.dumps({"verdict": "pass"})}
+
+    with pytest.raises(ValueError, match="provider must be one of"):
+        asyncio.run(run_session(layout, client=client, provider="zeta"))
+    assert sent == []
+
+
+def test_the_audit_records_the_provider_and_the_model_requested(
+    checklist, content, tmp_path, scripted_openai
+):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    scripted_openai(_turn(1, content=json.dumps({"verdict": "pass"})))
+    options = {**session_options(layout), "model": "gpt-test"}
+    _, _, audit = asyncio.run(run_session(layout, options=options, provider="openai"))
+
+    on_disk = json.loads(audit.path.read_text(encoding="utf-8"))
+    assert on_disk["request"] == {"provider": "openai", "model": "gpt-test"}
+    assert list(on_disk["usage"]["model_usage"]) == ["gpt-test-2026"], \
+        "the requested model and the answering model are both on record"

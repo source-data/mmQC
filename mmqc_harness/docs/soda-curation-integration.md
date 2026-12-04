@@ -22,7 +22,7 @@ pip install "mmqc-harness[langfuse]"      # brings mmqc-utils and the openai cli
 
 - **Dependency versions.** `mmqc-harness` needs `mmqc-utils>=0.3.5`; soda-curation locks 0.3.3, so update the lock.
 - **Docker** (`Dockerfile.cpu`, `python:3.12-slim-bookworm`):
-  - **No bundled CLI.** The default `openai` provider calls the API directly; run the example in section 4 with a real key. Only `provider="claude-sdk"` (the `claude` extra) needs the Claude Code CLI the Agent SDK bundles.
+  - **No bundled CLI.** `provider="openai"` calls the API directly; run the example in section 4 with a real key. Only `provider="claude-sdk"` (the `claude` extra) needs the Claude Code CLI the Agent SDK bundles.
   - **ImageMagick** is already installed, with the EPS/PDF policy relaxed. On Debian, Wand finds it without `MAGICK_HOME`.
   - **A writable runtime directory, off any bind mount:** the system temp directory is fine. Each session creates and deletes one there.
 - **Environment:**
@@ -87,7 +87,7 @@ skills, defaults = validate_skills(checklist), load_model_defaults(checklist)
 with runtime_session(checklist, "do-fig-checklist-pm", content, parent=runtime_dir) as layout:
     options = effective_session_options(layout, skills, defaults=defaults.session)
     options["model"] = defaults.model_for("openai")                # gpt-5-mini
-    answer, trace, audit = asyncio.run(run_session(layout, options=options))
+    answer, trace, audit = asyncio.run(run_session(layout, options=options, provider="openai"))
 ```
 
 - **Concurrency.** Run figures concurrently, since a session takes about a minute. A thread pool where each thread calls `asyncio.run(...)` is what mmQC uses. The QC pipeline is sequential today (`qc_pipeline.py:178-183`), so this is new.

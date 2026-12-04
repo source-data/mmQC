@@ -14,11 +14,11 @@ A checklist is a set of **skills**: Markdown instructions that call each other b
 pip install mmqc-harness
 ```
 
-This brings [`mmqc-utils`](../mmqc_utils) (the figure and document conversions) and the `openai` client: sessions run on OpenAI's API by default. The Claude Agent SDK, which ran mmQC's recorded experiments, is an extra pinned exactly (`pip install "mmqc-harness[claude]"`, then `run_session(..., provider="claude-sdk")`): a silently updated agent runtime would make results incomparable.
+This brings [`mmqc-utils`](../mmqc_utils) (the figure and document conversions) and the `openai` client: every session names its provider (`run_session(..., provider="openai")` or `provider="claude-sdk"`); there is no default. The Claude Agent SDK, which ran mmQC's recorded experiments, is an extra pinned exactly (`pip install "mmqc-harness[claude]"`, then `run_session(..., provider="claude-sdk")`): a silently updated agent runtime would make results incomparable.
 
 You also need:
 
-- **`OPENAI_API_KEY`** in the environment, for the sessions (`ANTHROPIC_API_KEY` instead with `provider="claude-sdk"`);
+- **`OPENAI_API_KEY`** in the environment, for `provider="openai"` (`ANTHROPIC_API_KEY` for `provider="claude-sdk"`);
 - **ImageMagick**, for converting figures. On macOS with Homebrew set `MAGICK_HOME=/opt/homebrew/opt/imagemagick`; on Debian or Ubuntu install `libmagickwand-dev`;
 - **the `langfuse` package and credentials,** to pull checklists from Langfuse: `pip install "mmqc-harness[langfuse]"`, plus `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL`.
 
@@ -79,7 +79,7 @@ content = ExampleContent(
 with runtime_session(checklist, "do-fig-checklist-pm", content, parent=Path("/var/tmp/mmqc")) as layout:
     options = effective_session_options(layout, skills, defaults=defaults.session)
     options["model"] = defaults.model_for("openai")
-    answer, trace, audit = asyncio.run(run_session(layout, options=options))
+    answer, trace, audit = asyncio.run(run_session(layout, options=options, provider="openai"))
 ```
 
 **The content.**

@@ -67,7 +67,7 @@ __all__ = [
     "run_session",
     "runtime_session",
     "session_client",
-    "DEFAULT_PROVIDER",
+    "check_provider",
     "PROVIDERS",
     "PROVIDER_OPENAI",
     "PROVIDER_CLAUDE_SDK",
@@ -231,29 +231,40 @@ def compare_declared_and_observed(
 
 
 #: The OpenAI API (:mod:`mmqc_harness.openai_session`). Needs
-#: ``OPENAI_API_KEY``. The default.
+#: ``OPENAI_API_KEY``.
 PROVIDER_OPENAI = "openai"
 #: The Claude Agent SDK. Needs ``ANTHROPIC_API_KEY`` and the optional
-#: ``claude`` extra (``pip install "mmqc-harness[claude]"``). Kept for
-#: reproducing runs made on it.
+#: ``claude`` extra (``pip install "mmqc-harness[claude]"``).
 PROVIDER_CLAUDE_SDK = "claude-sdk"
+#: There is deliberately no default: the default once changed silently
+#: (Claude, then OpenAI), and a caller that named none ran on the other
+#: runtime with a schema-valid answer and nothing to show for it.
 PROVIDERS = (PROVIDER_OPENAI, PROVIDER_CLAUDE_SDK)
-DEFAULT_PROVIDER = PROVIDER_OPENAI
 
 
-def session_client(provider: str = DEFAULT_PROVIDER):
+def check_provider(provider: str) -> str:
+    """``provider`` if it is one of :data:`PROVIDERS`.
+
+    Raises:
+        ValueError: Otherwise -- before anything is sent.
+    """
+    if provider not in PROVIDERS:
+        raise ValueError(f"provider must be one of {PROVIDERS}, got {provider!r}")
+    return provider
+
+
+def session_client(provider: str):
     """The ``client`` that runs a session on ``provider``.
 
     Raises:
         ValueError: If the provider is not one of :data:`PROVIDERS`.
     """
+    check_provider(provider)
     if provider == PROVIDER_OPENAI:
         from mmqc_harness.openai_session import openai_client
 
         return openai_client
-    if provider == PROVIDER_CLAUDE_SDK:
-        return _claude_sdk_client
-    raise ValueError(f"provider must be one of {PROVIDERS}, got {provider!r}")
+    return _claude_sdk_client
 
 
 async def _claude_sdk_client(
@@ -464,13 +475,13 @@ def _extract_tool_calls(message: Any) -> Iterator[Tuple[str, Any, Any]]:
 async def run_session(
     layout: RuntimeLayout,
     *,
+    provider: str,
     client=None,
     trace_path: Optional[Path] = None,
     versions: Optional[Mapping[str, str]] = None,
     audit_log: Optional[ToolAuditLog] = None,
     approver: Optional[Any] = None,
     options: Optional[Mapping[str, Any]] = None,
-    provider: str = DEFAULT_PROVIDER,
 ) -> Tuple[Dict[str, Any], SkillTraceRecorder, ToolAuditLog]:
     """Run one session against an assembled runtime and return its output.
 
@@ -478,8 +489,10 @@ async def run_session(
     nothing else. Every assembled skill's description is loaded -- the runner
     preselects nothing -- so the hops have to be found by the agent.
 
-    ``provider`` picks the runtime (:data:`PROVIDERS`; OpenAI by default) and
+    ``provider`` picks the runtime (:data:`PROVIDERS`; there is no default) and
     ``options["model"]`` the model. ``client`` overrides both, for tests.
+    It is recorded in the audit's ``request`` with the requested model, even
+    when ``client`` overrides the runtime.
 
     The prediction is read from the artifacts directory and **validated
     before it is returned**, so an invalid output fails before any caller can
@@ -489,11 +502,14 @@ async def run_session(
         ValueError: If the session wrote no prediction, or wrote one that
             does not satisfy the leaf schema.
     """
+    check_provider(provider)
     intermediates = layout.artifacts_root / INTERMEDIATES_DIRNAME
     recorder = SkillTraceRecorder(
         trace_path or intermediates / SKILL_TRACE_FILENAME, versions or {}
     )
     audit = audit_log or ToolAuditLog(intermediates / TOOL_AUDIT_FILENAME)
+    options = dict(options if options is not None else session_options(layout))
+    audit.note_request({"provider": provider, "model": options.get("model")})
     # Before anything is sent, so a session that fails still records what
     # the model was shown.
     audit.note_inputs(image_fingerprints(layout.input_parts, layout.root))
@@ -506,7 +522,6 @@ async def run_session(
          "sha256": layout.instruction_sha256}
     )
     run = client or session_client(provider)
-    options = dict(options if options is not None else session_options(layout))
     options["hooks"] = {
         "PreToolUse": [
             make_pretooluse_hook(audit, approver)
@@ -629,6 +644,9 @@ class ToolAuditLog:
         #: The text that opened the request: "default" or "caller", and its
         #: SHA-256. The text itself is on the layout.
         self.instruction: Dict[str, Any] = {}
+        #: What the caller asked for: the provider and the model. The model
+        #: that answered is in ``usage["model_usage"]``; the two can differ.
+        self.request: Dict[str, Any] = {}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._flush()
 
@@ -656,6 +674,7 @@ class ToolAuditLog:
         self.path.write_text(
             json.dumps(
                 {
+                    "request": self.request,
                     "session": self.session_info,
                     "orientation": self.orientation,
                     "instruction": self.instruction,
@@ -682,6 +701,10 @@ class ToolAuditLog:
 
     def note_instruction(self, info: Mapping[str, Any]) -> None:
         self.instruction = dict(info)
+        self._flush()
+
+    def note_request(self, info: Mapping[str, Any]) -> None:
+        self.request = dict(info)
         self._flush()
 
     def note_session(self, info: Mapping[str, Any]) -> None:

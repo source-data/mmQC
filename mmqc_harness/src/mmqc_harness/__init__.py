@@ -41,8 +41,8 @@ from mmqc_harness.runtime import (
 )
 from mmqc_harness.openai_session import openai_client
 from mmqc_harness.session import (
-    DEFAULT_PROVIDER,
     PROVIDERS,
+    check_provider,
     run_session,
     runtime_session,
     session_client,
@@ -50,7 +50,6 @@ from mmqc_harness.session import (
 from mmqc_harness.skills import Skill, call_closure, validate_skills
 
 __all__ = [
-    "DEFAULT_PROVIDER",
     "PROVIDERS",
     "ExampleContent",
     "RuntimeLayout",
@@ -58,6 +57,7 @@ __all__ = [
     "SkillSet",
     "assemble_runtime",
     "call_closure",
+    "check_provider",
     "checklist_pins",
     "effective_session_options",
     "figure_image_part",
