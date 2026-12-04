@@ -470,7 +470,7 @@ git commit -m "soda_mmqc: provider required on run_check_live, init_expected_out
 **Interfaces:**
 - Produces: the OpenAI session's final usage message carries `duration_ms: int` (wall time of the loop, in ms), as `claude-sdk`'s does. `audit.usage["usage"]["reasoning_tokens"]` and `audit.usage["model_usage"][<answering model>]["reasoning_tokens"]` are populated from `output_tokens_details.reasoning_tokens`.
 
-- [ ] **Step 1: Write the failing test.** Append to `mmqc_harness/tests/test_harness.py`:
+- [x] **Step 1: Write the failing test.** Append to `mmqc_harness/tests/test_harness.py`:
 
 ```python
 def test_an_openai_session_records_reasoning_tokens_and_wall_time(
@@ -488,13 +488,13 @@ def test_an_openai_session_records_reasoning_tokens_and_wall_time(
     assert isinstance(audit.usage["duration_ms"], int) and audit.usage["duration_ms"] >= 0
 ```
 
-- [ ] **Step 2: Run the test and check that it fails.**
+- [x] **Step 2: Run the test and check that it fails.**
 
 Run: `export MAGICK_HOME=/opt/homebrew/opt/imagemagick && uv run pytest mmqc_harness/tests/test_harness.py -k reasoning_tokens_and_wall_time -q`
 
 Expected: FAIL with `KeyError: 'duration_ms'`.
 
-- [ ] **Step 3: Implement.** In `openai_session.py`, add `import time` to the imports. Immediately before `api = _make_api()`, add:
+- [x] **Step 3: Implement.** In `openai_session.py`, add `import time` to the imports. Immediately before `api = _make_api()`, add:
 
 ```python
     started = time.monotonic()
@@ -508,18 +508,20 @@ In the `final` dict, add after `"num_turns": turns,`:
 
 In `openai_client`'s docstring, add: "The final message reports ``duration_ms``, the loop's wall time, as the Agent SDK does."
 
-- [ ] **Step 4: Run the harness suite.**
+- [x] **Step 4: Run the harness suite.**
 
 Run: `export MAGICK_HOME=/opt/homebrew/opt/imagemagick && uv run pytest mmqc_harness/tests -q -p no:cacheprovider`
 
 Expected: all pass.
 
-- [ ] **Step 5: Update the CHANGELOG and commit.** In `mmqc_harness/CHANGELOG.md` `[Unreleased]` `### Added`, add: "The OpenAI session reports `duration_ms` (the loop's wall time) in its usage, as the Agent SDK does."
+- [x] **Step 5: Update the CHANGELOG and commit.** In `mmqc_harness/CHANGELOG.md` `[Unreleased]` `### Added`, add: "The OpenAI session reports `duration_ms` (the loop's wall time) in its usage, as the Agent SDK does."
 
 ```bash
 git add mmqc_harness/src/mmqc_harness/openai_session.py mmqc_harness/tests/test_harness.py mmqc_harness/CHANGELOG.md
 git commit -m "mmqc-harness: the OpenAI session records its wall time"
 ```
+
+**Done 2026-12-04, `1d23c37`.** Harness suite: 71 passed. No deviations.
 
 ---
 
