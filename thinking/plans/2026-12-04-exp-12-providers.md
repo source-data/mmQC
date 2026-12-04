@@ -95,7 +95,7 @@ Operational tasks (parity, smoke, run) are gated on the author.
   - `tool_audit.json` gains a top-level `"request": {"provider": str, "model": str | None}`.
   - `mmqc_harness.DEFAULT_PROVIDER` no longer exists, and `mmqc_harness.check_provider` is exported.
 
-- [ ] **Step 1: Write the failing tests.** Append the tests below to `mmqc_harness/tests/test_harness.py`, and add `session_client` to the `from mmqc_harness import (...)` block at the top.
+- [x] **Step 1: Write the failing tests.** Append the tests below to `mmqc_harness/tests/test_harness.py`, and add `session_client` to the `from mmqc_harness import (...)` block at the top.
 
 ```python
 def test_there_is_no_default_provider():
@@ -146,7 +146,7 @@ def test_the_audit_records_the_provider_and_the_model_requested(
         "the requested model and the answering model are both on record"
 ```
 
-- [ ] **Step 2: Run the tests and check that they fail.**
+- [x] **Step 2: Run the tests and check that they fail.**
 
 Run: `export MAGICK_HOME=/opt/homebrew/opt/imagemagick && uv run pytest mmqc_harness/tests/test_harness.py -k "default_provider or without_a_provider or unknown_provider or provider_and_the_model" -q`
 
@@ -156,7 +156,7 @@ Expected: 4 FAIL:
 - no `ValueError` before the client runs;
 - no `request` key.
 
-- [ ] **Step 3: Implement the provider changes in `session.py`.** Replace the block from `#: The OpenAI API` through the end of `session_client` with:
+- [x] **Step 3: Implement the provider changes in `session.py`.** Replace the block from `#: The OpenAI API` through the end of `session_client` with:
 
 ```python
 #: The OpenAI API (:mod:`mmqc_harness.openai_session`). Needs
@@ -243,7 +243,7 @@ Make the body's first lines check the provider and resolve `options` before anyt
 
 Keep the `options["hooks"] = …` assignment that follows unchanged.
 
-- [ ] **Step 4: Implement the `request` block in `ToolAuditLog`.** In `ToolAuditLog.__init__`, add the following before `self.path.parent.mkdir(...)`:
+- [x] **Step 4: Implement the `request` block in `ToolAuditLog`.** In `ToolAuditLog.__init__`, add the following before `self.path.parent.mkdir(...)`:
 
 ```python
         #: What the caller asked for: the provider and the model. The model
@@ -259,31 +259,31 @@ In `_flush`, add `"request": self.request,` as the first key of the dict. Then a
         self._flush()
 ```
 
-- [ ] **Step 5: Update the package exports.** In `mmqc_harness/src/mmqc_harness/__init__.py`, remove `DEFAULT_PROVIDER` from the `from mmqc_harness.session import (...)` block and from `__all__`. Add `check_provider` to both, keeping `__all__` sorted as it is today.
+- [x] **Step 5: Update the package exports.** In `mmqc_harness/src/mmqc_harness/__init__.py`, remove `DEFAULT_PROVIDER` from the `from mmqc_harness.session import (...)` block and from `__all__`. Add `check_provider` to both, keeping `__all__` sorted as it is today.
 
-- [ ] **Step 6: Update the example script.** In `mmqc_harness/examples/run_figure_checklist.py`, remove `DEFAULT_PROVIDER,` from the import and replace the `--provider` argument with:
+- [x] **Step 6: Update the example script.** In `mmqc_harness/examples/run_figure_checklist.py`, remove `DEFAULT_PROVIDER,` from the import and replace the `--provider` argument with:
 
 ```python
     parser.add_argument("--provider", choices=PROVIDERS, required=True,
                         help="the agent runtime; there is no default")
 ```
 
-- [ ] **Step 7: Name the provider in the existing harness tests.**
+- [x] **Step 7: Name the provider in the existing harness tests.**
   - In `mmqc_harness/tests/test_harness.py`, every `run_session(layout, client=client)` call (lines ~218, 275, 365, 375, 382, 606) becomes `run_session(layout, client=client, provider="claude-sdk")`. These fake clients speak the SDK's message shape.
   - Every `run_session(...)` in the OpenAI tests that has no `provider` (lines ~494, 507, 516, 517, 528) gains `provider="openai"`.
   - The mock-mode example test (line ~815) adds `"--provider", "openai",` to the argv list.
 
-- [ ] **Step 8: Run the whole harness suite.**
+- [x] **Step 8: Run the whole harness suite.**
 
 Run: `export MAGICK_HOME=/opt/homebrew/opt/imagemagick && uv run pytest mmqc_harness/tests -q -p no:cacheprovider`
 
 Expected: all pass (66 existing + 4 new = 70).
 
-- [ ] **Step 9: Update the harness docs.**
+- [x] **Step 9: Update the harness docs.**
   - `mmqc_harness/README.md` line 17: replace "sessions run on OpenAI's API by default" with "every session names its provider (`run_session(..., provider="openai")` or `provider="claude-sdk"`); there is no default". Line 21: replace "for the sessions (`ANTHROPIC_API_KEY` instead with `provider="claude-sdk"`)" with "for `provider="openai"` (`ANTHROPIC_API_KEY` for `provider="claude-sdk"`)".
   - `mmqc_harness/CHANGELOG.md` `[Unreleased]`: under `### Added`, change the bullet "`session_client(provider)`, `PROVIDERS`, `DEFAULT_PROVIDER`, and `provider=` on `run_session`." to "`session_client(provider)`, `PROVIDERS`, `check_provider`, and `provider=` on `run_session`.", and add "The audit (`tool_audit.json`) records `request`: the provider and the model asked for.". Under `### Changed`, replace the bullet that begins "**The default provider is `openai`.**" with "**There is no default provider.** `provider` is required on `session_client` and `run_session`; an unknown one is a `ValueError` before anything is sent. The Claude Agent SDK is the optional extra `claude` (`pip install "mmqc-harness[claude]"`), still pinned exactly; `openai>=1.68.0` is a dependency. The SDK client is `session._claude_sdk_client` (was `_default_client`)."
 
-- [ ] **Step 10: Commit.**
+- [x] **Step 10: Commit.**
 
 ```bash
 git add mmqc_harness/src/mmqc_harness/session.py mmqc_harness/src/mmqc_harness/__init__.py \
@@ -291,6 +291,10 @@ git add mmqc_harness/src/mmqc_harness/session.py mmqc_harness/src/mmqc_harness/_
   mmqc_harness/README.md mmqc_harness/CHANGELOG.md
 git commit -m "mmqc-harness: no default provider; the audit records provider and requested model"
 ```
+**Done 2026-12-04, `e433be4`.** Harness suite 70/70. Deviations:
+- `mmqc_harness/docs/guide.md` and `docs/soda-curation-integration.md` also said "the default `openai`", and the README and integration code samples called `run_session` without a provider. Updated them as well.
+- `git add` of files under `mmqc_harness/src/` needs `-f` (`.gitignore`'s `src/` rule), even for tracked files.
+- `soda_mmqc`'s runner calls `run_session` without `provider=`, so the main suite fails until Task 2.
 
 ---
 
