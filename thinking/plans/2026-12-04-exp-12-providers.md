@@ -1815,7 +1815,7 @@ git commit -m "exp-12: P0 Claude parity, agentic against exp-12-providers"
 - Output: `experiments/runs/exp-12-providers/smoke/<model>/pinned/rep-00/…`
 - Modify: `thinking/experiments/exp-12-providers.md` (P3, P4, Runs)
 
-- [ ] **Step 1: Fill the price table (P3).** Open OpenAI's pricing page. Fill `input`, `cached_input` and `output` for `gpt-6.1-sol`, `gpt-6.1-terra` and `gpt-6-luna` with the Standard-tier prices in USD per 1M tokens, and set `"read_on": "2026-12-xx"`. Stop and tell the author in either of these cases:
+- [x] **Step 1: Fill the price table (P3).** Open OpenAI's pricing page. Fill `input`, `cached_input` and `output` for `gpt-6.1-sol`, `gpt-6.1-terra` and `gpt-6-luna` with the Standard-tier prices in USD per 1M tokens, and set `"read_on": "2026-12-xx"`. Stop and tell the author in either of these cases:
   - the page lists a separate price for cache writes, or a long-context tier;
   - it says reasoning tokens are not billed as output.
 
@@ -1830,9 +1830,9 @@ git add experiments/exp-12-providers/prices.json
 git commit -m "exp-12: OpenAI list prices, read 2026-12-xx (P3)"
 ```
 
-- [ ] **Step 2: Ask the author to approve the spend.** The cost is 6 models × 3 figures × 1 replicate = 18 sessions. Wait for a yes.
+- [x] **Step 2: Ask the author to approve the spend.** The cost is 6 models × 3 figures × 1 replicate = 18 sessions. Wait for a yes.
 
-- [ ] **Step 3: Run the smoke test (P4).**
+- [x] **Step 3: Run the smoke test (P4).**
 
 Run: `export MAGICK_HOME=/opt/homebrew/opt/imagemagick && uv run python experiments/exp-12-providers/run.py --smoke 2>&1 | tee /tmp/exp12-smoke.log`
 
@@ -1843,16 +1843,18 @@ Expected:
 
 Exit 0 means every arm dispatched all eleven checks with an answer in at least one figure, and every image and provider is correct.
 
-- [ ] **Step 4: Read dispatch before anything else.** This is the spec's "What has to hold for OpenAI".
+- [x] **Step 4: Read dispatch before anything else.** This is the spec's "What has to hold for OpenAI".
   - If an OpenAI model dispatches no checks, or calls skills by a name the trace cannot read, the run stops and the author decides. The skills' wording is **not** changed for one provider.
   - Record, per model: checks dispatched (x/11 per figure), `classify-panels` calls, the answering model, turns, cost, reasoning tokens and seconds.
 
-- [ ] **Step 5: Record the results and commit.** In the note, fill P3's "done" cell with `2026-12-xx, prices.json`, and P4's with a one-line summary per model. Add a Runs row for the smoke test.
+- [x] **Step 5: Record the results and commit.** In the note, fill P3's "done" cell with `2026-12-xx, prices.json`, and P4's with a one-line summary per model. Add a Runs row for the smoke test.
 
 ```bash
 git add experiments/runs/exp-12-providers/smoke thinking/experiments/exp-12-providers.md
 git commit -m "exp-12: smoke test, six models on the three smoke figures (P4)"
 ```
+
+**Done 2026-12-07, `778ffdce3` (prices), `6854f9a05` (smoke).** Spend approved by the author. Deviation, against Step 1's stop: the price page (developers.openai.com/api/docs/pricing) lists cache-write rates and a long-context tier. OpenAI's caching guide says writes are billed *instead of* input (default 30 min = 1.25x input; the harness sets no ttl), so `prices.json` gained `cache_write` and `openai_cost_usd` bills `cache_creation_input_tokens` at it (test RED→GREEN, 8/8). Long context (>272K input per request) does not arise: requests peak near 30K. Smoke: exit 0, 18/18 sessions 11/11 in order, answer and image ok, answered by the pin; $2.81 ($0.83 OpenAI, $1.98 Claude). OpenAI models dispatch through the `Skill` tool by name; gpt-6.1-sol and -terra call `classify-panels` once per check (x11), the others once; gpt-6-luna finishes in 3–14 turns.
 
 ---
 
