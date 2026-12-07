@@ -1,11 +1,11 @@
 {
-  "read_on": null,
-  "source": "https://openai.com/api/pricing/",
+  "read_on": "2026-12-07",
+  "source": "https://developers.openai.com/api/docs/pricing",
   "unit": "USD per 1M tokens",
-  "note": "Standard tier list prices, read on the day of the run. Reasoning tokens are billed as output and are already inside output_tokens.",
+  "note": "Standard tier, short context (<=272K input tokens per request; exp-12's requests peak near 30K). cache_write is the default 30-minute lifetime (1.25x input; the harness sets no ttl), billed instead of input, not on top. Reasoning tokens are billed as output and are already inside output_tokens.",
   "models": {
-    "gpt-6.1-sol":   {"input": null, "cached_input": null, "output": null},
-    "gpt-6.1-terra": {"input": null, "cached_input": null, "output": null},
-    "gpt-6-luna":    {"input": null, "cached_input": null, "output": null}
+    "gpt-6.1-sol":   {"input": 2.00, "cached_input": 0.10, "cache_write": 2.50, "output": 10.00},
+    "gpt-6.1-terra": {"input": 1.00, "cached_input": 0.05, "cache_write": 1.25, "output": 5.00},
+    "gpt-6-luna":    {"input": 0.10, "cached_input": 0.01, "cache_write": 0.125, "output": 0.50}
   }
 }

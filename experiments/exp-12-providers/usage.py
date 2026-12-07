@@ -4,8 +4,10 @@ The two runtimes report differently:
 - Claude's ``input_tokens`` exclude cache reads and writes, its thinking
   tokens are ``output_tokens_details.thinking_tokens`` (inside
   ``output_tokens``), and its cost is the CLI's estimate (``total_cost_usd``).
-- OpenAI's ``input_tokens`` include the cached ones, ``output_tokens``
-  include the reasoning tokens, and no cost is reported. Cost is computed
+- OpenAI's ``input_tokens`` include the cached and the cache-written ones
+  (each billed at its own rate, not on top of input: the default 30-minute
+  write is 1.25x input), ``output_tokens`` include the reasoning tokens,
+  and no cost is reported. Cost is computed
   here from the usage at the list prices in ``prices.json``, read on the
   day of the run.
 
@@ -21,7 +23,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 PRICES = Path(__file__).with_name("prices.json")
 #: The Claude CLI's own background model: in every Claude session's usage.
 CLAUDE_BACKGROUND = "claude-haiku-5-5"
-_FIELDS = ("input", "cached_input", "output")
+_FIELDS = ("input", "cached_input", "cache_write", "output")
 
 
 def load_prices(path: Path = PRICES) -> Dict[str, Any]:
@@ -53,10 +55,11 @@ def openai_cost_usd(model_usage: Mapping[str, Mapping[str, int]],
             raise ValueError(f"no price for {model!r} in the price table")
         price = prices["models"][key]
         cached = counts.get("cache_read_input_tokens", 0) or 0
-        fresh = (counts.get("input_tokens", 0) or 0) - cached
+        written = counts.get("cache_creation_input_tokens", 0) or 0
+        fresh = (counts.get("input_tokens", 0) or 0) - cached - written
         output = counts.get("output_tokens", 0) or 0
         total += (fresh * price["input"] + cached * price["cached_input"]
-                  + output * price["output"]) / 1_000_000
+                  + written * price["cache_write"] + output * price["output"]) / 1_000_000
     return total
 
 
