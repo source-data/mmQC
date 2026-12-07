@@ -319,9 +319,9 @@ all five replicates. Whatever stands at five is the result.
 
 | # | step | done |
 |---|---|---|
-| P0 | Claude parity: `claude-sonnet-5-5` on the three smoke figures from `agentic` and from `agentic-openai`; one venv with `mmqc-harness[claude]` and both API keys | |
+| P0 | Claude parity: `claude-sonnet-5-5` on the three smoke figures from `agentic` and from `agentic-openai`; one venv with `mmqc-harness[claude]` and both API keys | 2026-12-07, agentic `05fd9d049` vs exp-12-providers `9d0c80c3c`: 11/11 checks dispatched and an answer on all 3 figures on both sides; orientation, instruction and image sha256 identical; turns 28/28/28 vs 28/26/26; cost $0.175–0.260 vs $0.153–0.231. Sonnet skipped `classify-panels` on figures 2 and 3 on the branch side (called once on each `agentic` figure): sampling, not code — the inputs are byte-identical |
 | P0b | Provider mandatory: remove `DEFAULT_PROVIDER` and every provider default (harness, runner, `soda_mmqc` CLI, `gold_drafts`, the example); `--provider` required; callers and tests name theirs; full test suite green | 2026-12-04, `e433be4f`, `7518c280` |
-| P1 | `experiments/exp-12-providers/run.py`, from exp-07's and exp-11's: `fig-checklist` with entry `do-fig-checklist-pm`, six models in turn, provider per model, replicates 3, `--extend` to 5, concurrency 50, `GOLD_TAG = "gold-v7"`; stops on connection errors; explicit `provider` per model; records the commit and refuses a dirty tree | |
+| P1 | `experiments/exp-12-providers/run.py`, from exp-07's and exp-11's: `fig-checklist` with entry `do-fig-checklist-pm`, six models in turn, provider per model, replicates 3, `--extend` to 5, concurrency 50, `GOLD_TAG = "gold-v7"`; stops on connection errors; explicit `provider` per model; records the commit and refuses a dirty tree | 2026-12-07, `8c3dc00c7` |
 | P2 | Each `openai` session records the model that answered, usage including reasoning tokens, and the skills it invoked, in `tool_audit.json`, as `claude-sdk` does | 2026-12-04, `e433be4f` (request), `1d23c37e` (duration) |
 | P3 | Price table for the three OpenAI models, with the date read | |
 | P4 | Smoke test: each of the six models on exp-07's three smoke figures, one replicate; dispatch read before the run | |
@@ -331,6 +331,7 @@ all five replicates. Whatever stands at five is the result.
 
 | date | arm | command | cost | output |
 |------|-----|---------|------|--------|
+| 2026-12-07 | parity (Sonnet 5.5, 3 figures, both branches) | `run.py --parity`; `mmqc run fig-checklist --check do-fig-checklist-pm --provider claude-sdk --model claude-sonnet-5-5 --limit 3 --concurrency 3 --force` (from `agentic`) | $1.17 ($0.62 agentic, $0.55 branch; CLI estimates) | `experiments/runs/exp-12-providers/parity/` |
 
 ## Findings
 
