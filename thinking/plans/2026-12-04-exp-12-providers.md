@@ -1761,9 +1761,9 @@ Mark P1 done in the note's Preparation table in the next commit that touches the
 - Output: `experiments/runs/exp-12-providers/parity/{agentic,exp-12-providers}/…`
 - Modify: `thinking/experiments/exp-12-providers.md` (§ Preparation P0 and P1, § Runs)
 
-- [ ] **Step 1: Ask the author to approve the spend.** The cost is 2 × 3 Sonnet 5.5 sessions, roughly 6 × exp-11's per-figure cost. Wait for a yes.
+- [x] **Step 1: Ask the author to approve the spend.** The cost is 2 × 3 Sonnet 5.5 sessions, roughly 6 × exp-11's per-figure cost. Wait for a yes.
 
-- [ ] **Step 2: Run Sonnet 5.5 from `agentic`.**
+- [x] **Step 2: Run Sonnet 5.5 from `agentic`.**
 
 ```bash
 git worktree add ../mmQC-agentic agentic
@@ -1777,19 +1777,19 @@ cd /Users/cagataygursoy/Repos/mmQC
 
 Expected: three `ok` lines. `agentic` predates P0b, so `--provider` is optional there; it is named anyway. The predictions land under `…/parity/agentic/pinned/rep-00/`.
 
-- [ ] **Step 3: Run Sonnet 5.5 from this branch.**
+- [x] **Step 3: Run Sonnet 5.5 from this branch.**
 
 Run: `export MAGICK_HOME=/opt/homebrew/opt/imagemagick && uv run python experiments/exp-12-providers/run.py --parity`
 
 Expected: exit 0, and the smoke report lists three sessions with `11/11`, `answer ok`, `image ok` and `claude-sdk/claude-sonnet-5-5`.
 
-- [ ] **Step 4: Compare the two runs.**
+- [x] **Step 4: Compare the two runs.**
 
 Run: `uv run python experiments/exp-12-providers/run.py --parity-report experiments/runs/exp-12-providers/parity/agentic/pinned/rep-00`
 
 Expected: exit 0, with each figure shown on both sides with the same dispatch and a valid answer. Read turns and cost side by side. **If dispatch differs, an answer is missing, or turns or cost are visibly out of range, stop: the author decides.** The `agentic` audit has no `request` block, so its provider shows `None`; that is expected.
 
-- [ ] **Step 5: Remove the worktree and record the run.**
+- [x] **Step 5: Remove the worktree and record the run.**
 
 ```bash
 git worktree remove ../mmQC-agentic
@@ -1801,6 +1801,8 @@ In the note, fill P0's "done" cell with `2026-12-xx, agentic <agentic sha> vs ex
 git add experiments/runs/exp-12-providers/parity thinking/experiments/exp-12-providers.md
 git commit -m "exp-12: P0 Claude parity, agentic against exp-12-providers"
 ```
+
+**Done 2026-12-07, `bc2b5acd3`.** Approved by the author. agentic `05fd9d049` vs exp-12-providers `9d0c80c3c`: 3/3 `ok` on both sides, 11/11 dispatch, answers present, parity report exit 0; turns 26–28, cost $0.15–0.26 per figure, $1.17 total. Orientation, instruction and image sha256 identical across branches. Sonnet skipped `classify-panels` on 2 of the branch's 3 figures (sampling: inputs identical). Deviation: the `agentic` worktree went under the git-ignored `.superpowers/sdd/…/mmQC-agentic`, not `../mmQC-agentic`, so that `load_dotenv()` finds the main repo's `.env`; removed afterwards. P0 and P1 marked done in the note.
 
 ---
 
