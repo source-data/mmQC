@@ -936,7 +936,7 @@ git commit -m "exp-12: the decision rule as a tested module"
   - `foreign_models(pin: str, provider: str, answering: Sequence[str]) -> List[str]`
   - `session_usage(audit: Mapping, prices: Optional[Mapping] = None) -> Dict[str, Any]` (keys: `provider, requested_model, answering_models, cost, cost_source, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, turns, seconds`)
 
-- [ ] **Step 1: Write the failing tests.** Create `tests/test_exp12_usage.py`:
+- [x] **Step 1: Write the failing tests.** Create `tests/test_exp12_usage.py`:
 
 ```python
 """exp-12: one session's usage, read the same way for both providers."""
@@ -1021,13 +1021,13 @@ def test_foreign_models_ignore_snapshots_and_the_claude_background_model():
     assert usage.foreign_models("gpt-6.1-sol", "openai", ["gpt-6.1-terra-2026"]) == ["gpt-6.1-terra-2026"]
 ```
 
-- [ ] **Step 2: Run the tests and check that they fail.**
+- [x] **Step 2: Run the tests and check that they fail.**
 
 Run: `uv run pytest tests/test_exp12_usage.py -q`
 
 Expected: collection error, because `usage.py` does not exist.
 
-- [ ] **Step 3: Implement.** Create `experiments/exp-12-providers/usage.py`:
+- [x] **Step 3: Implement.** Create `experiments/exp-12-providers/usage.py`:
 
 ```python
 """exp-12: one session's usage, read the same way for both providers.
@@ -1149,18 +1149,20 @@ Create `experiments/exp-12-providers/prices.json`. It is deliberately unfilled; 
 }
 ```
 
-- [ ] **Step 4: Run the tests and check that they pass.**
+- [x] **Step 4: Run the tests and check that they pass.**
 
 Run: `uv run pytest tests/test_exp12_usage.py -q`
 
 Expected: all pass.
 
-- [ ] **Step 5: Commit.**
+- [x] **Step 5: Commit.**
 
 ```bash
 git add experiments/exp-12-providers/usage.py experiments/exp-12-providers/prices.json tests/test_exp12_usage.py
 git commit -m "exp-12: usage read the same way for both providers; OpenAI price table (unfilled)"
 ```
+
+**Done 2026-12-07, `20339f7e2`.** 7/7 tests. One deviation: the CLI does report Claude's thinking tokens (`usage.output_tokens_details.thinking_tokens`, inside `output_tokens`; per model as `thinkingTokens`), so `session_usage` returns them as `reasoning_tokens` instead of `None`, keeping `None` when the field is absent; one test added (`test_claude_thinking_tokens_are_read_when_the_cli_reports_them`, RED→GREEN). Checked on real smoke audits (luna, Opus): fields parse, Opus's background `claude-haiku-5-5` is not flagged as foreign. `prices.json` stays unfilled until Task 9.
 
 ---
 
