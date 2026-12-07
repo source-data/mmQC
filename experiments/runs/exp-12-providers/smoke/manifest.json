@@ -1,0 +1,27 @@
+[
+  {
+    "kind": "smoke",
+    "started": "2026-12-07T14:09:30.167246+00:00",
+    "branch": "exp-12-providers",
+    "head": "778ffdce31d1341d186e9120626255bfb71ab5e5",
+    "argv": [
+      "--smoke"
+    ],
+    "replicates": 1,
+    "concurrency": 50,
+    "models": {
+      "gpt-6.1-sol": "openai",
+      "gpt-6.1-terra": "openai",
+      "gpt-6-luna": "openai",
+      "claude-opus-5-5": "claude-sdk",
+      "claude-sonnet-5-5": "claude-sdk",
+      "claude-haiku-5-5": "claude-sdk"
+    },
+    "gold": "gold-v7",
+    "packages": {
+      "mmqc-harness": "0.1.0",
+      "claude-agent-sdk": "0.2.165",
+      "openai": "3.11.0"
+    }
+  }
+]

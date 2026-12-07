@@ -323,8 +323,8 @@ all five replicates. Whatever stands at five is the result.
 | P0b | Provider mandatory: remove `DEFAULT_PROVIDER` and every provider default (harness, runner, `soda_mmqc` CLI, `gold_drafts`, the example); `--provider` required; callers and tests name theirs; full test suite green | 2026-12-04, `e433be4f`, `7518c280` |
 | P1 | `experiments/exp-12-providers/run.py`, from exp-07's and exp-11's: `fig-checklist` with entry `do-fig-checklist-pm`, six models in turn, provider per model, replicates 3, `--extend` to 5, concurrency 50, `GOLD_TAG = "gold-v7"`; stops on connection errors; explicit `provider` per model; records the commit and refuses a dirty tree | 2026-12-07, `8c3dc00c7` |
 | P2 | Each `openai` session records the model that answered, usage including reasoning tokens, and the skills it invoked, in `tool_audit.json`, as `claude-sdk` does | 2026-12-04, `e433be4f` (request), `1d23c37e` (duration) |
-| P3 | Price table for the three OpenAI models, with the date read | |
-| P4 | Smoke test: each of the six models on exp-07's three smoke figures, one replicate; dispatch read before the run | |
+| P3 | Price table for the three OpenAI models, with the date read | 2026-12-07, `prices.json` (`778ffdce3`): Standard, short context; cache writes (default 30 min, 1.25x input) billed in place of input, so the table has `cache_write` |
+| P4 | Smoke test: each of the six models on exp-07's three smoke figures, one replicate; dispatch read before the run | 2026-12-07, 18/18 sessions 11/11 in order, answer and image ok, answered by the pin (Claude also by its background Haiku). Per model (figures 1–3): **gpt-6.1-sol** 24 turns, `classify-panels` x11 (once per check, as each check's wording says), $0.17–0.23, 150–235 s, reasoning 76–426; **gpt-6.1-terra** 24 turns, classify x11, $0.07–0.09, 235–269 s, reasoning 133–480; **gpt-6-luna** 3–14 turns (parallel calls), classify x1, $0.005–0.009, 38–78 s, reasoning 1.2–2.2k; **claude-opus-5-5** 28 turns, classify x1, $0.38–0.54, 84–130 s; **claude-sonnet-5-5** 28 turns, classify x1, $0.18–0.26, 50–86 s; **claude-haiku-5-5** 28 turns, classify x1, $0.015–0.024, 78–123 s, reasoning 7–15k |
 | P5 | Notebook `notebooks/experiments/exp-12-providers.ipynb`, from exp-07's and exp-11's (panel-major scoring): readings per model, image fingerprints per arm, classification of all fifteen pairs, the best-model rule and top set, the extension rule, and the check against exp-11's converted Sonnet arm | |
 
 ## Runs
@@ -332,6 +332,7 @@ all five replicates. Whatever stands at five is the result.
 | date | arm | command | cost | output |
 |------|-----|---------|------|--------|
 | 2026-12-07 | parity (Sonnet 5.5, 3 figures, both branches) | `run.py --parity`; `mmqc run fig-checklist --check do-fig-checklist-pm --provider claude-sdk --model claude-sonnet-5-5 --limit 3 --concurrency 3 --force` (from `agentic`) | $1.17 ($0.62 agentic, $0.55 branch; CLI estimates) | `experiments/runs/exp-12-providers/parity/` |
+| 2026-12-07 | smoke (six models, 3 figures, 1 replicate) | `run.py --smoke` | $2.81 (OpenAI $0.83 from API usage x list price; Claude $1.98 CLI estimate) | `experiments/runs/exp-12-providers/smoke/` |
 
 ## Findings
 
