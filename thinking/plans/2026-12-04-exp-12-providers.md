@@ -1876,14 +1876,14 @@ git commit -m "exp-12: smoke test, six models on the three smoke figures (P4)"
 
 The cell numbers below are those of the exp-11 notebook as of `c840b4350`.
 
-- [ ] **Step 1: Copy the notebook.**
+- [x] **Step 1: Copy the notebook.**
 
 ```bash
 cp notebooks/experiments/exp-11-input-parity.ipynb notebooks/experiments/exp-12-providers.ipynb
 uv run jupyter nbconvert --clear-output --inplace notebooks/experiments/exp-12-providers.ipynb
 ```
 
-- [ ] **Step 2: Rewrite cell 0 (markdown).** Change the title to "# exp-12 — the best of six models, two providers, on the production checklist". In one paragraph, say:
+- [x] **Step 2: Rewrite cell 0 (markdown).** Change the title to "# exp-12 — the best of six models, two providers, on the production checklist". In one paragraph, say:
   - the six models, with their providers;
   - `fig-checklist` panel-major against `gold-v7`;
   - 3 replicates (5 if extended);
@@ -1891,7 +1891,7 @@ uv run jupyter nbconvert --clear-output --inplace notebooks/experiments/exp-12-p
   - that `EXP12_ROOT=…/smoke` exercises the notebook on the smoke run;
   - a link to `../../thinking/experiments/exp-12-providers.md`.
 
-- [ ] **Step 3: Replace the configuration in cell 3.** Keep the imports, `pd.set_option`, `_load`, `model_leaves`, `owning_check`, `split_check`, `to_per_check`, `is_decision`, `bootstrap_mean` and the final print loop. Replace everything from `exp11 = _load(...)` through `RESAMPLES = 10_000` with:
+- [x] **Step 3: Replace the configuration in cell 3.** Keep the imports, `pd.set_option`, `_load`, `model_leaves`, `owning_check`, `split_check`, `to_per_check`, `is_decision`, `bootstrap_mean` and the final print loop. Replace everything from `exp11 = _load(...)` through `RESAMPLES = 10_000` with:
 
 ```python
 exp12 = _load("exp12_run", Path("../../experiments/exp-12-providers/run.py"))
@@ -1939,7 +1939,7 @@ RESAMPLES = analysis.RESAMPLES
 
 Add `from itertools import combinations` to the imports at the top of the cell.
 
-- [ ] **Step 4: Replace cell 7 (images: identical bytes across all six arms).** Keep `read_json` and the `MAGICK_HOME` guard, and replace the rest with:
+- [x] **Step 4: Replace cell 7 (images: identical bytes across all six arms).** Keep `read_json` and the `MAGICK_HOME` guard, and replace the rest with:
 
 ```python
 expected, rows = {}, []
@@ -1965,7 +1965,7 @@ print(f"{len(sent_images)} sessions: every arm sent identical bytes for each of 
       f"{sent_images['example'].nunique()} figures")
 ```
 
-- [ ] **Step 5: Insert a new code cell after cell 7, checking each arm's provider and requested model.**
+- [x] **Step 5: Insert a new code cell after cell 7, checking each arm's provider and requested model.**
 
 ```python
 rows = []
@@ -1985,7 +1985,7 @@ if len(bad):
 print(requests.groupby(["condition", "provider", "requested"]).size())
 ```
 
-- [ ] **Step 6: Replace cell 13 (usage, answering model, fallback).**
+- [x] **Step 6: Replace cell 13 (usage, answering model, fallback).**
 
 ```python
 rows = []
@@ -2017,9 +2017,9 @@ print("to which:", usage[usage["fallback"]].groupby(["condition", "other_models"
 print("terminal reasons:", usage.groupby(["condition", "terminal_reason"]).size().to_dict())
 ```
 
-- [ ] **Step 7: Keep the per-figure fallback cell (cell 15) verbatim.** Check that it only uses `usage["fallback"]`, `example` and `condition`.
+- [x] **Step 7: Keep the per-figure fallback cell (cell 15) verbatim.** Check that it only uses `usage["fallback"]`, `example` and `condition`.
 
-- [ ] **Step 8: Update cell 17 for the reference arm.** After `PRESENT = …`, change the two lines to:
+- [x] **Step 8: Update cell 17 for the reference arm.** After `PRESENT = …`, change the two lines to:
 
 ```python
 PRESENT = [m for m in MODELS if m in set(scores["condition"])]
@@ -2034,7 +2034,7 @@ if missing_arms and not os.environ.get("EXP12_ROOT"):
     raise RuntimeError(f"arms with no scores: {missing_arms}; the rule needs all six")
 ```
 
-- [ ] **Step 9: Replace cells 35–39 (comparison and hypothesis) with three cells.** Keep cell 36's `per_figure_endpoints()` definition verbatim; it writes `"E1 layer S"`, `"E2 layer 1"` and `"E3 <check>"`.
+- [x] **Step 9: Replace cells 35–39 (comparison and hypothesis) with three cells.** Keep cell 36's `per_figure_endpoints()` definition verbatim; it writes `"E1 layer S"`, `"E2 layer 1"` and `"E3 <check>"`.
 
 Markdown cell: "## The comparison: all fifteen pairs. Per figure, replicates averaged; a − b; **better** (interval excludes 0), **equivalent** (within ±0.02), **undecided**; E1 and E2 decide, E3 is reported."
 
@@ -2080,7 +2080,7 @@ e3_top = {c: analysis.top_set(PRESENT, intervals, deciding=(f"E3 {c}",)) for c i
 pd.Series(e3_top, name="no other model better on E3")
 ```
 
-- [ ] **Step 10: Replace cells 40–43 (exp-11-specific) with the exp-11 Sonnet check.**
+- [x] **Step 10: Replace cells 40–43 (exp-11-specific) with the exp-11 Sonnet check.**
 
 Markdown: "## Sonnet 5.5 against exp-11's converted arm. Not an arm: a check on the rerun. Reported if E1 or E2 moves by more than 0.02 (exp-11: E1 1.000, E2 0.986 on complete sessions)."
 
@@ -2105,7 +2105,7 @@ print("moved by more than 0.02:", list(moved[moved > MARGIN].index) or "none")
 check.round(4)
 ```
 
-- [ ] **Step 11: Update cells 44–46 (cost and time).** Change cell 44's markdown to: "Cost per figure. Claude: the CLI's estimate, background model included. OpenAI: API usage × list price read on `PRICES['read_on']`. Two different measurements, side by side." In cell 45, replace the quantities tuple with `("cost", "input_tokens", "cached_input_tokens", "output_tokens", "reasoning_tokens", "turns", "seconds")`, and add before the return expression:
+- [x] **Step 11: Update cells 44–46 (cost and time).** Change cell 44's markdown to: "Cost per figure. Claude: the CLI's estimate, background model included. OpenAI: API usage × list price read on `PRICES['read_on']`. Two different measurements, side by side." In cell 45, replace the quantities tuple with `("cost", "input_tokens", "cached_input_tokens", "output_tokens", "reasoning_tokens", "turns", "seconds")`, and add before the return expression:
 
 ```python
 print("cost sources:", usage.groupby("condition")["cost_source"].unique().to_dict())
@@ -2113,9 +2113,9 @@ print("cost sources:", usage.groupby("condition")["cost_source"].unique().to_dic
 
 Delete `background_cost` from cell 46 wherever it appears.
 
-- [ ] **Step 12: Leave cells 47–52 as they are.** They are sessions not invoking every check, and error analysis. They read `sessions`, `rows_s`, `layer_1`, `scores` and `MODELS`/`PRESENT`. Update the final markdown's link to `thinking/experiments/exp-12-providers.md`.
+- [x] **Step 12: Leave cells 47–52 as they are.** They are sessions not invoking every check, and error analysis. They read `sessions`, `rows_s`, `layer_1`, `scores` and `MODELS`/`PRESENT`. Update the final markdown's link to `thinking/experiments/exp-12-providers.md`.
 
-- [ ] **Step 13: Exercise the notebook on the smoke run.**
+- [x] **Step 13: Exercise the notebook on the smoke run.**
 
 Run: `export MAGICK_HOME=/opt/homebrew/opt/imagemagick && cd notebooks/experiments && EXP12_ROOT=../../experiments/runs/exp-12-providers/smoke uv run jupyter nbconvert --to notebook --execute --output /tmp/exp12-smoke-check.ipynb exp-12-providers.ipynb`
 
@@ -2125,7 +2125,7 @@ Expected: it executes to the end. On three figures and one replicate, intervals 
 
 Expected: `0`.
 
-- [ ] **Step 14: Clear the outputs, list the notebook, and commit.**
+- [x] **Step 14: Clear the outputs, list the notebook, and commit.**
 
 ```bash
 uv run jupyter nbconvert --clear-output --inplace notebooks/experiments/exp-12-providers.ipynb
@@ -2138,6 +2138,8 @@ git add notebooks/experiments/exp-12-providers.ipynb notebooks/experiments/READM
 git commit -m "exp-12: notebook -- fifteen pairs, best-model rule, image and provider checks (P5)"
 git push
 ```
+
+**Done 2026-12-07, `ade1f4be6`.** Runs end to end on the smoke output: image bytes identical across arms, provider and model as pinned 18/18, fifteen pairs, rule and extension verdict; Sonnet vs exp-11 within 0.02. Deviations: cell 15 drops `other_output_tokens` (no such column now); cells 19 and 34 also used exp-11 arm names (benchmark read via `MODELS[0]`, `STYLE` for six models); cost sources printed as strings; README has no per-notebook list, so no row added; `git push` held for the author.
 
 ---
 
