@@ -602,7 +602,7 @@ git push origin agentic-openai
   - `outcome(models, intervals, deciding=DECIDING, margin=MARGIN) -> Dict[str, Any]` (keys: `outcome`, `hypothesis`, `best`, `top_set`, `undecided_pairs`, `note`)
   - `should_extend(models, intervals, deciding=DECIDING, margin=MARGIN) -> bool`
 
-- [ ] **Step 1: Write the failing tests.** Create `tests/test_exp12_analysis.py`:
+- [x] **Step 1: Write the failing tests.** Create `tests/test_exp12_analysis.py`:
 
 ```python
 """exp-12's decision rule, as preregistered (thinking/experiments/exp-12-providers.md § The comparison)."""
@@ -734,13 +734,13 @@ def test_pairwise_intervals_pair_figures_and_name_the_better_model():
     assert table.loc[0, "verdict"] == "better: a" and table.loc[0, "n_figures"] == 3
 ```
 
-- [ ] **Step 2: Run the tests and check that they fail.**
+- [x] **Step 2: Run the tests and check that they fail.**
 
 Run: `uv run pytest tests/test_exp12_analysis.py -q`
 
 Expected: collection error, because `analysis.py` does not exist.
 
-- [ ] **Step 3: Implement.** Create `experiments/exp-12-providers/analysis.py`:
+- [x] **Step 3: Implement.** Create `experiments/exp-12-providers/analysis.py`:
 
 ```python
 """exp-12's decision rule: pairs classified, the best model, the top set.
@@ -898,18 +898,20 @@ def should_extend(models: Sequence[str], intervals: Intervals,
     return result["best"] is None and len(result["top_set"]) > 1 and bool(result["undecided_pairs"])
 ```
 
-- [ ] **Step 4: Run the tests and check that they pass.**
+- [x] **Step 4: Run the tests and check that they pass.**
 
 Run: `uv run pytest tests/test_exp12_analysis.py -q`
 
 Expected: all pass.
 
-- [ ] **Step 5: Commit.**
+- [x] **Step 5: Commit.**
 
 ```bash
 git add experiments/exp-12-providers/analysis.py tests/test_exp12_analysis.py
 git commit -m "exp-12: the decision rule as a tested module"
 ```
+
+**Done 2026-12-07, `687da0b57`.** As planned, no deviations: 15/15 tests (the brief's code verbatim); RED was the expected collection error. Rule checked against the spec's § The best model and § Extension.
 
 ---
 
