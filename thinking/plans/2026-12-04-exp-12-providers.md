@@ -1192,7 +1192,7 @@ git commit -m "exp-12: usage read the same way for both providers; OpenAI price 
   - `report_smoke(root, models) -> int`; `report_parity(reference_leaf: Path, branch_leaf: Path) -> int`;
   - `main(argv) -> int`. Flags: `--smoke`, `--model`, `--limit`, `--force`, `--dry-run`, `--extend`, `--keep-runtime`, `--parity`, `--parity-report PATH`.
 
-- [ ] **Step 1: Write the failing tests.** Create `tests/test_exp12_run.py`:
+- [x] **Step 1: Write the failing tests.** Create `tests/test_exp12_run.py`:
 
 ```python
 """exp-12's run guards: one branch, no uncommitted code, no code change mid-run."""
@@ -1266,13 +1266,13 @@ def test_the_manifest_keeps_every_invocation_and_the_first_run_head(tmp_path: Pa
     assert run.first_run_head(tmp_path / "nowhere") is None
 ```
 
-- [ ] **Step 2: Run the tests and check that they fail.**
+- [x] **Step 2: Run the tests and check that they fail.**
 
 Run: `uv run pytest tests/test_exp12_run.py -q`
 
 Expected: collection error, because `run.py` does not exist.
 
-- [ ] **Step 3: Implement.** Create `experiments/exp-12-providers/run.py`:
+- [x] **Step 3: Implement.** Create `experiments/exp-12-providers/run.py`:
 
 ```python
 """Run exp-12: six models, two providers, on the production checklist.
@@ -1718,25 +1718,25 @@ if __name__ == "__main__":
     raise SystemExit(main())
 ```
 
-- [ ] **Step 4: Run the tests and check that they pass.**
+- [x] **Step 4: Run the tests and check that they pass.**
 
 Run: `uv run pytest tests/test_exp12_run.py -q`
 
 Expected: 4 passed.
 
-- [ ] **Step 5: Do a dry run without spending.**
+- [x] **Step 5: Do a dry run without spending.**
 
 Run: `export MAGICK_HOME=/opt/homebrew/opt/imagemagick && uv run python experiments/exp-12-providers/run.py --dry-run`
 
 Expected: `up to 666 session(s), 3 replicates, concurrency 50`, followed by six lines that pair each model with its provider. Then run `uv run python experiments/exp-12-providers/run.py --dry-run --extend`; expected: `up to 1110 session(s)`.
 
-- [ ] **Step 6: Check that the smoke figures are exp-07's.**
+- [x] **Step 6: Check that the smoke figures are exp-07's.**
 
 Run: `uv run python -c "import json; a=json.load(open('soda_mmqc/data/checklist/fig-checklist/do-fig-checklist-pm/benchmark.json'))['examples']; b=json.load(open('soda_mmqc/data/checklist/fig-checklist-exp07/do-fig-checklist-cm/benchmark.json'))['examples']; print(a==b, a[:3])"`
 
 Expected: `True` followed by the three `10.1038_s44318-026-00715-1/content/{1,2,3}` figures. These are the same 37 figures in the same order, so `--limit 3` is exp-07's smoke set.
 
-- [ ] **Step 7: Run the whole suite and commit.**
+- [x] **Step 7: Run the whole suite and commit.**
 
 Run: `export MAGICK_HOME=/opt/homebrew/opt/imagemagick && uv run pytest tests mmqc_harness/tests -q -p no:cacheprovider 2>&1 | tail -1`
 
@@ -1748,6 +1748,8 @@ git commit -m "exp-12: run.py -- six models, provider per model, branch and code
 ```
 
 Mark P1 done in the note's Preparation table in the next commit that touches the note (Task 8).
+
+**Done 2026-12-07, `8c3dc00c7`.** As planned, no deviations (the brief's code verbatim). 4/4 guard tests; dry run 666 / 1110 with `--extend`, six model→provider lines; smoke figures are exp-07's (same 37, same order). Checked without spending: `expected_image_sha256` of figure 1 equals the sha256 an earlier OpenAI session recorded in `inputs`; `preflight` finds both keys and both clients and refuses only on the unfilled `prices.json` (Task 9). Reasoning is left at each model's default, as the spec says. Full suite 1075 passed, 4 skipped.
 
 ---
 
