@@ -2165,7 +2165,7 @@ git push
   - dry run: 18 arms, 1,998 sessions; `--extend --effort medium` gives 1,110;
   - the notebook ran end to end on a scratch copy of the smoke run in all 18 arm directories, with audits patched to each arm's effort.
 
-- [ ] **Smoke run of the 18 arms — spends money; stop for the author before and after.** Run: `export MAGICK_HOME=/opt/homebrew/opt/imagemagick && uv run python experiments/exp-12-providers/run.py --smoke 2>&1 | tee /tmp/exp12-smoke-effort.log`. That is 54 sessions, estimated at about $8–12. Expected: exit 0; every session dispatches 11/11 with an answer and the image ok; every session's effort matches its arm (`reported by the API` for OpenAI, `requested` for Claude). Record it as P7's result and add a Runs row. From each arm's per-figure cost, estimate the main run (× 37 × 3), and show that estimate to the author before Task 11.
+- [x] **Smoke run of the 18 arms — spends money; stop for the author before and after.** Run: `export MAGICK_HOME=/opt/homebrew/opt/imagemagick && uv run python experiments/exp-12-providers/run.py --smoke 2>&1 | tee /tmp/exp12-smoke-effort.log`. That is 54 sessions, estimated at about $8–12. Expected: exit 0; every session dispatches 11/11 with an answer and the image ok; every session's effort matches its arm (`reported by the API` for OpenAI, `requested` for Claude). Record it as P7's result and add a Runs row. From each arm's per-figure cost, estimate the main run (× 37 × 3), and show that estimate to the author before Task 11.
 
 ---
 
