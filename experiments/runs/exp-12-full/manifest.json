@@ -1,0 +1,117 @@
+[
+  {
+    "kind": "run",
+    "started": "2026-12-08T13:06:11.326966+00:00",
+    "branch": "exp-12-providers",
+    "head": "507b4166f521fe86d760c8f5a7149056ebca47c0",
+    "argv": [],
+    "replicates": 3,
+    "concurrency": 50,
+    "models": {
+      "gpt-6.1-sol": "openai",
+      "gpt-6.1-terra": "openai",
+      "gpt-6-luna": "openai",
+      "claude-opus-5-5": "claude-sdk",
+      "claude-sonnet-5-5": "claude-sdk",
+      "claude-haiku-5-5": "claude-sdk"
+    },
+    "gold": "gold-v7",
+    "arms": {
+      "gpt-6.1-sol@low": {
+        "model": "gpt-6.1-sol",
+        "provider": "openai",
+        "reasoning_effort": "low"
+      },
+      "gpt-6.1-sol@medium": {
+        "model": "gpt-6.1-sol",
+        "provider": "openai",
+        "reasoning_effort": "medium"
+      },
+      "gpt-6.1-sol@high": {
+        "model": "gpt-6.1-sol",
+        "provider": "openai",
+        "reasoning_effort": "high"
+      },
+      "gpt-6.1-terra@low": {
+        "model": "gpt-6.1-terra",
+        "provider": "openai",
+        "reasoning_effort": "low"
+      },
+      "gpt-6.1-terra@medium": {
+        "model": "gpt-6.1-terra",
+        "provider": "openai",
+        "reasoning_effort": "medium"
+      },
+      "gpt-6.1-terra@high": {
+        "model": "gpt-6.1-terra",
+        "provider": "openai",
+        "reasoning_effort": "high"
+      },
+      "gpt-6-luna@low": {
+        "model": "gpt-6-luna",
+        "provider": "openai",
+        "reasoning_effort": "low"
+      },
+      "gpt-6-luna@medium": {
+        "model": "gpt-6-luna",
+        "provider": "openai",
+        "reasoning_effort": "medium"
+      },
+      "gpt-6-luna@high": {
+        "model": "gpt-6-luna",
+        "provider": "openai",
+        "reasoning_effort": "high"
+      },
+      "claude-opus-5-5@low": {
+        "model": "claude-opus-5-5",
+        "provider": "claude-sdk",
+        "reasoning_effort": "low"
+      },
+      "claude-opus-5-5@medium": {
+        "model": "claude-opus-5-5",
+        "provider": "claude-sdk",
+        "reasoning_effort": "medium"
+      },
+      "claude-opus-5-5@high": {
+        "model": "claude-opus-5-5",
+        "provider": "claude-sdk",
+        "reasoning_effort": "high"
+      },
+      "claude-sonnet-5-5@low": {
+        "model": "claude-sonnet-5-5",
+        "provider": "claude-sdk",
+        "reasoning_effort": "low"
+      },
+      "claude-sonnet-5-5@medium": {
+        "model": "claude-sonnet-5-5",
+        "provider": "claude-sdk",
+        "reasoning_effort": "medium"
+      },
+      "claude-sonnet-5-5@high": {
+        "model": "claude-sonnet-5-5",
+        "provider": "claude-sdk",
+        "reasoning_effort": "high"
+      },
+      "claude-haiku-5-5@low": {
+        "model": "claude-haiku-5-5",
+        "provider": "claude-sdk",
+        "reasoning_effort": "low"
+      },
+      "claude-haiku-5-5@medium": {
+        "model": "claude-haiku-5-5",
+        "provider": "claude-sdk",
+        "reasoning_effort": "medium"
+      },
+      "claude-haiku-5-5@high": {
+        "model": "claude-haiku-5-5",
+        "provider": "claude-sdk",
+        "reasoning_effort": "high"
+      }
+    },
+    "packages": {
+      "mmqc-harness": "0.1.0",
+      "claude-agent-sdk": "0.2.165",
+      "openai": "3.11.0"
+    }
+  }
+]

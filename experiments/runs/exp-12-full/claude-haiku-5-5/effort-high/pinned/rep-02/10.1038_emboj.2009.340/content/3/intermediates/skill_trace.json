@@ -1,0 +1,145 @@
+[
+  {
+    "skill": "do-fig-checklist-pm",
+    "version": "v1",
+    "tool_input": {
+      "skill": "do-fig-checklist-pm",
+      "args": "Figure 3 caption and image as provided in the request. Panels: A (micrograph time-lapse series for H1.1, RCC1, H1t; no explicit panel-level scale in image other than a single scale bar on the H1t row; \"Scale bar 10 μm\" in caption) and B (three line/scatter plots of normalized intensity vs time with insets)."
+    },
+    "tool_use_id": "toolu_01GU41FyoH3PxsHjArCuUTrs",
+    "timestamp": "2026-12-08T14:54:31.674381+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "micrograph-scale-bar",
+    "version": "v2",
+    "tool_input": {
+      "skill": "micrograph-scale-bar",
+      "args": "Figure 3 caption and image as provided in the request. Panel A is a micrograph time-lapse series (H1.1, RCC1, H1t rows). Caption: \"Scale bar 10 μm.\" The image shows a single scale bar at the lower right of the H1t row."
+    },
+    "tool_use_id": "toolu_01BKU93QikztY5a4qXvVy4f8",
+    "timestamp": "2026-12-08T14:54:34.910492+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "image-annotation-defined",
+    "version": "v2",
+    "tool_input": {
+      "skill": "image-annotation-defined",
+      "args": "Figure 3 caption and image as provided in the request. Panel A has colored circles (red and green) on the pre-activation images and colored outlined insets (red and green). Caption: \"the photoactivated region represented by circles in euchromatin (red) or in heterochromatin (green) on the pre-activation image. The inserts outlined in red and green correspond to two higher magnifications...\""
+    },
+    "tool_use_id": "toolu_01TTmBa2DSSHiTF8QACc6iJm",
+    "timestamp": "2026-12-08T14:54:35.762535+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "single-channel-for-overlay",
+    "version": "v2",
+    "tool_input": {
+      "skill": "single-channel-for-overlay",
+      "args": "Figure 3 caption and image as provided in the request. Panel A shows pseudocoloured single-channel fluorescence images (H1.1–mPAGFP, RCC1–mPAGFP, H1t–PAGFP) using lookup tables; there is no multicoloured overlay of multiple channels."
+    },
+    "tool_use_id": "toolu_018UdTzR9Y3TpZdQi9Tnh7o5",
+    "timestamp": "2026-12-08T14:54:36.069724+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "individual-data-points",
+    "version": "v2",
+    "tool_input": {
+      "skill": "individual-data-points",
+      "args": "Figure 3 caption and image as provided in the request. Panel B shows three plots of normalized intensity vs time with individual scattered data points (red and green) and fitted solid lines, with insets showing average early time-point responses with error bars."
+    },
+    "tool_use_id": "toolu_012JE4vz5JtuG7AHggsydqfR",
+    "timestamp": "2026-12-08T14:54:36.834527+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "error-bars-defined",
+    "version": "v2",
+    "tool_input": {
+      "skill": "error-bars-defined",
+      "args": "Figure 3 caption and image as provided in the request. Panel B insets show error bars on average early time-point responses (red euchromatin, green heterochromatin). The caption does not explicitly define the error bars (no mention of SD, SEM, or n)."
+    },
+    "tool_use_id": "toolu_01DueN76DVYfMobK2o6xxq5v",
+    "timestamp": "2026-12-08T14:54:37.154062+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "plot-axis-units",
+    "version": "v2",
+    "tool_input": {
+      "skill": "plot-axis-units",
+      "args": "Figure 3 caption and image as provided in the request. Panel B plots: y-axis \"Normalized intensity (a.u.)\" with insets \"Intensity (a.u.)\"; x-axis \"Time (s)\" in the main plots and insets."
+    },
+    "tool_use_id": "toolu_01FZm1YycHKAfiWHBMotXPDi",
+    "timestamp": "2026-12-08T14:54:38.171554+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "plot-gap-labeling",
+    "version": "v2",
+    "tool_input": {
+      "skill": "plot-gap-labeling",
+      "args": "Figure 3 caption and image as provided in the request. Panel B axes: main plots' x-axes run 0 to 25 s (H1.1), 0 to 8 s (RCC1), 0 to 2 s (H1t); insets have their own axes (0–2 s, 0–0.6 s, 0–0.2 s). Check tick sequences for any anomalous jumps and any visual break markers."
+    },
+    "tool_use_id": "toolu_017avvWm5NEdCvzVtAiwXQjN",
+    "timestamp": "2026-12-08T14:54:38.806548+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "stat-significance-level",
+    "version": "v2",
+    "tool_input": {
+      "skill": "stat-significance-level",
+      "args": "Figure 3 caption and image as provided in the request. Panel B contains no significance symbols (asterisks, p-values, etc.) visible on the image; the caption describes model fits, not significance."
+    },
+    "tool_use_id": "toolu_01CLP2i7JBce8CzZ9rGRVr7h",
+    "timestamp": "2026-12-08T14:54:38.911635+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "stat-test",
+    "version": "v2",
+    "tool_input": {
+      "skill": "stat-test",
+      "args": "Figure 3 caption and image as provided in the request. Panel B: the caption states that euchromatin responses are fitted with a diffusion-limited model and heterochromatin curves are compared against that model, with the claim that heterochromatin dynamics show longer residence. No statistical significance claim or named statistical test is mentioned in the caption."
+    },
+    "tool_use_id": "toolu_012e93AeHQe2JG4UoscZSKkH",
+    "timestamp": "2026-12-08T14:54:39.288208+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "replication-reporting",
+    "version": "v2",
+    "tool_input": {
+      "skill": "replication-reporting",
+      "args": "Figure 3 caption and image as provided in the request. The caption does not state the number of cells, experiments, or replicates, nor the type of replicate. Panel B shows individual data points and error bars in insets."
+    },
+    "tool_use_id": "toolu_01Qzuy1pbXUqEzAoFswr9xuR",
+    "timestamp": "2026-12-08T14:54:39.788368+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "panel-image-matches-caption",
+    "version": "v2",
+    "tool_input": {
+      "skill": "panel-image-matches-caption",
+      "args": "Figure 3 caption and image as provided in the request. Caption says: photoactivated regions are circled red (euchromatin) and green (heterochromatin) on pre-activation images; insets outlined in red and green; experiments with RCC1 and H1t at 26°C; scale bar 10 μm; euchromatin fitted with diffusion-limited model, heterochromatin curves not fitted by it, with an initial plateau in heterochromatin insets."
+    },
+    "tool_use_id": "toolu_01VA8HFfM4bFh8SaqC5MDuSf",
+    "timestamp": "2026-12-08T14:54:40.459751+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "classify-panels",
+    "version": "v1",
+    "tool_input": {
+      "skill": "classify-panels",
+      "args": "Figure 3 caption and image as provided in the request. Panel A: a micrograph time-lapse series (three rows: H1.1, RCC1, H1t) with pseudocoloured fluorescence frames, circles and colored insets, and one scale bar at the lower right of the H1t row. Panel B: three graphs of normalized intensity vs time (H1.1, RCC1, H1t) with scatter points, solid fit lines, and inset plots with error bars."
+    },
+    "tool_use_id": "toolu_0116XQyBmRLEY6y35KgUdvaS",
+    "timestamp": "2026-12-08T14:54:45.065204+00:00",
+    "source": "hook"
+  }
+]
