@@ -285,7 +285,8 @@ async def openai_client(
     and ``hooks["PreToolUse"]``. The SDK-only keys are ignored.
 
     The final message reports ``duration_ms``, the loop's wall time, as the
-    Agent SDK does.
+    Agent SDK does, and ``reasoning_effort``: the levels the API said it
+    applied, in order of first use (the model's default when none was sent).
 
     Raises:
         ValueError: If the options name no model or no runtime.
@@ -339,6 +340,9 @@ async def openai_client(
         request["text"] = {"format": text_format}
 
     usage = _Usage()
+    # The effort the API says it applied: the resolved level, the model's
+    # default included, which the request does not name when none is given.
+    efforts: List[str] = []
     turns = 0
     stop_reason: Optional[str] = None
     result: Optional[str] = None
@@ -350,6 +354,9 @@ async def openai_client(
             turns += 1
             answered_by = _get(response, "model") or model
             turn_usage = usage.add(answered_by, _get(response, "usage"))
+            effort = _get(_get(response, "reasoning"), "effort")
+            if effort and effort not in efforts:
+                efforts.append(effort)
             output = list(_get(response, "output") or [])
             calls = [item for item in output if _get(item, "type") == "function_call"]
             incomplete = _get(_get(response, "incomplete_details"), "reason")
@@ -361,6 +368,7 @@ async def openai_client(
                 "message_id": _get(response, "id"),
                 "stop_reason": stop_reason,
                 "usage": turn_usage,
+                "reasoning_effort": effort,
                 "content": [
                     {
                         "name": _get(call, "name"),
@@ -414,6 +422,7 @@ async def openai_client(
         "duration_ms": int((time.monotonic() - started) * 1000),
         "usage": usage.totals,
         "model_usage": usage.per_model,
+        "reasoning_effort": efforts,
         "stop_reason": stop_reason,
         "terminal_reason": "completed" if result is not None else "max_turns",
     }

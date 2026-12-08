@@ -12,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import os
 import shutil
 import sys
 from datetime import datetime, timezone
@@ -34,6 +35,7 @@ from mmqc_harness.runtime import (
 )
 from mmqc_harness.skills import (
     _FRONTMATTER,
+    SKILL_FILENAME,
     SKILL_TOOL,
     load_skills,
     select_versions,
@@ -401,6 +403,9 @@ def _extract_turn(message: Any) -> Optional[Dict[str, Any]]:
         # This turn's own tokens, where the runtime reports them (the session
         # totals are in the result), so a context's growth can be plotted.
         turn["usage"] = dict(usage)
+    effort = get(message, "reasoning_effort")
+    if effort is not None:
+        turn["reasoning_effort"] = effort
     error = get(message, "error")
     if error is not None:
         turn["error"] = str(error)
@@ -439,7 +444,7 @@ def _extract_usage(message: Any) -> Optional[Dict[str, Any]]:
         return getattr(obj, key, None)
 
     fields = ("total_cost_usd", "num_turns", "duration_ms", "usage", "model_usage",
-              "stop_reason", "terminal_reason")
+              "reasoning_effort", "stop_reason", "terminal_reason")
     captured = {key: get(message, key) for key in fields}
     if all(value is None for value in captured.values()):
         return None
@@ -470,6 +475,69 @@ def _extract_tool_calls(message: Any) -> Iterator[Tuple[str, Any, Any]]:
             use_id = getattr(block, "id", None)
         if isinstance(name, str):
             yield name, payload, use_id
+
+
+#: The environment variable that sets a Claude Code session's effort above
+#: every other source (code.claude.com/docs/en/model-config, "Adjust effort
+#: level", read 2026-12-08).
+CLAUDE_EFFORT_ENV = "CLAUDE_CODE_EFFORT_LEVEL"
+
+#: Settings keys that set a Claude Code session's effort (same source).
+_CLAUDE_EFFORT_SETTINGS = ("effortLevel", "modelSettings")
+
+
+def claude_effort_overrides(
+    layout: RuntimeLayout, options: Mapping[str, Any]
+) -> Dict[str, Any]:
+    """Everything that could move a Claude session off its model's default
+    effort, by where it was found; empty when nothing could.
+
+    The CLI does not report the level it ran at, so the level is known only
+    by elimination. Claude Code takes it from, in order: the
+    ``CLAUDE_CODE_EFFORT_LEVEL`` variable (the SDK passes the operator's
+    environment through), the ``effort`` option, the settings it reads (the
+    runtime's project settings only: ``setting_sources`` omits ``user``), and,
+    for one turn, a skill's ``effort`` frontmatter. Then the model's default.
+    """
+    found: Dict[str, Any] = {}
+    env = {**os.environ, **(options.get("env") or {})}
+    if env.get(CLAUDE_EFFORT_ENV):
+        found[f"env:{CLAUDE_EFFORT_ENV}"] = env[CLAUDE_EFFORT_ENV]
+    if options.get("effort") is not None:
+        found["option:effort"] = options["effort"]
+    for name in ("settings.json", "settings.local.json"):
+        path = layout.root / ".claude" / name
+        if not path.is_file():
+            continue
+        try:
+            settings = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            found[f".claude/{name}"] = "unreadable"
+            continue
+        for key in _CLAUDE_EFFORT_SETTINGS:
+            if isinstance(settings, Mapping) and key in settings:
+                found[f".claude/{name}:{key}"] = settings[key]
+    for skill_md in sorted(layout.skills_root.glob(f"*/{SKILL_FILENAME}")):
+        match = _FRONTMATTER.match(skill_md.read_text(encoding="utf-8"))
+        front = yaml.safe_load(match.group("yaml")) if match else None
+        if isinstance(front, Mapping) and front.get("effort") is not None:
+            found[f"skill:{skill_md.parent.name}"] = front["effort"]
+    return found
+
+
+def _request_record(
+    layout: RuntimeLayout, provider: str, options: Mapping[str, Any]
+) -> Dict[str, Any]:
+    """What the caller asked for, as the audit's ``request`` keeps it."""
+    effort_key = "reasoning_effort" if provider == "openai" else "effort"
+    record: Dict[str, Any] = {
+        "provider": provider,
+        "model": options.get("model"),
+        "reasoning_effort": options.get(effort_key),
+    }
+    if provider == "claude-sdk":
+        record["effort_overrides"] = claude_effort_overrides(layout, options)
+    return record
 
 
 async def run_session(
@@ -509,7 +577,7 @@ async def run_session(
     )
     audit = audit_log or ToolAuditLog(intermediates / TOOL_AUDIT_FILENAME)
     options = dict(options if options is not None else session_options(layout))
-    audit.note_request({"provider": provider, "model": options.get("model")})
+    audit.note_request(_request_record(layout, provider, options))
     # Before anything is sent, so a session that fails still records what
     # the model was shown.
     audit.note_inputs(image_fingerprints(layout.input_parts, layout.root))
@@ -644,8 +712,13 @@ class ToolAuditLog:
         #: The text that opened the request: "default" or "caller", and its
         #: SHA-256. The text itself is on the layout.
         self.instruction: Dict[str, Any] = {}
-        #: What the caller asked for: the provider and the model. The model
-        #: that answered is in ``usage["model_usage"]``; the two can differ.
+        #: What the caller asked for: the provider, the model and the
+        #: reasoning effort (``None``: the model's default). The model that
+        #: answered is in ``usage["model_usage"]``; the two can differ. The
+        #: effort the OpenAI API applied is in ``usage["reasoning_effort"]``;
+        #: the Claude CLI reports none, so a ``claude-sdk`` request also lists
+        #: ``effort_overrides``, whatever could move it off the model's
+        #: default (empty: nothing did).
         self.request: Dict[str, Any] = {}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._flush()
