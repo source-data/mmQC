@@ -393,10 +393,33 @@ table reads it from that run's audits (requested, run at, and how known).
 | 2026-12-07 | parity (Sonnet 5.5, 3 figures, both branches) | `run.py --parity`; `mmqc run fig-checklist --check do-fig-checklist-pm --provider claude-sdk --model claude-sonnet-5-5 --limit 3 --concurrency 3 --force` (from `agentic`) | $1.17 ($0.62 agentic, $0.55 branch; CLI estimates) | `experiments/runs/exp-12-providers/parity/` |
 | 2026-12-07 | smoke (six models, 3 figures, 1 replicate) | `run.py --smoke` | $2.81 (OpenAI $0.83 from API usage x list price; Claude $1.98 CLI estimate) | `experiments/runs/exp-12-providers/smoke/` |
 | 2026-12-08 | smoke, effort sweep (18 arms, 3 figures, 1 replicate); effort per arm as requested, all 54 sessions: OpenAI `reported by the API`, Claude `requested` | `run.py --smoke` at `58a5eecdf` | $7.63 (CLI estimates and API usage x list price) | `experiments/runs/exp-12-providers/smoke/<model>/effort-<level>/` |
+| 2026-12-08 | main run, six `@medium` arms × 37 figures × 3 replicates; **effort `medium` in all 666 sessions** (OpenAI `reported by the API` 333/333, Claude `requested`, no override, 333/333) | `run.py --effort medium` at `7078329d4`; 663/666 ran, 3 failed (Haiku answered in prose, not `StructuredOutput`: `s44318-026-00715-1/7` rep-00, `emboj.2009.312/1` rep-00, `s44319-025-00631-1/1` rep-01) | $81.07: sol $17.37, terra $6.71, luna $0.55 (API usage x list price); opus $37.55, sonnet $17.11, haiku $1.79 (CLI estimates) | `experiments/runs/exp-12-providers/<model>/effort-medium/`, log `run-3-medium.log`, runs `8fc688913` |
 
 ## Findings
 
-*Pending.*
+*Interim, three replicates, six `@medium` arms (2026-12-08,
+`exp-12-providers-medium.ipynb` at `8fc688913`; every guard passed: images,
+providers, effort, six arms, 37 paired figures per E1/E2 interval).*
+
+- **Outcome: top set, undecided** (hypothesis inconclusive). No best model.
+  Top set **{gpt-6-luna, claude-opus-5-5}**, undecided on E1 (layer S);
+  equivalent on E2. **The extension rule says extend to five**; the author
+  decides.
+- **E2 (layer 1):** Opus is better than Sol, Terra, Sonnet and Haiku, each
+  difference within ±0.02 ("better and equivalent"); Sonnet better than
+  Haiku, likewise; every other pair equivalent. Opus vs Luna equivalent.
+- **E1 (layer S):** no pair is better. Equivalent: Sol–Terra, Sol–Opus,
+  Sol–Sonnet, Terra–Opus, Terra–Sonnet, Opus–Sonnet. Undecided: every pair
+  with Luna or Haiku.
+- **Dispatch, all eleven checks:** OpenAI 111/111 in each arm; Opus 108,
+  Sonnet 99, Haiku 80 (Haiku's partial sessions mostly 1 check, or 10).
+  No fallback to another model in any arm.
+- **Per figure (mean):** cost sol $0.156, terra $0.060, luna $0.005, opus
+  $0.338, sonnet $0.154, haiku $0.016; time 196 / 165 / 53 / 91 / 54 / 105 s;
+  turns 24 / 24 / 6.9 / 27.5 / 25.2 / 24.9; reasoning tokens 214 / 204 /
+  1.5k / 821 / 1.2k / 7.2k.
+- Extending the six `@medium` arms (`run.py --extend --effort medium`) is
+  +444 sessions, about $54 at these per-figure costs.
 
 ## Gold this is scored against
 
@@ -411,6 +434,8 @@ done (P7). Two notebooks (2026-12-08, with the author):
 `@medium` arms (`run.py --effort medium`, 666 sessions, about $95), every
 model pinned to `medium`, requested explicitly and checked per session;
 `exp-12-providers.ipynb` reads all 18 (about $282) and needs every arm. Both
-run end to end on the smoke run and give the same preregistered result. Next:
-the main run, on the author's go, which also settles its scope (six
-`@medium` arms or all 18).
+run end to end on the smoke run and give the same preregistered result. Main
+run of the six `@medium` arms done (2026-12-08, § Runs, § Findings): top set,
+undecided, and the rule says extend. Next: the author decides on
+`run.py --extend --effort medium`; then re-execute the notebook and finish
+§ Findings.
