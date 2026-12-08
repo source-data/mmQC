@@ -110,3 +110,15 @@ def test_the_manifest_records_each_arms_effort():
 def test_a_session_not_at_its_arms_effort_is_caught(requested, effort, wrong):
     u = {"requested_effort": requested, "effort": effort, "effort_source": "x"}
     assert (run.effort_problem("low", u) is not None) is wrong
+
+
+def test_run_full_writes_every_arm_under_its_own_root(capsys):
+    path = _PATH.with_name("run_full.py")
+    spec = importlib.util.spec_from_file_location("exp12_run_full", path)
+    full = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(full)
+    assert full.exp12.RUNS == run.REPO / "experiments" / "runs" / "exp-12-full"
+    assert run.RUNS.name == "exp-12-providers"
+    assert full.exp12.main(["--dry-run"]) == 0
+    lines = [line for line in capsys.readouterr().out.splitlines() if "->" in line]
+    assert len(lines) == 18 and all("/experiments/runs/exp-12-full/" in line for line in lines)

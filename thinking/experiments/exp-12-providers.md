@@ -433,9 +433,18 @@ done (P7). Two notebooks (2026-12-08, with the author):
 `notebooks/experiments/exp-12-providers-medium.ipynb` reads only the six
 `@medium` arms (`run.py --effort medium`, 666 sessions, about $95), every
 model pinned to `medium`, requested explicitly and checked per session;
-`exp-12-providers.ipynb` reads all 18 (about $282) and needs every arm. Both
+`exp-12-full.ipynb` (renamed from `exp-12-providers.ipynb`) reads all 18
+(about $282) and needs every arm. Both
 run end to end on the smoke run and give the same preregistered result. Main
 run of the six `@medium` arms done (2026-12-08, § Runs, § Findings): top set,
 undecided, and the rule says extend. Next: the author decides on
 `run.py --extend --effort medium`; then re-execute the notebook and finish
 § Findings.
+
+**exp-12-full** (2026-12-08, the author's go): all 18 arms, 37 figures, 3
+replicates, as a separate run with its own root, `experiments/runs/exp-12-full/`
+(manifest, arms, log), so it is never mixed with the medium-only run.
+`run_full.py` is `run.py` with only its root changed; `run.py` is untouched,
+so the medium-only run's code guard still holds. Read with
+`exp-12-full.ipynb`. Its `@medium` arms are a second, independent sample of
+the six models at `medium`, not the same sessions.
