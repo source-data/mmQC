@@ -67,3 +67,15 @@ def test_the_manifest_keeps_every_invocation_and_the_first_run_head(tmp_path: Pa
     assert [e["head"] for e in entries] == ["aaa", "bbb", "ccc"]
     assert run.first_run_head(tmp_path) == "bbb"
     assert run.first_run_head(tmp_path / "nowhere") is None
+
+
+def test_a_claude_effort_set_in_the_environment_is_refused(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    monkeypatch.setenv("CLAUDE_CODE_EFFORT_LEVEL", "high")
+    monkeypatch.setattr(run, "expected_image_sha256", lambda example: "")
+    monkeypatch.setattr(run, "benchmark_examples", lambda: ["x"])
+    problems = run.preflight(["claude-haiku-5-5"])
+    assert any("CLAUDE_CODE_EFFORT_LEVEL" in p for p in problems)
+
+    monkeypatch.delenv("CLAUDE_CODE_EFFORT_LEVEL")
+    assert not any("CLAUDE_CODE_EFFORT_LEVEL" in p for p in run.preflight(["claude-haiku-5-5"]))

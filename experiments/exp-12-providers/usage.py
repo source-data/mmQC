@@ -23,6 +23,15 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 PRICES = Path(__file__).with_name("prices.json")
 #: The Claude CLI's own background model: in every Claude session's usage.
 CLAUDE_BACKGROUND = "claude-haiku-5-5"
+#: Each Claude model's default effort when nothing overrides it:
+#: code.claude.com/docs/en/model-config, "Adjust effort level", read
+#: 2026-12-08 ("Opus 5.5, Sonnet 5.5, and Haiku 5.5 default to `medium`").
+#: The CLI does not report the level a session ran at; OpenAI's API does.
+CLAUDE_DEFAULT_EFFORT = {
+    "claude-opus-5-5": "medium",
+    "claude-sonnet-5-5": "medium",
+    "claude-haiku-5-5": "medium",
+}
 _FIELDS = ("input", "cached_input", "cache_write", "output")
 
 
@@ -70,6 +79,40 @@ def foreign_models(pin: str, provider: str, answering: Sequence[str]) -> List[st
     return sorted(m for m in answering if not matches_pin(m, pin) and m not in expected)
 
 
+def session_effort(audit: Mapping[str, Any]) -> Dict[str, Any]:
+    """The reasoning effort one session asked for and ran at, and how that
+    is known.
+
+    OpenAI: the level(s) the API reported applying (the default resolved).
+    Claude: the CLI reports none, so the level is the documented default when
+    the audit lists no override, the requested level when the ``effort``
+    option is the only one, and unknown otherwise. An audit from before the
+    harness recorded effort says so rather than guessing.
+    """
+    request = audit.get("request") or {}
+    if "reasoning_effort" not in request:
+        return {"requested_effort": None, "effort": None, "effort_source": "not recorded"}
+    requested = request["reasoning_effort"]
+    if request.get("provider") == "openai":
+        reported = list((audit.get("usage") or {}).get("reasoning_effort") or [])
+        effort = reported[0] if len(reported) == 1 else (", ".join(reported) or None)
+        source = "reported by the API" if reported else "not reported by the API"
+        return {"requested_effort": requested, "effort": effort, "effort_source": source}
+    overrides = request.get("effort_overrides")
+    if overrides is None:
+        effort, source = None, "not recorded"
+    elif not overrides:
+        pin = request.get("model") or ""
+        effort = next((level for model, level in CLAUDE_DEFAULT_EFFORT.items()
+                       if matches_pin(pin, model)), None)
+        source = "model default, documented (2026-12-08)" if effort else "model default, undocumented"
+    elif set(overrides) == {"option:effort"}:
+        effort, source = requested, "requested"
+    else:
+        effort, source = None, "overridden: " + ", ".join(f"{k}={v}" for k, v in overrides.items())
+    return {"requested_effort": requested, "effort": effort, "effort_source": source}
+
+
 def session_usage(audit: Mapping[str, Any],
                   prices: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     request = audit.get("request") or {}
@@ -103,4 +146,5 @@ def session_usage(audit: Mapping[str, Any],
         "reasoning_tokens": reasoning,
         "turns": spent.get("num_turns"),
         "seconds": duration / 1000 if duration is not None else None,
+        **session_effort(audit),
     }

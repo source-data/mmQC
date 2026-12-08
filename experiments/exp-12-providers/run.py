@@ -104,6 +104,12 @@ CODE_PATHS = (
     "experiments/exp-12-providers/run.py",
 )
 KEYS = {"openai": "OPENAI_API_KEY", "claude-sdk": "ANTHROPIC_API_KEY"}
+#: No model is given an effort: each runs at its default (preregistered).
+#: What each session asked for and ran at is in its audit, read by
+#: usage.session_effort; the notebook checks it per arm.
+REQUESTED_EFFORT: Optional[str] = None
+#: Would set every Claude session's effort above its default.
+CLAUDE_EFFORT_ENV = "CLAUDE_CODE_EFFORT_LEVEL"
 
 
 # --------------------------------------------------------------------------
@@ -170,6 +176,7 @@ def _invocation(kind: str, state: Mapping[str, Any], models: Sequence[str],
         "branch": state["branch"], "head": state["head"], "argv": list(argv),
         "replicates": replicates, "concurrency": CONCURRENCY,
         "models": {m: MODELS[m] for m in models}, "gold": GOLD_TAG,
+        "reasoning_effort": {m: REQUESTED_EFFORT for m in models},
         "packages": {p: version(p) for p in ("mmqc-harness", "claude-agent-sdk", "openai")},
     }
 
@@ -196,6 +203,9 @@ def preflight(models: Sequence[str]) -> List[str]:
         if not os.environ.get(KEYS[provider]):
             problems.append(f"{KEYS[provider]} is not set ({provider})")
     if "claude-sdk" in providers:
+        if os.environ.get(CLAUDE_EFFORT_ENV):
+            problems.append(f"{CLAUDE_EFFORT_ENV} is set ({os.environ[CLAUDE_EFFORT_ENV]}): "
+                            "it would replace every Claude model's default effort; unset it")
         try:
             import claude_agent_sdk  # noqa: F401
         except ImportError as exc:
@@ -291,12 +301,13 @@ def report_smoke(root: Path, models: Sequence[str]) -> int:
             foreign = usage.foreign_models(model, MODELS[model], u["answering_models"])
             logger.info(
                 "  %-18s %-38s %2d/11%s  classify x%d  %s  answer %s  image %s  "
-                "%s/%s  answered by %s  $%s (%s)  %s turns  %s in  %s out  %s reasoning  %ss",
+                "%s/%s  answered by %s  effort %s (%s)  $%s (%s)  %s turns  %s in  %s out  %s reasoning  %ss",
                 model, example, len(s["called"]), f" (missing {missing})" if missing else "",
                 s["skills"].count(CLASSIFY),
                 "in order" if s["called"] == [c for c in CHECKS if c in s["called"]] else "OUT OF ORDER",
                 "ok" if s["answer_ok"] else "NONE", "ok" if image_ok else "WRONG",
                 u["provider"], u["requested_model"], u["answering_models"],
+                u["effort"], u["effort_source"],
                 f"{u['cost']:.3f}" if u["cost"] is not None else "?", u["cost_source"],
                 u["turns"], u["input_tokens"], u["output_tokens"], u["reasoning_tokens"],
                 u["seconds"])

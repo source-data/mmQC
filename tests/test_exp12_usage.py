@@ -94,3 +94,32 @@ def test_foreign_models_ignore_snapshots_and_the_claude_background_model():
     assert usage.foreign_models("claude-opus-5-5", "claude-sdk",
                                 ["claude-opus-5-5", "claude-sonnet-5-5"]) == ["claude-sonnet-5-5"]
     assert usage.foreign_models("gpt-6.1-sol", "openai", ["gpt-6.1-terra-2026"]) == ["gpt-6.1-terra-2026"]
+
+
+def test_openai_effort_is_what_the_api_reported_applying():
+    audit = {"request": {"provider": "openai", "model": "gpt-6.1-sol", "reasoning_effort": None},
+             "usage": {"reasoning_effort": ["medium"]}}
+    assert usage.session_effort(audit) == {
+        "requested_effort": None, "effort": "medium", "effort_source": "reported by the API"}
+    audit["usage"]["reasoning_effort"] = []
+    assert usage.session_effort(audit)["effort"] is None
+
+
+def test_claude_effort_is_the_documented_default_only_when_nothing_overrides_it():
+    request = {"provider": "claude-sdk", "model": "claude-opus-5-5", "reasoning_effort": None,
+               "effort_overrides": {}}
+    assert usage.session_effort({"request": request}) == {
+        "requested_effort": None, "effort": "medium",
+        "effort_source": "model default, documented (2026-12-08)"}
+
+    request["effort_overrides"] = {"env:CLAUDE_CODE_EFFORT_LEVEL": "low"}
+    found = usage.session_effort({"request": request})
+    assert found["effort"] is None and found["effort_source"].startswith("overridden")
+
+    request.update(reasoning_effort="high", effort_overrides={"option:effort": "high"})
+    assert usage.session_effort({"request": request})["effort"] == "high"
+
+
+def test_an_audit_from_before_effort_was_recorded_says_so():
+    found = usage.session_effort({"request": {"provider": "openai", "model": "gpt-6-luna"}})
+    assert found == {"requested_effort": None, "effort": None, "effort_source": "not recorded"}

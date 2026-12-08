@@ -26,7 +26,7 @@ Operational tasks (parity, smoke, run) are gated on the author.
 - Models are named exactly, with no aliases. The provider is set per model:
   - `gpt-6.1-sol`, `gpt-6.1-terra` and `gpt-6-luna` → `openai`;
   - `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-haiku-5-5` → `claude-sdk`.
-- Reasoning stays at each model's default: OpenAI `reasoning_effort` is unset; Claude uses adaptive thinking, not displayed.
+- Reasoning stays at each model's default: OpenAI `reasoning_effort` is unset; Claude uses adaptive thinking, not displayed, with no `effort`. The level is recorded per session (harness `e37939279`, cherry-picked `1c4a41025`; P6 in the note) and reported per run and model. `CLAUDE_CODE_EFFORT_LEVEL` must be unset: `run.py` refuses otherwise.
 - Replicates: **3**, extended to **5** for all six models by `--extend`, and only on the author's go-ahead. Five is the ceiling.
 - Concurrency **50**. Models run one after another, never side by side.
 - Turn limit comes from `fig-checklist/model-defaults.yaml` (`max_turns: 40`). Its `models:` entries are not used, because `run.py` names every model.
@@ -2162,7 +2162,7 @@ git add experiments/runs/exp-12-providers
 git commit -m "exp-12: runs, six models x 37 figures x 3 replicates"
 ```
 
-- [ ] **Step 4: Execute the notebook on the full run.** Start the kernel with `MAGICK_HOME` set, and do not set `EXP12_ROOT`. Run every cell. All guards must pass: scored leaves, identical images, providers, all six arms present, 37 paired figures per E1/E2 interval. If one fails, stop and show the author.
+- [ ] **Step 4: Execute the notebook on the full run.** Start the kernel with `MAGICK_HOME` set, and do not set `EXP12_ROOT`. Run every cell. All guards must pass: scored leaves, identical images, providers, reasoning effort (none requested, each session's level known), all six arms present, 37 paired figures per E1/E2 interval. If one fails, stop and show the author.
 
 - [ ] **Step 5: Report the extension rule to the author.** Show the outcome, the top set, any undecided pairs and the extension verdict. **The author decides.** If the answer is to extend:
 
@@ -2171,7 +2171,7 @@ Run: `uv run python experiments/exp-12-providers/run.py --extend 2>&1 | tee expe
 The code guard refuses if harness, runner or checklist code changed since the three-replicate run. Then commit the runs and re-execute the notebook. Every number now uses all five replicates. There is no third round.
 
 - [ ] **Step 6: Record the result in the note.**
-  - Fill § Runs: one row per invocation, with the date, command, cost total from the notebook and output path.
+  - Fill § Runs: one row per invocation, with the date, command, cost total from the notebook, the reasoning effort per model (from the notebook's effort table) and output path.
   - Under § Findings, state the outcome with its intervals, the top set, cost/time/dispatch for the top set side by side, the exp-11 Sonnet check, the fallbacks, and whether the extension was taken.
   - Set the front matter to `status: done`.
 
