@@ -26,8 +26,8 @@ Operational tasks (parity, smoke, run) are gated on the author.
 - Models are named exactly, with no aliases. The provider is set per model:
   - `gpt-6.1-sol`, `gpt-6.1-terra` and `gpt-6-luna` → `openai`;
   - `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-haiku-5-5` → `claude-sdk`.
-- Reasoning stays at each model's default: OpenAI `reasoning_effort` is unset; Claude uses adaptive thinking, not displayed, with no `effort`. The level is recorded per session (harness `e37939279`, cherry-picked `1c4a41025`; P6 in the note) and reported per run and model. `CLAUDE_CODE_EFFORT_LEVEL` must be unset: `run.py` refuses otherwise.
-- Replicates: **3**, extended to **5** for all six models by `--extend`, and only on the author's go-ahead. Five is the ceiling.
+- **Reasoning (revised 2026-12-08, Task 10b): every model at `low`, `medium` and `high`, each requested explicitly — 18 arms `<model>@<effort>`.** The preregistered rule reads the six `@medium` arms. *Superseded:* reasoning stays at each model's default: OpenAI `reasoning_effort` is unset; Claude uses adaptive thinking, not displayed, with no `effort`. The level is recorded per session (harness `e37939279`, cherry-picked `1c4a41025`; P6 in the note) and reported per run and model. `CLAUDE_CODE_EFFORT_LEVEL` must be unset: `run.py` refuses otherwise.
+- Replicates: **3**, extended to **5** for the six `@medium` arms (`--extend --effort medium`) or all 18 (`--extend`), and only on the author's go-ahead. Five is the ceiling.
 - Concurrency **50**. Models run one after another, never side by side.
 - Turn limit comes from `fig-checklist/model-defaults.yaml` (`max_turns: 40`). Its `models:` entries are not used, because `run.py` names every model.
 - Margin of equivalence **±0.02**. Intervals are 95% percentile bootstrap over the 37 figures, with replicates averaged per figure first.
@@ -2143,36 +2143,62 @@ git push
 
 ---
 
+### Task 10b: The effort sweep (P7) — revision of 2026-12-08, decided with the author
+
+**Done 2026-12-08** (this task was added after Task 10, before any run):
+
+- `run_check_live(effort=…)` on `agentic-openai` (`0927ec689`), cherry-picked as `386de57bf`. It is sent as `reasoning_effort` (openai) or `effort` (claude-sdk). `None` sends nothing, and an unknown level is refused before any session. Three tests are in `tests/test_run_aborted.py`.
+- A probe ($0.14) showed that all six models accept `low` and `high`. The OpenAI API reports back the level it was sent.
+- `run.py`:
+  - `EFFORTS`, `ARMS` (18, model-major), `arm_name`, `arm_dir` (`<model>/effort-<level>`), `select_arms`;
+  - `--model` and `--effort` are repeatable filters, for the smoke run and the main run;
+  - the manifest records `arms` with each arm's effort;
+  - `effort_problem` fails the smoke report on any session not at its arm's level;
+  - P0 parity keeps `effort=None` and its old leaf.
+- Notebook:
+  - the conditions are `<model>@<effort>`;
+  - the effort guard compares each session against its arm;
+  - the preregistered rule is run on `PRIMARY` (the six `@medium` arms), with seed `SEED`;
+  - the sweep uses all 153 pairs with seed `SEED + 1`, and reports the best configuration and the within-model effort pairs;
+  - the exp-11 check is against `claude-sonnet-5-5@medium`.
+- Verified:
+  - dry run: 18 arms, 1,998 sessions; `--extend --effort medium` gives 1,110;
+  - the notebook ran end to end on a scratch copy of the smoke run in all 18 arm directories, with audits patched to each arm's effort.
+
+- [ ] **Smoke run of the 18 arms — spends money; stop for the author before and after.** Run: `export MAGICK_HOME=/opt/homebrew/opt/imagemagick && uv run python experiments/exp-12-providers/run.py --smoke 2>&1 | tee /tmp/exp12-smoke-effort.log`. That is 54 sessions, estimated at about $8–12. Expected: exit 0; every session dispatches 11/11 with an answer and the image ok; every session's effort matches its arm (`reported by the API` for OpenAI, `requested` for Claude). Record it as P7's result and add a Runs row. From each arm's per-figure cost, estimate the main run (× 37 × 3), and show that estimate to the author before Task 11.
+
+---
+
 ### Task 11: The run, the readings, and the extension decision — **spends money; the author approves each step**
 
 **Branch:** `exp-12-providers`.
 
-- [ ] **Step 1: Ask the author to confirm Review Focus item 1 and approve the run.** Review Focus item 1 is the single-model and empty top-set defaults. The run is 666 sessions, and its cost can be estimated from the smoke test's per-figure cost × 37 × 3 per model. Wait for a yes.
+- [ ] **Step 1: Ask the author to confirm Review Focus item 1 and approve the run.** Review Focus item 1 is the single-model and empty top-set defaults. The run is 1,998 sessions (18 arms). Its cost can be estimated from the Task 10b smoke run's per-figure cost × 37 × 3 per arm. Wait for a yes.
 
 - [ ] **Step 2: Run three replicates.**
 
 Run: `export MAGICK_HOME=/opt/homebrew/opt/imagemagick && uv run python experiments/exp-12-providers/run.py 2>&1 | tee experiments/runs/exp-12-providers/run-3.log`
 
-Expected: six models in turn, each `111 ran`, exit 0. On exit 2 (account or connection error), fix the cause and rerun the **same** command: done sessions are skipped and kept failures stay failures. On exit 1, the listed failures are kept as failures, which the spec allows; report them.
+Expected: 18 arms in turn, each `111 ran`, exit 0. On exit 2 (account or connection error), fix the cause and rerun the **same** command: done sessions are skipped and kept failures stay failures. On exit 1, the listed failures are kept as failures, which the spec allows; report them.
 
 - [ ] **Step 3: Commit the runs before reading them.**
 
 ```bash
 git add experiments/runs/exp-12-providers
-git commit -m "exp-12: runs, six models x 37 figures x 3 replicates"
+git commit -m "exp-12: runs, 18 arms (six models x three efforts) x 37 figures x 3 replicates"
 ```
 
-- [ ] **Step 4: Execute the notebook on the full run.** Start the kernel with `MAGICK_HOME` set, and do not set `EXP12_ROOT`. Run every cell. All guards must pass: scored leaves, identical images, providers, reasoning effort (none requested, each session's level known), all six arms present, 37 paired figures per E1/E2 interval. If one fails, stop and show the author.
+- [ ] **Step 4: Execute the notebook on the full run.** Start the kernel with `MAGICK_HOME` set, and do not set `EXP12_ROOT`. Run every cell. All guards must pass: scored leaves, identical images, providers, reasoning effort (each session requested and ran at its arm's level), all 18 arms present, 37 paired figures per E1/E2 interval. If one fails, stop and show the author.
 
 - [ ] **Step 5: Report the extension rule to the author.** Show the outcome, the top set, any undecided pairs and the extension verdict. **The author decides.** If the answer is to extend:
 
-Run: `uv run python experiments/exp-12-providers/run.py --extend 2>&1 | tee experiments/runs/exp-12-providers/run-5.log`
+Run: `uv run python experiments/exp-12-providers/run.py --extend --effort medium 2>&1 | tee experiments/runs/exp-12-providers/run-5.log` (the six `@medium` arms; drop `--effort medium` to extend all 18, if that is the author's call)
 
 The code guard refuses if harness, runner or checklist code changed since the three-replicate run. Then commit the runs and re-execute the notebook. Every number now uses all five replicates. There is no third round.
 
 - [ ] **Step 6: Record the result in the note.**
   - Fill § Runs: one row per invocation, with the date, command, cost total from the notebook, the reasoning effort per model (from the notebook's effort table) and output path.
-  - Under § Findings, state the outcome with its intervals, the top set, cost/time/dispatch for the top set side by side, the exp-11 Sonnet check, the fallbacks, and whether the extension was taken.
+  - Under § Findings, state the preregistered outcome (`@medium`) with its intervals, then the added analyses: the best configuration over 18 arms, and each model's effort pairs with cost per arm. Also state the top set, cost/time/dispatch for the top set side by side, the exp-11 Sonnet check, the fallbacks, and whether the extension was taken.
   - Set the front matter to `status: done`.
 
 ```bash

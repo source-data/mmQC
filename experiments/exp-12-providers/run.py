@@ -1,15 +1,17 @@
-"""Run exp-12: six models, two providers, on the production checklist.
+"""Run exp-12: six models x three reasoning efforts, two providers, on the
+production checklist.
 
 `fig-checklist`, panel-major (`do-fig-checklist-pm`), scored against
-`gold-v7`, run by each model in turn with its own provider
-(thinking/experiments/exp-12-providers.md):
+`gold-v7`, run by each arm in turn -- a model with its own provider at one
+requested effort (thinking/experiments/exp-12-providers.md):
 
     openai      gpt-6.1-sol, gpt-6.1-terra, gpt-6-luna
     claude-sdk  claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5
+    effort      low, medium, high -- always sent, medium included
 
 Output:
 
-    experiments/runs/exp-12-providers/<model>/pinned/rep-NN/<example>/
+    experiments/runs/exp-12-providers/<model>/effort-<level>/pinned/rep-NN/<example>/
     experiments/runs/exp-12-providers/manifest.json     every invocation
 
     uv run python experiments/exp-12-providers/run.py --dry-run
@@ -17,10 +19,10 @@ Output:
     uv run python experiments/exp-12-providers/run.py --parity-report experiments/runs/exp-12-providers/parity/agentic/pinned/rep-00
     uv run python experiments/exp-12-providers/run.py --smoke
     uv run python experiments/exp-12-providers/run.py
-    uv run python experiments/exp-12-providers/run.py --extend   # only on the author's go-ahead
+    uv run python experiments/exp-12-providers/run.py --extend [--effort medium]   # only on the author's go-ahead
 
-666 sessions: 6 models x 37 figures x 3 replicates, at concurrency 50,
-one model after another; 1,110 with --extend. Runs only from branch
+1,998 sessions: 18 arms (6 models x 3 efforts) x 37 figures x 3
+replicates, at concurrency 50, one arm after another; 3,330 with --extend. Runs only from branch
 `exp-12-providers` with no uncommitted change to tracked files, and refuses
 to continue a run if the harness, runner or checklist changed since its
 first invocation. Re-running skips what has a prediction and keeps a
@@ -39,7 +41,7 @@ import sys
 from datetime import datetime, timezone
 from importlib import metadata
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 REPO = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
@@ -104,12 +106,31 @@ CODE_PATHS = (
     "experiments/exp-12-providers/run.py",
 )
 KEYS = {"openai": "OPENAI_API_KEY", "claude-sdk": "ANTHROPIC_API_KEY"}
-#: No model is given an effort: each runs at its default (preregistered).
-#: What each session asked for and ran at is in its audit, read by
-#: usage.session_effort; the notebook checks it per arm.
-REQUESTED_EFFORT: Optional[str] = None
+#: Requested of every model, each in its own arm; medium is sent too, so no
+#: arm rests on a default (revision of 2026-12-08). What each session asked
+#: for and ran at is in its audit, read by usage.session_effort; the smoke
+#: report and the notebook check it per arm.
+EFFORTS = ("low", "medium", "high")
+#: The arms in run order: (model, effort), model-major.
+ARMS: List[Tuple[str, Optional[str]]] = [(m, e) for m in MODELS for e in EFFORTS]
 #: Would set every Claude session's effort above its default.
 CLAUDE_EFFORT_ENV = "CLAUDE_CODE_EFFORT_LEVEL"
+
+
+def arm_name(model: str, effort: Optional[str]) -> str:
+    return model if effort is None else f"{model}@{effort}"
+
+
+def arm_dir(root: Path, model: str, effort: Optional[str]) -> Path:
+    """Where run_check_live writes one arm; ``ARM``/rep-NN sit below it.
+    No effort (P0 parity, the first smoke) is the model's directory itself."""
+    return Path(root) / model if effort is None else Path(root) / model / f"effort-{effort}"
+
+
+def select_arms(models: Optional[Sequence[str]] = None,
+                efforts: Optional[Sequence[str]] = None) -> List[Tuple[str, Optional[str]]]:
+    return [(m, e) for m, e in ARMS
+            if (not models or m in models) and (not efforts or e in efforts)]
 
 
 # --------------------------------------------------------------------------
@@ -163,7 +184,7 @@ def first_run_head(root: Path) -> Optional[str]:
     return runs[0]["head"] if runs else None
 
 
-def _invocation(kind: str, state: Mapping[str, Any], models: Sequence[str],
+def _invocation(kind: str, state: Mapping[str, Any], arms: Sequence[Tuple[str, Optional[str]]],
                 replicates: int, argv: Sequence[str]) -> Dict[str, Any]:
     def version(package: str) -> Optional[str]:
         try:
@@ -175,8 +196,9 @@ def _invocation(kind: str, state: Mapping[str, Any], models: Sequence[str],
         "kind": kind, "started": datetime.now(timezone.utc).isoformat(),
         "branch": state["branch"], "head": state["head"], "argv": list(argv),
         "replicates": replicates, "concurrency": CONCURRENCY,
-        "models": {m: MODELS[m] for m in models}, "gold": GOLD_TAG,
-        "reasoning_effort": {m: REQUESTED_EFFORT for m in models},
+        "models": {m: MODELS[m] for m, _ in arms}, "gold": GOLD_TAG,
+        "arms": {arm_name(m, e): {"model": m, "provider": MODELS[m], "reasoning_effort": e}
+                 for m, e in arms},
         "packages": {p: version(p) for p in ("mmqc-harness", "claude-agent-sdk", "openai")},
     }
 
@@ -231,22 +253,23 @@ def preflight(models: Sequence[str]) -> List[str]:
 # The run.
 # --------------------------------------------------------------------------
 
-def run(root: Path, *, models: Sequence[str], replicates: int, limit: Optional[int],
-        force: bool, keep_runtime: bool = False) -> List[str]:
+def run(root: Path, *, arms: Sequence[Tuple[str, Optional[str]]], replicates: int,
+        limit: Optional[int], force: bool, keep_runtime: bool = False) -> List[str]:
     failures: List[str] = []
-    for model in models:
-        provider = MODELS[model]
-        logger.info("--- %s (%s), %d replicate(s) ---", model, provider, replicates)
+    for model, effort in arms:
+        provider, name = MODELS[model], arm_name(model, effort)
+        logger.info("--- %s (%s), %d replicate(s) ---", name, provider, replicates)
         _, report = run_check_live(
-            CHECKLIST, ENTRY, output=root / model, model=model, provider=provider,
+            CHECKLIST, ENTRY, output=arm_dir(root, model, effort), model=model,
+            provider=provider, effort=effort,
             limit=limit, replicates=replicates, force=force, assembly=ASSEMBLY,
             concurrency=CONCURRENCY, keep_runtime=keep_runtime,
             # A failure is kept as one (exp-07, decided with the author).
             retry_failed=False,
         )
-        failures += [f"{model} rep-{e['replicate']:02d} {e['example']}: {e.get('error', '')}"
+        failures += [f"{name} rep-{e['replicate']:02d} {e['example']}: {e.get('error', '')}"
                      for e in report if e["status"] == "failed"]
-        logger.info("  %-18s %d ran, %d skipped, %d failed", model,
+        logger.info("  %-25s %d ran, %d skipped, %d failed", name,
                     sum(e["status"] == "ok" for e in report),
                     sum(e["status"] == "skipped" for e in report),
                     sum(e["status"] == "failed" for e in report))
@@ -279,15 +302,27 @@ def _prices_or_none() -> Optional[Mapping[str, Any]]:
         return None
 
 
-def report_smoke(root: Path, models: Sequence[str]) -> int:
+def effort_problem(effort: Optional[str], u: Mapping[str, Any]) -> Optional[str]:
+    """Why a session's recorded effort is not its arm's, or None."""
+    if effort is None:
+        return None
+    if u["requested_effort"] != effort:
+        return f"requested {u['requested_effort']!r}, the arm is {effort!r}"
+    if u["effort"] != effort:
+        return f"ran at {u['effort']!r} ({u['effort_source']}), the arm is {effort!r}"
+    return None
+
+
+def report_smoke(root: Path, arms: Sequence[Tuple[str, Optional[str]]]) -> int:
     worst = 0
     prices = _prices_or_none()
-    logger.info("--- smoke: dispatch, provider, answering model, image, cost ---")
-    for model in models:
-        leaf = root / model / ARM / "rep-00"
+    logger.info("--- smoke: dispatch, provider, answering model, effort, image, cost ---")
+    for model, effort in arms:
+        name = arm_name(model, effort)
+        leaf = arm_dir(root, model, effort) / ARM / "rep-00"
         found = sorted(p.parent.parent for p in leaf.glob("**/intermediates/tool_audit.json"))
         if not found:
-            logger.error("  %s: no sessions", model)
+            logger.error("  %s: no sessions", name)
             worst = 1
             continue
         full = 0
@@ -300,9 +335,9 @@ def report_smoke(root: Path, models: Sequence[str]) -> int:
             image_ok = s["image_sha256"] == expected_image_sha256(example)
             foreign = usage.foreign_models(model, MODELS[model], u["answering_models"])
             logger.info(
-                "  %-18s %-38s %2d/11%s  classify x%d  %s  answer %s  image %s  "
+                "  %-25s %-38s %2d/11%s  classify x%d  %s  answer %s  image %s  "
                 "%s/%s  answered by %s  effort %s (%s)  $%s (%s)  %s turns  %s in  %s out  %s reasoning  %ss",
-                model, example, len(s["called"]), f" (missing {missing})" if missing else "",
+                name, example, len(s["called"]), f" (missing {missing})" if missing else "",
                 s["skills"].count(CLASSIFY),
                 "in order" if s["called"] == [c for c in CHECKS if c in s["called"]] else "OUT OF ORDER",
                 "ok" if s["answer_ok"] else "NONE", "ok" if image_ok else "WRONG",
@@ -315,6 +350,10 @@ def report_smoke(root: Path, models: Sequence[str]) -> int:
                 logger.error("    asked for %s/%s, recorded %s/%s", MODELS[model], model,
                              u["provider"], u["requested_model"])
                 worst = 1
+            wrong_effort = effort_problem(effort, u)
+            if wrong_effort:
+                logger.error("    effort: %s", wrong_effort)
+                worst = 1
             if foreign:
                 logger.warning("    answered by another model: %s", foreign)
             unexpected = set(s["skills"]) - {ENTRY, CLASSIFY, IDENTIFY, *CHECKS}
@@ -322,9 +361,9 @@ def report_smoke(root: Path, models: Sequence[str]) -> int:
                 logger.warning("    outside the closure: %s", sorted(unexpected))
             if not image_ok or not s["answer_ok"]:
                 worst = 1
-        logger.info("  %-18s all eleven checks and an answer in %d/%d", model, full, len(found))
+        logger.info("  %-25s all eleven checks and an answer in %d/%d", name, full, len(found))
         if full == 0:
-            logger.error("  %s: never dispatched all eleven checks with an answer", model)
+            logger.error("  %s: never dispatched all eleven checks with an answer", name)
             worst = 1
     return worst
 
@@ -365,12 +404,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--extend", action="store_true",
-                        help=f"Take every model to {EXTENDED} replicates (the author's decision)")
+                        help=f"Take every arm to {EXTENDED} replicates (the author's decision)")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--smoke", action="store_true", help="Each model on the three smoke figures, one replicate")
-    parser.add_argument("--model", choices=list(MODELS), default=None, help="With --smoke: that model only")
+    parser.add_argument("--smoke", action="store_true", help="Each arm on the three smoke figures, one replicate")
+    parser.add_argument("--model", choices=list(MODELS), action="append", default=None,
+                        help="That model's arms only (repeatable)")
+    parser.add_argument("--effort", choices=list(EFFORTS), action="append", default=None,
+                        help="Arms at that effort only (repeatable); --extend --effort medium "
+                             "extends the preregistered arms alone")
     parser.add_argument("--keep-runtime", action="store_true", help="With --smoke: keep runtimes")
     parser.add_argument("--parity", action="store_true",
                         help=f"P0: {PARITY_MODEL} on the smoke figures from this branch")
@@ -389,33 +432,36 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     if args.smoke or args.parity:
-        models = [PARITY_MODEL] if args.parity else ([args.model] if args.model else list(MODELS))
+        # P0 parity compares like with like: no effort, as the reference ran.
+        arms = [(PARITY_MODEL, None)] if args.parity else select_arms(args.model, args.effort)
         root = RUNS / "parity" / BRANCH if args.parity else RUNS / "smoke"
-        problems = preflight(models)
+        problems = preflight(sorted({m for m, _ in arms}))
         for line in problems:
             logger.error("preflight: %s", line)
         if problems:
             return 2
         record_invocation(root, _invocation("parity" if args.parity else "smoke",
-                                            state, models, 1, argv))
+                                            state, arms, 1, argv))
         try:
-            failures = run(root, models=models, replicates=1, limit=args.limit or SMOKE_FIGURES,
+            failures = run(root, arms=arms, replicates=1, limit=args.limit or SMOKE_FIGURES,
                            force=True, keep_runtime=args.keep_runtime)
         except RunAborted as stopped:
             logger.error("stopped on an account or connection error: %s", stopped)
             return 2
         for line in failures:
             logger.error("  %s", line)
-        return report_smoke(root, models) or (1 if failures else 0)
+        return report_smoke(root, arms) or (1 if failures else 0)
 
     replicates = EXTENDED if args.extend else REPLICATES
+    arms = select_arms(args.model, args.effort)
     n = len(benchmark_examples())
     n = min(n, args.limit) if args.limit else n
     logger.info("exp-12: up to %d session(s), %d replicates, concurrency %d, at %s",
-                len(MODELS) * n * replicates, replicates, CONCURRENCY, state["head"][:9])
+                len(arms) * n * replicates, replicates, CONCURRENCY, state["head"][:9])
     if args.dry_run:
-        for model, provider in MODELS.items():
-            print(f"  {model:<20} {provider:<11} -> {RUNS / model / ARM}")
+        for model, effort in arms:
+            print(f"  {arm_name(model, effort):<25} {MODELS[model]:<11} "
+                  f"-> {arm_dir(RUNS, model, effort) / ARM}")
         if problem:
             print(f"  (a real run would refuse: {problem})")
         return 0
@@ -425,14 +471,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         if changed:
             logger.error("code changed since the first run at %s: %s", first[:9], changed)
             return 2
-    problems = preflight(list(MODELS))
+    problems = preflight(sorted({m for m, _ in arms}))
     for line in problems:
         logger.error("preflight: %s", line)
     if problems:
         return 2
-    record_invocation(RUNS, _invocation("run", state, list(MODELS), replicates, argv))
+    record_invocation(RUNS, _invocation("run", state, arms, replicates, argv))
     try:
-        failures = run(RUNS, models=list(MODELS), replicates=replicates,
+        failures = run(RUNS, arms=arms, replicates=replicates,
                        limit=args.limit, force=args.force)
     except RunAborted as stopped:
         logger.error("exp-12 stopped on an account or connection error: %s", stopped)

@@ -79,3 +79,34 @@ def test_a_claude_effort_set_in_the_environment_is_refused(monkeypatch):
 
     monkeypatch.delenv("CLAUDE_CODE_EFFORT_LEVEL")
     assert not any("CLAUDE_CODE_EFFORT_LEVEL" in p for p in run.preflight(["claude-haiku-5-5"]))
+
+
+def test_each_arm_is_one_model_at_one_effort_in_its_own_directory(tmp_path: Path):
+    assert len(run.ARMS) == 18 and len(set(run.ARMS)) == 18
+    assert run.select_arms(["gpt-6-luna"], ["low", "high"]) == [
+        ("gpt-6-luna", "low"), ("gpt-6-luna", "high")]
+    dirs = {run.arm_dir(tmp_path, m, e) for m, e in run.ARMS}
+    assert len(dirs) == 18
+    # P0 parity ran with no effort; its leaf is where it always was.
+    assert run.arm_dir(tmp_path, "claude-sonnet-5-5", None) == tmp_path / "claude-sonnet-5-5"
+
+
+def test_the_manifest_records_each_arms_effort():
+    state = {"branch": "exp-12-providers", "head": "abc"}
+    entry = run._invocation("smoke", state, [("gpt-6-luna", "low"), ("claude-haiku-5-5", "high")], 1, [])
+    assert entry["arms"] == {
+        "gpt-6-luna@low": {"model": "gpt-6-luna", "provider": "openai", "reasoning_effort": "low"},
+        "claude-haiku-5-5@high": {"model": "claude-haiku-5-5", "provider": "claude-sdk",
+                                  "reasoning_effort": "high"},
+    }
+
+
+@pytest.mark.parametrize("requested, effort, wrong", [
+    ("low", "low", False),
+    (None, "medium", True),          # asked for nothing: rests on a default
+    ("low", "medium", True),         # the API applied another level
+    ("low", None, True),             # overridden, so unknown
+])
+def test_a_session_not_at_its_arms_effort_is_caught(requested, effort, wrong):
+    u = {"requested_effort": requested, "effort": effort, "effort_source": "x"}
+    assert (run.effort_problem("low", u) is not None) is wrong

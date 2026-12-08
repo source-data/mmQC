@@ -1,5 +1,5 @@
 ---
-title: exp-12 — the best of six models, two providers, on the production checklist
+title: exp-12 — the best of six models at three reasoning efforts, two providers, on the production checklist
 date: 2026-11-26
 status: planned        # draft | planned | running | done | abandoned
 kind: experiment
@@ -7,7 +7,7 @@ extends: exp-07, exp-11
 tags: [experiment, models, providers, openai, anthropic, full-checklist, panel-major, production]
 ---
 
-# exp-12 — the best of six models, two providers, on the production checklist
+# exp-12 — the best of six models at three reasoning efforts, two providers, on the production checklist
 
 *A search for the best model among six, from two providers, on the
 production checklist. exp-07's classification is kept — for each pair and
@@ -15,6 +15,18 @@ each primary endpoint, better, equivalent or undecided — and a rule on top of
 it names the best model, or says that none is. The note is committed before
 the run, so that the arms, the pins, the margin, the rule and the extension
 are fixed before any number exists.*
+
+> **Revision, 2026-12-08, before any run (decided with the author): an
+> effort sweep.** Each of the six models runs at **`low`, `medium` and
+> `high`** reasoning effort — **18 arms**, named `<model>@<effort>`. Every
+> arm *requests* its effort, `medium` included, so no arm rests on a default.
+> **The preregistered question, hypothesis and rule are unchanged and read
+> the six `@medium` arms only** — `medium` is the level every model ran at
+> by default (§ Design, Reasoning), so those six arms are the original
+> experiment. **Added, descriptive:** the same rule over all 18 arms (the
+> best *configuration*), and each model's three effort pairs. Changed below:
+> Design (Reasoning, Arms, Replicates, Sessions), The comparison (§ Pairs,
+> § Extension, § Effort, added), Threats, Preparation (P7), Runs.
 
 ## Question
 
@@ -69,11 +81,12 @@ and not its data.
 | Harness | `mmqc_harness.session_client`, both providers, from branch `agentic-openai` at one commit (≥ `8ad709f50`; see below); `claude-sdk` arms on exp-07's `claude-agent-sdk` 0.2.165, CLI 2.1.294, or the version the run records |
 | Models, OpenAI | **`gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6-luna`**, provider `openai` |
 | Models, Anthropic | **`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`**, provider `claude-sdk` |
-| Reasoning | each model's default: none is requested (OpenAI `reasoning_effort` unset; Claude adaptive thinking, no `effort`, not displayed, as exp-07). **Recorded per session** (`tool_audit.json`, harness `e37939279`): the requested effort (`None`), and the level run at. OpenAI reports the level it applied on every response: **`medium`** for all three (probe 2026-12-08, and per session in the run). The Claude CLI reports none, so the audit lists whatever could override the default (`CLAUDE_CODE_EFFORT_LEVEL`, the `effort` option, project settings, skill frontmatter). With none listed, the level is the documented default, **`medium`** for Opus, Sonnet and Haiku 5.5 (code.claude.com/docs/en/model-config, "Adjust effort level", read 2026-12-08). `run.py` refuses to start with `CLAUDE_CODE_EFFORT_LEVEL` set; the notebook stops on any session that asked for an effort or ran at one not known to be the default |
+| Reasoning | **Revised 2026-12-08: `low`, `medium` and `high`, each requested of every model** — `reasoning: {effort}` on every OpenAI Responses call, the SDK's `effort` option for Claude (`run_check_live(effort=…)`, `agentic-openai` `0927ec689`). All six models accept all three levels (probe 2026-12-08: the OpenAI API reported back each level it was sent; the Claude CLI ran each without error). Each session's audit records the requested level and, for OpenAI, the level applied; for Claude, the requested level is the level run at **only if** the audit lists no other override, and is recorded as `requested`. The smoke report and the notebook stop on any session whose requested or recorded level is not its arm's. *Before the revision:* each model's default, none requested. **Recorded per session** (`tool_audit.json`, harness `e37939279`): the requested effort (`None`), and the level run at. OpenAI reports the level it applied on every response: **`medium`** for all three (probe 2026-12-08, and per session in the run). The Claude CLI reports none, so the audit lists whatever could override the default (`CLAUDE_CODE_EFFORT_LEVEL`, the `effort` option, project settings, skill frontmatter). With none listed, the level is the documented default, **`medium`** for Opus, Sonnet and Haiku 5.5 (code.claude.com/docs/en/model-config, "Adjust effort level", read 2026-12-08). `run.py` refuses to start with `CLAUDE_CODE_EFFORT_LEVEL` set; the notebook stops on any session that asked for an effort or ran at one not known to be the default |
 | Assembly | closure |
-| Replicates | **3**, extended to **5** for all six models by the rule below |
+| Arms | **18**: each model × {`low`, `medium`, `high`}, `<model>@<effort>`, run model-major (sol low, medium, high; terra …), one after another; leaves `runs/exp-12-providers/<model>/effort-<level>/pinned/rep-NN/` |
+| Replicates | **3**, extended to **5** for the six `@medium` arms by the rule below (the author may extend all 18) |
 | Concurrency | 50; the models run one after another, not side by side |
-| Sessions | 6 models × 37 figures × 3 replicates = **666**; **1,110** if extended |
+| Sessions | 18 arms × 37 figures × 3 replicates = **1,998**; +444 if the six `@medium` arms are extended (2,442), +1,332 if all 18 are (3,330). *Before the revision:* 666, 1,110 |
 | Turn limit | `fig-checklist`'s `model-defaults.yaml`, `max_turns: 40`, for both providers. Its `models` entries are not used: `run.py` names every model |
 
 ### One branch, one commit, both providers
@@ -235,6 +248,10 @@ reported:
 
 ### Pairs
 
+*Revision 2026-12-08: "the six models" here and in § The best model and
+§ Extension means the six `@medium` arms. Their bootstrap is its own
+(seed as preregistered), so adding arms cannot move it.*
+
 **All fifteen pairs** of the six models, each classified like any other. No
 pair is privileged: not by provider, not by tier, not against production's
 Sonnet 5.5. The three Anthropic pairs are **re-run, not carried over**
@@ -286,6 +303,25 @@ As in exp-07, the rule says whether to extend and **the author decides**.
 is decided once, there is no third round, and if extended every number uses
 all five replicates. Whatever stands at five is the result.
 
+*Revision 2026-12-08:* the rule reads the six `@medium` arms and, if it says
+extend, proposes extending those six
+(`run.py --extend --effort medium`, +444 sessions); the author decides,
+and may extend all 18 instead (`run.py --extend`). Either way the decision
+is made once.
+
+### Effort (added 2026-12-08, descriptive)
+
+Two analyses over the 18 arms, from the same per-figure endpoints, with a
+bootstrap of their own (seed + 1). Neither touches the hypothesis.
+
+- **The best configuration**: § The best model's rule and outcomes applied to
+  all 18 arms (153 pairs), with its top set.
+- **Effort within each model**: low − medium, high − medium and high − low
+  on E1 and E2, classified as above. The question: does more effort help
+  that model, and at what cost?
+
+Cost, tokens (reasoning included), turns and time are reported per arm.
+
 ## Threats to validity
 
 - **The skills were written with Claude.** Every skill was drafted and tuned
@@ -298,9 +334,11 @@ all five replicates. Whatever stands at five is the result.
 - **Two runtimes.** Claude runs in the Claude Agent SDK's CLI, OpenAI in the
   harness's own loop. Tool presentation, context handling and image resizing
   differ; the comparison is of each provider as the harness runs it.
-- **Default reasoning.** Neither provider's reasoning is tuned. A different
-  `reasoning_effort` may change the OpenAI result; that is a follow-up, not
-  this run.
+- **Effort levels are not comparable across providers.** `low`, `medium`
+  and `high` are each provider's own names for its own budgets; an OpenAI
+  `high` and a Claude `high` need not spend alike. Reasoning tokens are
+  reported per arm. Claude's applied level is not reported by its CLI: it is
+  known from the request and the absence of any override.
 - **Cost from two sources.** CLI estimates and API usage at list price are not
   the same measurement.
 - **Many intervals.** The rule reads 2 endpoints × 15 pairs = 30 intervals at
@@ -308,6 +346,10 @@ all five replicates. Whatever stands at five is the result.
   it, which chance alone rarely produces; but one spurious interval can still
   move a model in or out of the top set. E3 adds 165 more, reported, not used
   by the rule.
+  The effort sweep adds 153 pairs × 2 = 306 intervals: at 95% each, some
+  "better" verdicts among them are expected by chance, and the best
+  configuration's rule is correspondingly fragile. It is descriptive for
+  that reason.
 - **Conditional extension, 37 figures, fixed order** — as exp-07.
 - **Not comparable with exp-07.** Checklist shape, gold and images all differ
   from exp-07's; a model's movement from exp-07 cannot be attributed to any
@@ -326,6 +368,7 @@ all five replicates. Whatever stands at five is the result.
 | P3 | Price table for the three OpenAI models, with the date read | 2026-12-07, `prices.json` (`778ffdce3`): Standard, short context; cache writes (default 30 min, 1.25x input) billed in place of input, so the table has `cache_write` |
 | P4 | Smoke test: each of the six models on exp-07's three smoke figures, one replicate; dispatch read before the run | 2026-12-07, 18/18 sessions 11/11 in order, answer and image ok, answered by the pin (Claude also by its background Haiku). Per model (figures 1–3): **gpt-6.1-sol** 24 turns, `classify-panels` x11 (once per check, as each check's wording says), $0.17–0.23, 150–235 s, reasoning 76–426; **gpt-6.1-terra** 24 turns, classify x11, $0.07–0.09, 235–269 s, reasoning 133–480; **gpt-6-luna** 3–14 turns (parallel calls), classify x1, $0.005–0.009, 38–78 s, reasoning 1.2–2.2k; **claude-opus-5-5** 28 turns, classify x1, $0.38–0.54, 84–130 s; **claude-sonnet-5-5** 28 turns, classify x1, $0.18–0.26, 50–86 s; **claude-haiku-5-5** 28 turns, classify x1, $0.015–0.024, 78–123 s, reasoning 7–15k |
 | P5 | Notebook `notebooks/experiments/exp-12-providers.ipynb`, from exp-07's and exp-11's (panel-major scoring): readings per model, image fingerprints per arm, classification of all fifteen pairs, the best-model rule and top set, the extension rule, and the check against exp-11's converted Sonnet arm | 2026-12-07, runs end to end on the smoke output (`EXP12_ROOT=…/smoke`): image bytes identical across arms on all 3 figures, provider and requested model as pinned in 18/18, no session answered by another model, fifteen pairs classified, rule and extension verdict printed; Sonnet vs exp-11 converted moved by ≤0.02 (E1 1.000 vs 0.997, E2 0.986 vs 0.984). Cost per figure reported with its source (Claude CLI estimate; OpenAI usage × list price) |
+| P7 | The effort sweep (revision, decided with the author 2026-12-08): `run_check_live(effort=…)` on `agentic-openai` (`0927ec689`), cherry-picked as `386de57bf`; `run.py` 18 arms, `--model`/`--effort` filters, the manifest records each arm's effort, the smoke report checks each session's against its arm's; notebook conditions `<model>@<effort>`, the preregistered rule on `@medium`, the best configuration and the within-model pairs | 2026-12-08: probe, all six models at `low` and `high` ($0.14); dry run 18 arms, 1,998 sessions; notebook end to end on a scratch copy of the smoke run into all 18 arm directories. To do: smoke, 18 arms × 3 figures |
 | P6 | Reasoning effort recorded per session, requested and run at, for both providers (decided with the author, 2026-12-08: the default stays, and is recorded and documented per run and model) | 2026-12-08: harness `e37939279` on `agentic-openai`, cherry-picked as `1c4a41025`; `usage.session_effort`, `run.py` refuses `CLAUDE_CODE_EFFORT_LEVEL`, notebook table and guard. Probe with effort unset: the API applied `medium` to gpt-6.1-sol, gpt-6.1-terra and gpt-6-luna. Live check, one figure each: gpt-6-luna `medium` (reported by the API), claude-haiku-5-5 no override, so `medium` (documented default). Smoke audits predate it: `not recorded` |
 
 ## Runs
@@ -349,4 +392,5 @@ table reads it from that run's audits (requested, run at, and how known).
 
 ## Status and next
 
-Planned, 2026-11-26. Next: P1–P4, then the run.
+Planned, 2026-11-26; revised 2026-12-08 (effort sweep). Next: the smoke of
+the 18 arms (P7), then the run — each on the author's go.
