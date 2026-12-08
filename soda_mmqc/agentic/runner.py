@@ -345,6 +345,12 @@ def resolve_model(
     )
 
 
+#: The reasoning efforts a run may request; a provider may accept fewer.
+EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
+#: The session option each provider reads the effort from.
+EFFORT_OPTION = {"openai": "reasoning_effort", "claude-sdk": "effort"}
+
+
 def run_check_live(
     checklist: str,
     check: str,
@@ -362,6 +368,7 @@ def run_check_live(
     assembly: str = ASSEMBLY_CLOSURE,
     concurrency: int = 1,
     retry_failed: bool = True,
+    effort: Optional[str] = None,
 ) -> Tuple[Path, List[Dict[str, Any]]]:
     """Run one real session per example, for each selected SkillSet.
 
@@ -396,11 +403,18 @@ def run_check_live(
     A failure to reach the API is ``transient`` and always rerun; ``force``
     reruns any.
 
+    ``effort`` is the reasoning effort to request of the model, sent as
+    each provider names it (:data:`EFFORT_OPTION`); None sends nothing and
+    leaves the model at its default. Each session's audit records what was
+    requested and, where the provider reports it, what was applied.
+
     Returns:
         ``(run root, per-example report)``. The root holds one directory per
         arm, each holding one per replicate; scoring is pointed at a leaf.
     """
     check_provider(provider)
+    if effort is not None and effort not in EFFORTS:
+        raise ValueError(f"effort must be one of {', '.join(EFFORTS)}, got {effort!r}")
     if replicates < 1:
         raise ValueError(f"replicates must be at least one, got {replicates}")
     if concurrency < 1:
@@ -497,6 +511,8 @@ def run_check_live(
                         layout, skills, defaults=defaults
                     )
                     options["model"] = model
+                    if effort is not None:
+                        options[EFFORT_OPTION[provider]] = effort
                     client = session_client(provider)
                     prediction, recorder, audit = asyncio.run(
                         run_session(
