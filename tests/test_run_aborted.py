@@ -231,3 +231,47 @@ def test_an_unknown_provider_is_refused_before_any_runtime(tmp_path: Path, monke
                        provider="zeta")
     assert calls == []
     assert not any(tmp_path.iterdir()), "nothing is written for a run that cannot start"
+
+
+# ---------------------------------------------------------------------------
+# Reasoning effort: requested in each provider's own option, or not at all.
+# ---------------------------------------------------------------------------
+
+def _capturing(monkeypatch) -> list[dict]:
+    seen: list[dict] = []
+
+    async def fake_session(layout, *, provider, versions, approver, options, client):
+        seen.append(dict(options))
+        raise RuntimeError("prediction does not validate against schema.json")
+
+    monkeypatch.setattr(runner, "run_session", fake_session)
+    monkeypatch.setattr(runner, "session_client", lambda provider: None)
+    return seen
+
+
+@pytest.mark.parametrize("provider, key, other", [
+    ("openai", "reasoning_effort", "effort"),
+    ("claude-sdk", "effort", "reasoning_effort"),
+])
+def test_an_effort_reaches_the_session_under_the_providers_name(
+        tmp_path: Path, monkeypatch, provider, key, other):
+    seen = _capturing(monkeypatch)
+    run_check_live(CHECKLIST, CHECK, output=tmp_path, examples=_two_examples()[:1],
+                   provider=provider, effort="low")
+    assert seen[0][key] == "low"
+    assert other not in seen[0]
+
+
+def test_no_effort_sends_none(tmp_path: Path, monkeypatch):
+    seen = _capturing(monkeypatch)
+    run_check_live(CHECKLIST, CHECK, output=tmp_path, examples=_two_examples()[:1],
+                   provider="claude-sdk")
+    assert "effort" not in seen[0] and "reasoning_effort" not in seen[0]
+
+
+def test_an_unknown_effort_is_refused_before_any_session(tmp_path: Path, monkeypatch):
+    seen = _capturing(monkeypatch)
+    with pytest.raises(ValueError, match="effort"):
+        run_check_live(CHECKLIST, CHECK, output=tmp_path, examples=_two_examples()[:1],
+                       provider="openai", effort="hgih")
+    assert seen == []
