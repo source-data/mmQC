@@ -887,9 +887,50 @@ def test_the_audit_records_the_provider_and_the_model_requested(
     _, _, audit = asyncio.run(run_session(layout, options=options, provider="openai"))
 
     on_disk = json.loads(audit.path.read_text(encoding="utf-8"))
-    assert on_disk["request"] == {"provider": "openai", "model": "gpt-test"}
+    assert on_disk["request"] == {"provider": "openai", "model": "gpt-test", "reasoning_effort": None}
     assert list(on_disk["usage"]["model_usage"]) == ["gpt-test-2026"], \
         "the requested model and the answering model are both on record"
+
+
+def test_an_openai_session_records_the_effort_the_api_applied(
+    checklist, content, tmp_path, scripted_openai
+):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    first, last = _turn(1, calls=["do-toy"]), _turn(2, content=json.dumps({"verdict": "pass"}))
+    first["reasoning"] = last["reasoning"] = {"effort": "medium", "summary": None}
+    scripted_openai(first, last)
+    options = {**session_options(layout), "model": "gpt-test"}
+    _, _, audit = asyncio.run(run_session(layout, options=options, provider="openai"))
+
+    assert audit.request["reasoning_effort"] is None, "none was requested"
+    assert audit.usage["reasoning_effort"] == ["medium"], "the default, as the API resolved it"
+    assert [t["reasoning_effort"] for t in audit.turns] == ["medium", "medium"]
+
+
+def test_a_claude_session_records_what_could_move_its_effort(
+    checklist, content, tmp_path, monkeypatch
+):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    client = _client({"result": json.dumps({"verdict": "pass"})})
+    monkeypatch.delenv("CLAUDE_CODE_EFFORT_LEVEL", raising=False)
+    _, _, audit = asyncio.run(run_session(layout, client=client, provider="claude-sdk"))
+    assert audit.request["reasoning_effort"] is None
+    assert audit.request["effort_overrides"] == {}, "nothing moves it: the model's default"
+
+    monkeypatch.setenv("CLAUDE_CODE_EFFORT_LEVEL", "low")
+    (layout.root / ".claude" / "settings.json").write_text(json.dumps({"effortLevel": "high"}))
+    skill_md = layout.skills_root / "check-a" / "SKILL.md"
+    skill_md.write_text(skill_md.read_text().replace("---\n", "---\neffort: max\n", 1))
+    options = {**session_options(layout), "effort": "xhigh"}
+    client = _client({"result": json.dumps({"verdict": "pass"})})
+    _, _, audit = asyncio.run(run_session(layout, client=client, provider="claude-sdk", options=options))
+    assert audit.request["reasoning_effort"] == "xhigh"
+    assert audit.request["effort_overrides"] == {
+        "env:CLAUDE_CODE_EFFORT_LEVEL": "low",
+        "option:effort": "xhigh",
+        ".claude/settings.json:effortLevel": "high",
+        "skill:check-a": "max",
+    }
 
 
 def test_an_openai_session_records_reasoning_tokens_and_wall_time(
