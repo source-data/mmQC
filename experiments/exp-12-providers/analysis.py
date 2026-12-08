@@ -128,26 +128,37 @@ def outcome(models: Sequence[str], intervals: Intervals,
     undecided = [(a, b, e) for a, b in combinations(top, 2) for e in deciding
                  if not is_equivalent(intervals, a, b, e, margin)]
     note = ""
+    if len(top) == 1 and best is None:
+        # Deviation of 2026-12-08 (pre-run): what keeps the lone model from best is
+        # its undecided pairs against the rivals it does not beat.
+        m = top[0]
+        undecided = [(m, n, e) for n in models if n != m
+                     if not any(is_better(intervals, m, n, e2) for e2 in deciding)
+                     for e in deciding if not is_equivalent(intervals, m, n, e, margin)]
     if best is not None:
         name = OUTCOME_BEST
     elif not top:
         name = OUTCOME_UNDECIDED
         note = ("empty top set: every model is beaten by another on E1 or E2 "
-                "(a cycle); the spec does not name this case -- the author decides")
+                "(a cycle); reported as undecided, extension proposed (deviation 2026-12-08)")
     elif not undecided:
         name = OUTCOME_EQUIVALENT
         if len(top) == 1:
-            note = (f"single-model top set ({top[0]}) that is not best: equivalent "
-                    "vacuously; the spec does not name this case -- the author decides")
+            note = (f"single-model top set ({top[0]}) that is not best: equivalent within "
+                    "the margin to every rival it does not beat")
     else:
         name = OUTCOME_UNDECIDED
+        if len(top) == 1:
+            note = (f"single-model top set ({top[0]}) that is not best: undecided against "
+                    "a rival; reported as undecided, extension proposed (deviation 2026-12-08)")
     return {"outcome": name, "hypothesis": _HYPOTHESIS[name], "best": best,
             "top_set": top, "undecided_pairs": undecided, "note": note}
 
 
 def should_extend(models: Sequence[str], intervals: Intervals,
                   deciding: Sequence[str] = DECIDING, margin: float = MARGIN) -> bool:
-    """The spec's rule: no best model, and a top set of more than one model
-    with at least one pair undecided on E1 or E2. The author decides."""
-    result = outcome(models, intervals, deciding, margin)
-    return result["best"] is None and len(result["top_set"]) > 1 and bool(result["undecided_pairs"])
+    """Extend whenever the outcome is `top set, undecided`: the spec's case (a
+    top set of several models with a pair undecided on E1 or E2) and, by the
+    deviation of 2026-12-08, an empty top set or a lone top model undecided
+    against a rival. The author decides."""
+    return outcome(models, intervals, deciding, margin)["outcome"] == OUTCOME_UNDECIDED

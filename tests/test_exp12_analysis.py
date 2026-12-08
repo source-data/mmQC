@@ -84,7 +84,7 @@ def test_a_top_set_equivalent_on_both_endpoints_stops_at_three():
     assert not analysis.should_extend(models, iv)
 
 
-def test_a_single_model_top_set_that_is_not_best_stops_and_says_so():
+def test_a_single_model_top_set_that_is_not_best_is_undecided_and_extends():
     # a is undecided against b; b is beaten by c; c is beaten by a.
     models = ["a", "b", "c"]
     iv = intervals(models)
@@ -92,11 +92,25 @@ def test_a_single_model_top_set_that_is_not_best_stops_and_says_so():
     iv[("a", "c", E1)] = A_BETTER
     result = analysis.outcome(models, iv)
     assert result["best"] is None and result["top_set"] == ["a"]
-    assert result["outcome"] == analysis.OUTCOME_EQUIVALENT and result["note"]
+    assert result["outcome"] == analysis.OUTCOME_UNDECIDED and result["note"]
+    assert set(result["undecided_pairs"]) == {("a", "b", E1), ("a", "b", E2)}
+    assert analysis.should_extend(models, iv)
+
+
+def test_a_single_model_top_set_equivalent_to_its_only_rival_stays_equivalent():
+    # a ties b within the margin; b is beaten by c; c is beaten by a.
+    models = ["a", "b", "c"]
+    iv = intervals(models)
+    iv[("a", "b", E1)] = iv[("a", "b", E2)] = EQUIVALENT
+    iv[("c", "b", E1)] = A_BETTER
+    iv[("a", "c", E1)] = A_BETTER
+    result = analysis.outcome(models, iv)
+    assert result["top_set"] == ["a"] and result["outcome"] == analysis.OUTCOME_EQUIVALENT
+    assert result["note"]
     assert not analysis.should_extend(models, iv)
 
 
-def test_a_cycle_leaves_no_top_set_and_is_undecided_without_extending():
+def test_a_cycle_leaves_no_top_set_and_is_undecided_and_extends():
     models = ["a", "b", "c"]
     iv = intervals(models)
     iv[("a", "b", E1)] = A_BETTER
@@ -105,7 +119,7 @@ def test_a_cycle_leaves_no_top_set_and_is_undecided_without_extending():
     result = analysis.outcome(models, iv)
     assert result["top_set"] == [] and result["outcome"] == analysis.OUTCOME_UNDECIDED
     assert result["note"]
-    assert not analysis.should_extend(models, iv)
+    assert analysis.should_extend(models, iv)
 
 
 def test_a_missing_arm_is_an_error_not_a_smaller_comparison():

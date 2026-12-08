@@ -287,6 +287,16 @@ At most one model can meet this. The outcomes, fixed now:
 | **top set, equivalent** | no model meets it; the models no other is better than on E1 or E2 (the *top set*) are pairwise equivalent on both | not supported: several models are as good, within the margin |
 | **top set, undecided** | no model meets it; some pair in the top set is undecided on E1 or E2 | inconclusive at five replicates |
 
+*Deviation, 2026-12-08, before any main-run data: two cases the table does
+not name.* An **empty top set** (every model beaten by another, a cycle) and
+a **single unbeaten model that is not best** because it is undecided against
+a rival it does not beat are both **top set, undecided**, and the extension
+rule below proposes five replicates for them. A lone top model equivalent
+within the margin to every rival it does not beat stays **top set,
+equivalent**. The undecided state is what more replicates could settle;
+labelling it "equivalent" would claim an equivalence that was never measured.
+(`analysis.outcome` and `should_extend`; pinned in `tests/test_exp12_analysis.py`.)
+
 The top set is reported in every outcome. Cost, time and dispatch are
 reported for its members side by side; they do not enter the rule, and which
 model production uses is the author's call afterwards.
@@ -296,7 +306,9 @@ model production uses is the author's call afterwards.
 After three replicates, the run is extended to five — for all six models —
 if no model is best and the top set has **more than one model, with at least
 one pair undecided on E1 or E2**. If a model is best, or the top set is a
-single model or pairwise equivalent, the run stops at three.
+single model or pairwise equivalent, the run stops at three. *Deviation,
+2026-12-08 (§ The best model): extend on every* top set, undecided *outcome,
+including an empty top set and a lone top model undecided against a rival.*
 
 As in exp-07, the rule says whether to extend and **the author decides**.
 **Five replicates is the ceiling** (decided with the author, 2026-12-01): it
@@ -393,5 +405,12 @@ table reads it from that run's audits (requested, run at, and how known).
 
 ## Status and next
 
-Planned, 2026-11-26; revised 2026-12-08 (effort sweep). Next: the smoke of
-the 18 arms (P7), then the run — each on the author's go.
+Planned, 2026-11-26; revised 2026-12-08 (effort sweep). Smoke of the 18 arms
+done (P7). Two notebooks (2026-12-08, with the author):
+`notebooks/experiments/exp-12-providers-medium.ipynb` reads only the six
+`@medium` arms (`run.py --effort medium`, 666 sessions, about $95), every
+model pinned to `medium`, requested explicitly and checked per session;
+`exp-12-providers.ipynb` reads all 18 (about $282) and needs every arm. Both
+run end to end on the smoke run and give the same preregistered result. Next:
+the main run, on the author's go, which also settles its scope (six
+`@medium` arms or all 18).

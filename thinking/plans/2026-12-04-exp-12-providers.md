@@ -43,6 +43,7 @@ Operational tasks (parity, smoke, run) are gated on the author.
    - **An empty top set.** Every model is beaten on E1 or E2 by some other model, e.g. A > B > C > A.
 
    Default taken in this plan: a single-model top set is reported as `top set, equivalent` (vacuously) with a printed note; an empty top set is reported as `top set, undecided` with no extension under the literal rule, and is printed as a warning. **The author confirms both before Task 11 reads results.** Tests pin both cases (Task 5).
+   *Revised 2026-12-08 (author asked for a recommendation, before any main-run data):* both are `top set, undecided` with the extension proposed; a lone top model equivalent to every rival it does not beat stays `top set, equivalent`. Recorded as a deviation in the note's § The best model.
 2. **Input tokens are counted differently per provider.** Claude's `input_tokens` excludes cache reads and writes. OpenAI's `input_tokens` already includes `cached_tokens`. Summing the three fields for OpenAI would double-count cached input in both the token table and the cost. Pinned in Task 6.
 3. **Snapshot names from OpenAI.** The answering model comes back as e.g. `gpt-6.1-sol-2026-11-20`, not the pin. A pin-equality check would flag every OpenAI session as a fallback, and an exact-key price lookup would fail. Matching is "equal to the pin, or the pin followed by `-`". It must never be a bare prefix, which would let `gpt-6` match `gpt-6.1-sol`. Pinned in Task 6.
 4. **A missing arm or figure must fail loudly, never drop silently.** If a model has not run, or every replicate of a figure failed for one model, the pairwise interval must not quietly use fewer models or figures. `best_model` raises on a missing interval (Task 5), and the notebook asserts 37 paired figures per E1/E2 interval and stops for the author otherwise (Task 10).
@@ -2173,7 +2174,7 @@ git push
 
 **Branch:** `exp-12-providers`.
 
-- [ ] **Step 1: Ask the author to confirm Review Focus item 1 and approve the run.** Review Focus item 1 is the single-model and empty top-set defaults. The run is 1,998 sessions (18 arms). Its cost can be estimated from the Task 10b smoke run's per-figure cost × 37 × 3 per arm. Wait for a yes.
+- [ ] **Step 1: Ask the author to confirm Review Focus item 1 and approve the run.** Review Focus item 1 is the single-model and empty top-set defaults (revised 2026-12-08, see there). The scope is the author's: the six `@medium` arms (`run.py --effort medium`, 666 sessions, ~$95; read with `notebooks/experiments/exp-12-providers-medium.ipynb`) or all 18 (1,998 sessions, ~$282; read with both notebooks). Wait for a yes.
 
 - [ ] **Step 2: Run three replicates.**
 
