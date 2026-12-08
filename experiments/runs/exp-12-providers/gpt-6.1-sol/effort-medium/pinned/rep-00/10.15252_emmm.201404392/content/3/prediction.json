@@ -1,0 +1,549 @@
+{
+  "outputs": [
+    {
+      "panel_label": "A",
+      "panel_classes": [
+        "micrograph"
+      ],
+      "micrograph-scale-bar": {
+        "micrograph": "yes",
+        "scale_bar_on_image": "no",
+        "scale_bar_defined_in_caption": "no",
+        "from_the_caption": "",
+        "scale_bar_defined_in_image": "no",
+        "from_the_image": ""
+      },
+      "image-annotation-defined": {
+        "image_data": "yes",
+        "any_annotation_present_on_image": "no",
+        "annotation_description_on_image": [],
+        "annotation_defined_in_caption": [],
+        "from_the_caption": []
+      },
+      "single-channel-for-overlay": {
+        "multicolored_overlay_micrograph": "yes",
+        "overlay_channels": [
+          "green: GFP/HMGB1-GFP",
+          "red: DsRed/Atxn1-86Q-DsRed",
+          "magenta: MitoTracker Deep Red"
+        ],
+        "number_of_channels_in_overlay": 3,
+        "number_of_single_channel_images_shown": 9,
+        "all_channels_shown_separately": "yes"
+      },
+      "individual-data-points": {
+        "is_a_plot_with_axes": "no",
+        "individual_values": "not_applicable",
+        "decision": "not_applicable",
+        "explanation": "Microscopy images without a quantitative plot."
+      },
+      "error-bars-defined": {
+        "is_a_plot": "no",
+        "error_bar_on_figure": "not_applicable",
+        "error_bar_defined_in_caption": "not_applicable",
+        "from_the_caption": "",
+        "decision": "not_applicable",
+        "explanation": "No plot is present."
+      },
+      "plot-axis-units": {
+        "is_a_plot_with_axes": "no",
+        "units_provided": [],
+        "unit_definition_as_provided": [],
+        "decision": "not_applicable",
+        "explanation": []
+      },
+      "plot-gap-labeling": {
+        "is_a_plot_with_axes": "no",
+        "tick_sequence_anomaly": "not_applicable",
+        "gap_visually_marked": "not_applicable",
+        "decision": "not_applicable",
+        "explanation": ""
+      },
+      "stat-significance-level": {
+        "is_a_plot": "no",
+        "significance_level_symbols_on_image": [],
+        "symbols_defined": [],
+        "symbol_definition": [],
+        "decision": "not_applicable",
+        "explanation": ""
+      },
+      "stat-test": {
+        "is_a_plot": "no",
+        "statistical_significance_claim": "not_applicable",
+        "statistical_test_mentioned": "not_applicable",
+        "from_the_caption": "",
+        "decision": "not_applicable",
+        "explanation": ""
+      },
+      "replication-reporting": {
+        "involves_replicates": "no",
+        "replicate_statements": [],
+        "n_reported": "not_applicable",
+        "n_value_min": "not_applicable",
+        "replicate_type_reported": "not_applicable",
+        "replicate_type": "",
+        "decision": "not_applicable",
+        "explanation": "Representative microscopy images without replicated quantification."
+      },
+      "panel-image-matches-caption": {
+        "image_matches_caption": "no",
+        "discrepancies": "The caption says HMGB1-GFP co-expression reduced MitoTracker Deep Red accumulation, but the HMGB1-GFP condition shows stronger MitoTracker staining than Atxn1-86Q-DsRed alone, consistent with restoration rather than reduction."
+      }
+    },
+    {
+      "panel_label": "B",
+      "panel_classes": [
+        "micrograph",
+        "plot"
+      ],
+      "micrograph-scale-bar": {
+        "micrograph": "yes",
+        "scale_bar_on_image": "yes",
+        "scale_bar_defined_in_caption": "no",
+        "from_the_caption": "",
+        "scale_bar_defined_in_image": "yes",
+        "from_the_image": "Scale:10μm"
+      },
+      "image-annotation-defined": {
+        "image_data": "yes",
+        "any_annotation_present_on_image": "no",
+        "annotation_description_on_image": [],
+        "annotation_defined_in_caption": [],
+        "from_the_caption": []
+      },
+      "single-channel-for-overlay": {
+        "multicolored_overlay_micrograph": "yes",
+        "overlay_channels": [
+          "red: JC-1 staining of mitochondria with normal membrane potential",
+          "green: JC-1 staining of mitochondria with abnormal membrane potential"
+        ],
+        "number_of_channels_in_overlay": 2,
+        "number_of_single_channel_images_shown": 0,
+        "all_channels_shown_separately": "no"
+      },
+      "individual-data-points": {
+        "is_a_plot_with_axes": "yes",
+        "individual_values": "no",
+        "decision": "FAIL",
+        "explanation": "Both bar charts show summary values with error bars but no underlying individual measurements."
+      },
+      "error-bars-defined": {
+        "is_a_plot": "yes",
+        "error_bar_on_figure": "yes",
+        "error_bar_defined_in_caption": "no",
+        "from_the_caption": "",
+        "decision": "FAIL",
+        "explanation": "The caption does not identify what the error bars represent."
+      },
+      "plot-axis-units": {
+        "is_a_plot_with_axes": "yes",
+        "units_provided": [
+          {
+            "axis": "x",
+            "answer": "not_required"
+          },
+          {
+            "axis": "y",
+            "answer": "yes"
+          }
+        ],
+        "unit_definition_as_provided": [
+          {
+            "axis": "x",
+            "definition": ""
+          },
+          {
+            "axis": "y",
+            "definition": "Relative intensity (Green/Red); Intensity [AU]"
+          }
+        ],
+        "decision": "PASS",
+        "explanation": [
+          {
+            "axis": "x",
+            "explanation": "The siRNA treatment groups are categorical."
+          },
+          {
+            "axis": "y",
+            "explanation": "The JC-1 green/red ratio is dimensionless; anti-HMGB1 intensity is labeled in AU."
+          }
+        ]
+      },
+      "plot-gap-labeling": {
+        "is_a_plot_with_axes": "yes",
+        "tick_sequence_anomaly": "no",
+        "gap_visually_marked": "not_required",
+        "decision": "PASS",
+        "explanation": ""
+      },
+      "stat-significance-level": {
+        "is_a_plot": "yes",
+        "significance_level_symbols_on_image": [
+          "*",
+          "**"
+        ],
+        "symbols_defined": [
+          "yes",
+          "yes"
+        ],
+        "symbol_definition": [
+          "*p<0.05",
+          "**p<0.01"
+        ],
+        "decision": "PASS",
+        "explanation": "Both significance thresholds are defined in the image, although not in the caption."
+      },
+      "stat-test": {
+        "is_a_plot": "yes",
+        "statistical_significance_claim": "yes",
+        "statistical_test_mentioned": "no",
+        "from_the_caption": "",
+        "decision": "FAIL",
+        "explanation": "Significance brackets and asterisks are shown, but the caption names no statistical test for panel B."
+      },
+      "replication-reporting": {
+        "involves_replicates": "yes",
+        "replicate_statements": [
+          "n=20"
+        ],
+        "n_reported": "yes",
+        "n_value_min": 20,
+        "replicate_type_reported": "no",
+        "replicate_type": "",
+        "decision": "FAIL",
+        "explanation": "The image reports n=20 but does not specify whether these are cells, fields, experiments, or another replicate unit."
+      },
+      "panel-image-matches-caption": {
+        "image_matches_caption": "yes",
+        "discrepancies": ""
+      }
+    },
+    {
+      "panel_label": "C",
+      "panel_classes": [
+        "blot"
+      ],
+      "micrograph-scale-bar": {
+        "micrograph": "no",
+        "scale_bar_on_image": "not_applicable",
+        "scale_bar_defined_in_caption": "not_applicable",
+        "from_the_caption": "",
+        "scale_bar_defined_in_image": "not_applicable",
+        "from_the_image": ""
+      },
+      "image-annotation-defined": {
+        "image_data": "no",
+        "any_annotation_present_on_image": "no",
+        "annotation_description_on_image": [],
+        "annotation_defined_in_caption": [],
+        "from_the_caption": []
+      },
+      "single-channel-for-overlay": {
+        "multicolored_overlay_micrograph": "no",
+        "overlay_channels": [],
+        "number_of_channels_in_overlay": "not_applicable",
+        "number_of_single_channel_images_shown": "not_applicable",
+        "all_channels_shown_separately": "not_applicable"
+      },
+      "individual-data-points": {
+        "is_a_plot_with_axes": "no",
+        "individual_values": "not_applicable",
+        "decision": "not_applicable",
+        "explanation": "A Western blot without a quantitative plot."
+      },
+      "error-bars-defined": {
+        "is_a_plot": "no",
+        "error_bar_on_figure": "not_applicable",
+        "error_bar_defined_in_caption": "not_applicable",
+        "from_the_caption": "",
+        "decision": "not_applicable",
+        "explanation": "No plot is present."
+      },
+      "plot-axis-units": {
+        "is_a_plot_with_axes": "no",
+        "units_provided": [],
+        "unit_definition_as_provided": [],
+        "decision": "not_applicable",
+        "explanation": []
+      },
+      "plot-gap-labeling": {
+        "is_a_plot_with_axes": "no",
+        "tick_sequence_anomaly": "not_applicable",
+        "gap_visually_marked": "not_applicable",
+        "decision": "not_applicable",
+        "explanation": ""
+      },
+      "stat-significance-level": {
+        "is_a_plot": "no",
+        "significance_level_symbols_on_image": [],
+        "symbols_defined": [],
+        "symbol_definition": [],
+        "decision": "not_applicable",
+        "explanation": ""
+      },
+      "stat-test": {
+        "is_a_plot": "no",
+        "statistical_significance_claim": "not_applicable",
+        "statistical_test_mentioned": "not_applicable",
+        "from_the_caption": "",
+        "decision": "not_applicable",
+        "explanation": ""
+      },
+      "replication-reporting": {
+        "involves_replicates": "no",
+        "replicate_statements": [],
+        "n_reported": "not_applicable",
+        "n_value_min": "not_applicable",
+        "replicate_type_reported": "not_applicable",
+        "replicate_type": "",
+        "decision": "not_applicable",
+        "explanation": "Representative Western blot without replicated quantification."
+      },
+      "panel-image-matches-caption": {
+        "image_matches_caption": "yes",
+        "discrepancies": ""
+      }
+    },
+    {
+      "panel_label": "D",
+      "panel_classes": [
+        "micrograph",
+        "plot"
+      ],
+      "micrograph-scale-bar": {
+        "micrograph": "yes",
+        "scale_bar_on_image": "yes",
+        "scale_bar_defined_in_caption": "no",
+        "from_the_caption": "",
+        "scale_bar_defined_in_image": "yes",
+        "from_the_image": "20μm"
+      },
+      "image-annotation-defined": {
+        "image_data": "yes",
+        "any_annotation_present_on_image": "no",
+        "annotation_description_on_image": [],
+        "annotation_defined_in_caption": [],
+        "from_the_caption": []
+      },
+      "single-channel-for-overlay": {
+        "multicolored_overlay_micrograph": "no",
+        "overlay_channels": [],
+        "number_of_channels_in_overlay": "not_applicable",
+        "number_of_single_channel_images_shown": "not_applicable",
+        "all_channels_shown_separately": "not_applicable"
+      },
+      "individual-data-points": {
+        "is_a_plot_with_axes": "yes",
+        "individual_values": "no",
+        "decision": "FAIL",
+        "explanation": "Both bar charts show summary values and error bars without individual measurements."
+      },
+      "error-bars-defined": {
+        "is_a_plot": "yes",
+        "error_bar_on_figure": "yes",
+        "error_bar_defined_in_caption": "no",
+        "from_the_caption": "",
+        "decision": "FAIL",
+        "explanation": "The caption does not define the error bars."
+      },
+      "plot-axis-units": {
+        "is_a_plot_with_axes": "yes",
+        "units_provided": [
+          {
+            "axis": "x",
+            "answer": "not_required"
+          },
+          {
+            "axis": "y",
+            "answer": "no"
+          }
+        ],
+        "unit_definition_as_provided": [
+          {
+            "axis": "x",
+            "definition": ""
+          },
+          {
+            "axis": "y",
+            "definition": ""
+          }
+        ],
+        "decision": "FAIL",
+        "explanation": [
+          {
+            "axis": "x",
+            "explanation": "Mouse genotypes are categorical."
+          },
+          {
+            "axis": "y",
+            "explanation": "Both axes are labeled Signal intensity without units or an explicit normalization definition."
+          }
+        ]
+      },
+      "plot-gap-labeling": {
+        "is_a_plot_with_axes": "yes",
+        "tick_sequence_anomaly": "no",
+        "gap_visually_marked": "not_required",
+        "decision": "PASS",
+        "explanation": ""
+      },
+      "stat-significance-level": {
+        "is_a_plot": "yes",
+        "significance_level_symbols_on_image": [
+          "##"
+        ],
+        "symbols_defined": [
+          "yes"
+        ],
+        "symbol_definition": [
+          "##: p<0.01"
+        ],
+        "decision": "PASS",
+        "explanation": "The image defines the hash symbol threshold, although the caption does not."
+      },
+      "stat-test": {
+        "is_a_plot": "yes",
+        "statistical_significance_claim": "yes",
+        "statistical_test_mentioned": "no",
+        "from_the_caption": "",
+        "decision": "FAIL",
+        "explanation": "The caption names no test. The image itself states Tukey's test follows One-way ANOVA."
+      },
+      "replication-reporting": {
+        "involves_replicates": "yes",
+        "replicate_statements": [
+          "15",
+          "23",
+          "26",
+          "N: indicated in the bars"
+        ],
+        "n_reported": "yes",
+        "n_value_min": 15,
+        "replicate_type_reported": "no",
+        "replicate_type": "",
+        "decision": "FAIL",
+        "explanation": "The bars report n=15 for each SDH group and n=23, 26, 23 for COX, but do not identify the replicate unit."
+      },
+      "panel-image-matches-caption": {
+        "image_matches_caption": "yes",
+        "discrepancies": ""
+      }
+    },
+    {
+      "panel_label": "E",
+      "panel_classes": [
+        "plot",
+        "schematic"
+      ],
+      "micrograph-scale-bar": {
+        "micrograph": "no",
+        "scale_bar_on_image": "not_applicable",
+        "scale_bar_defined_in_caption": "not_applicable",
+        "from_the_caption": "",
+        "scale_bar_defined_in_image": "not_applicable",
+        "from_the_image": ""
+      },
+      "image-annotation-defined": {
+        "image_data": "no",
+        "any_annotation_present_on_image": "no",
+        "annotation_description_on_image": [],
+        "annotation_defined_in_caption": [],
+        "from_the_caption": []
+      },
+      "single-channel-for-overlay": {
+        "multicolored_overlay_micrograph": "no",
+        "overlay_channels": [],
+        "number_of_channels_in_overlay": "not_applicable",
+        "number_of_single_channel_images_shown": "not_applicable",
+        "all_channels_shown_separately": "not_applicable"
+      },
+      "individual-data-points": {
+        "is_a_plot_with_axes": "yes",
+        "individual_values": "not_required",
+        "decision": "PASS",
+        "explanation": "The FACS histograms display event distributions rather than bars of averaged measurements."
+      },
+      "error-bars-defined": {
+        "is_a_plot": "yes",
+        "error_bar_on_figure": "no",
+        "error_bar_defined_in_caption": "not_required",
+        "from_the_caption": "",
+        "decision": "PASS",
+        "explanation": "The histograms contain no error bars or box-plot elements."
+      },
+      "plot-axis-units": {
+        "is_a_plot_with_axes": "yes",
+        "units_provided": [
+          {
+            "axis": "x",
+            "answer": "no"
+          },
+          {
+            "axis": "y",
+            "answer": "not_required"
+          }
+        ],
+        "unit_definition_as_provided": [
+          {
+            "axis": "x",
+            "definition": ""
+          },
+          {
+            "axis": "y",
+            "definition": "Counts"
+          }
+        ],
+        "decision": "FAIL",
+        "explanation": [
+          {
+            "axis": "x",
+            "explanation": "FL2-H represents TMRM fluorescence intensity, but its measurement units or arbitrary-unit convention are not stated."
+          },
+          {
+            "axis": "y",
+            "explanation": "Event counts require no physical unit."
+          }
+        ]
+      },
+      "plot-gap-labeling": {
+        "is_a_plot_with_axes": "yes",
+        "tick_sequence_anomaly": "no",
+        "gap_visually_marked": "not_required",
+        "decision": "PASS",
+        "explanation": ""
+      },
+      "stat-significance-level": {
+        "is_a_plot": "yes",
+        "significance_level_symbols_on_image": [],
+        "symbols_defined": [],
+        "symbol_definition": [],
+        "decision": "PASS",
+        "explanation": "No significance symbols are shown."
+      },
+      "stat-test": {
+        "is_a_plot": "yes",
+        "statistical_significance_claim": "no",
+        "statistical_test_mentioned": "not_required",
+        "from_the_caption": "",
+        "decision": "PASS",
+        "explanation": "No explicit statistical significance claim is made."
+      },
+      "replication-reporting": {
+        "involves_replicates": "yes",
+        "replicate_statements": [
+          "three sets of independent transfection experiments"
+        ],
+        "n_reported": "yes",
+        "n_value_min": 3,
+        "replicate_type_reported": "yes",
+        "replicate_type": "independent transfection experiments",
+        "decision": "PASS",
+        "explanation": "The caption reports three independent transfection experiments."
+      },
+      "panel-image-matches-caption": {
+        "image_matches_caption": "yes",
+        "discrepancies": ""
+      }
+    }
+  ]
+}

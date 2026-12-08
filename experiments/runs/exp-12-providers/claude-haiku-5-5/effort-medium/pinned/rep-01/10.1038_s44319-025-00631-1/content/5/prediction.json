@@ -1,0 +1,494 @@
+{
+  "outputs": [
+    {
+      "panel_label": "A",
+      "panel_classes": [
+        "micrograph",
+        "plot"
+      ],
+      "micrograph-scale-bar": {
+        "micrograph": "yes",
+        "scale_bar_on_image": "no",
+        "scale_bar_defined_in_caption": "no",
+        "from_the_caption": "",
+        "scale_bar_defined_in_image": "no",
+        "from_the_image": ""
+      },
+      "image-annotation-defined": {
+        "image_data": "yes",
+        "any_annotation_present_on_image": "no",
+        "annotation_description_on_image": [],
+        "annotation_defined_in_caption": [],
+        "from_the_caption": []
+      },
+      "single-channel-for-overlay": {
+        "multicolored_overlay_micrograph": "no",
+        "overlay_channels": [],
+        "number_of_channels_in_overlay": "not_applicable",
+        "number_of_single_channel_images_shown": "not_applicable",
+        "all_channels_shown_separately": "not_applicable"
+      },
+      "individual-data-points": {
+        "is_a_plot_with_axes": "no",
+        "individual_values": "not_applicable",
+        "decision": "not_applicable",
+        "explanation": "Spatial spot overlay on tissue section with a colour scale; not a quantitative plot with axes of averaged data."
+      },
+      "error-bars-defined": {
+        "is_a_plot": "no",
+        "error_bar_on_figure": "not_applicable",
+        "error_bar_defined_in_caption": "not_applicable",
+        "from_the_caption": "",
+        "decision": "not_applicable",
+        "explanation": "Spatial overlay panel with no error bars or box-plot elements."
+      },
+      "plot-axis-units": {
+        "is_a_plot_with_axes": "no",
+        "units_provided": [],
+        "unit_definition_as_provided": [],
+        "decision": "not_applicable",
+        "explanation": []
+      },
+      "plot-gap-labeling": {
+        "is_a_plot_with_axes": "no",
+        "tick_sequence_anomaly": "not_applicable",
+        "gap_visually_marked": "not_applicable",
+        "decision": "not_applicable",
+        "explanation": "No quantitative axis with ticks; no axis discontinuity."
+      },
+      "stat-significance-level": {
+        "is_a_plot": "no",
+        "significance_level_symbols_on_image": [],
+        "symbols_defined": [],
+        "symbol_definition": [],
+        "decision": "not_applicable",
+        "explanation": ""
+      },
+      "stat-test": {
+        "is_a_plot": "no",
+        "statistical_significance_claim": "not_applicable",
+        "statistical_test_mentioned": "not_applicable",
+        "from_the_caption": "",
+        "decision": "not_applicable",
+        "explanation": "Spatial overlay panel; no significance claim."
+      },
+      "replication-reporting": {
+        "involves_replicates": "no",
+        "replicate_statements": [],
+        "n_reported": "not_applicable",
+        "n_value_min": "not_applicable",
+        "replicate_type_reported": "not_applicable",
+        "replicate_type": "",
+        "decision": "not_applicable",
+        "explanation": "Representative spatial overlay; no replicate-based quantity displayed in this panel."
+      },
+      "panel-image-matches-caption": {
+        "image_matches_caption": "yes",
+        "discrepancies": ""
+      }
+    },
+    {
+      "panel_label": "B",
+      "panel_classes": [
+        "plot"
+      ],
+      "micrograph-scale-bar": {
+        "micrograph": "no",
+        "scale_bar_on_image": "not_applicable",
+        "scale_bar_defined_in_caption": "not_applicable",
+        "from_the_caption": "",
+        "scale_bar_defined_in_image": "not_applicable",
+        "from_the_image": ""
+      },
+      "image-annotation-defined": {
+        "image_data": "no",
+        "any_annotation_present_on_image": "yes",
+        "annotation_description_on_image": [
+          "asterisks (****, ***) over significance brackets"
+        ],
+        "annotation_defined_in_caption": [
+          "yes"
+        ],
+        "from_the_caption": [
+          "****P = 7.96E-78 (Classical monocyte), ****P = 4.74E-17 (Alveolar macrophage), ****P = 6.04E-133 (Leukocyte), ***P = 2.31E-05 (Non-classical monocyte)"
+        ]
+      },
+      "single-channel-for-overlay": {
+        "multicolored_overlay_micrograph": "no",
+        "overlay_channels": [],
+        "number_of_channels_in_overlay": "not_applicable",
+        "number_of_single_channel_images_shown": "not_applicable",
+        "all_channels_shown_separately": "not_applicable"
+      },
+      "individual-data-points": {
+        "is_a_plot_with_axes": "yes",
+        "individual_values": "yes",
+        "decision": "PASS",
+        "explanation": "Each box is overlaid with individual dots for every sample (LUSC and LUAD)."
+      },
+      "error-bars-defined": {
+        "is_a_plot": "yes",
+        "error_bar_on_figure": "yes",
+        "error_bar_defined_in_caption": "yes",
+        "from_the_caption": "The box plots represent the distribution of values for each group, extending from the 25th percentile to the 75th percentile; minima and maxima are listed per group",
+        "decision": "FAIL",
+        "explanation": "Box edges (25th/75th percentile) and median are defined, and minima/maxima are listed in the caption, but the caption never states explicitly what the whiskers represent. Flagged as borderline."
+      },
+      "plot-axis-units": {
+        "is_a_plot_with_axes": "yes",
+        "units_provided": [
+          {
+            "axis": "y",
+            "answer": "yes"
+          },
+          {
+            "axis": "x",
+            "answer": "not_required"
+          }
+        ],
+        "unit_definition_as_provided": [
+          {
+            "axis": "y",
+            "definition": "Y-axis label 'Fraction of cells (%)' (values plotted 0 to 1.0)"
+          }
+        ],
+        "decision": "PASS",
+        "explanation": []
+      },
+      "plot-gap-labeling": {
+        "is_a_plot_with_axes": "yes",
+        "tick_sequence_anomaly": "no",
+        "gap_visually_marked": "not_required",
+        "decision": "PASS",
+        "explanation": "Y-axis ticks 0 to 1.0 are evenly spaced with no discontinuity."
+      },
+      "stat-significance-level": {
+        "is_a_plot": "yes",
+        "significance_level_symbols_on_image": [
+          "****",
+          "***"
+        ],
+        "symbols_defined": [
+          "yes"
+        ],
+        "symbol_definition": [
+          "****P = 7.96E-78 ... ***P = 2.31E-05 (given in caption with exact P values)"
+        ],
+        "decision": "PASS",
+        "explanation": "Asterisk symbols are defined by the P values listed in the caption."
+      },
+      "stat-test": {
+        "is_a_plot": "yes",
+        "statistical_significance_claim": "yes",
+        "statistical_test_mentioned": "yes",
+        "from_the_caption": "A two-sided Mann–Whitney–Wilcoxon test was used for the statistical analysis",
+        "decision": "PASS",
+        "explanation": "Significance claim is backed by a named test in the caption."
+      },
+      "replication-reporting": {
+        "involves_replicates": "yes",
+        "replicate_statements": [
+          "T11b-high LUSC n = 344, LUAD n = 1148, biological replicates"
+        ],
+        "n_reported": "yes",
+        "n_value_min": 344,
+        "replicate_type_reported": "yes",
+        "replicate_type": "biological replicates",
+        "decision": "PASS",
+        "explanation": "n and replicate type are both reported."
+      },
+      "panel-image-matches-caption": {
+        "image_matches_caption": "yes",
+        "discrepancies": ""
+      }
+    },
+    {
+      "panel_label": "C",
+      "panel_classes": [
+        "plot"
+      ],
+      "micrograph-scale-bar": {
+        "micrograph": "no",
+        "scale_bar_on_image": "not_applicable",
+        "scale_bar_defined_in_caption": "not_applicable",
+        "from_the_caption": "",
+        "scale_bar_defined_in_image": "not_applicable",
+        "from_the_image": ""
+      },
+      "image-annotation-defined": {
+        "image_data": "no",
+        "any_annotation_present_on_image": "yes",
+        "annotation_description_on_image": [
+          "NES, FDR and p value text labels inside each GSEA enrichment plot"
+        ],
+        "annotation_defined_in_caption": [
+          "yes"
+        ],
+        "from_the_caption": [
+          "normalized enrichment scores (NES), false discovery rate (FDR) and P values for the indicated gene signatures"
+        ]
+      },
+      "single-channel-for-overlay": {
+        "multicolored_overlay_micrograph": "no",
+        "overlay_channels": [],
+        "number_of_channels_in_overlay": "not_applicable",
+        "number_of_single_channel_images_shown": "not_applicable",
+        "all_channels_shown_separately": "not_applicable"
+      },
+      "individual-data-points": {
+        "is_a_plot_with_axes": "yes",
+        "individual_values": "not_required",
+        "decision": "PASS",
+        "explanation": "GSEA running enrichment score curve with hit ticks; not an average-based plot."
+      },
+      "error-bars-defined": {
+        "is_a_plot": "yes",
+        "error_bar_on_figure": "no",
+        "error_bar_defined_in_caption": "not_required",
+        "from_the_caption": "",
+        "decision": "PASS",
+        "explanation": "No error bars or box-plot elements in the panel."
+      },
+      "plot-axis-units": {
+        "is_a_plot_with_axes": "yes",
+        "units_provided": [
+          {
+            "axis": "y",
+            "answer": "not_required"
+          },
+          {
+            "axis": "x",
+            "answer": "not_required"
+          }
+        ],
+        "unit_definition_as_provided": [],
+        "decision": "PASS",
+        "explanation": []
+      },
+      "plot-gap-labeling": {
+        "is_a_plot_with_axes": "yes",
+        "tick_sequence_anomaly": "no",
+        "gap_visually_marked": "not_required",
+        "decision": "PASS",
+        "explanation": "No axis discontinuity."
+      },
+      "stat-significance-level": {
+        "is_a_plot": "yes",
+        "significance_level_symbols_on_image": [],
+        "symbols_defined": [],
+        "symbol_definition": [],
+        "decision": "PASS",
+        "explanation": "No significance symbols; statistics are printed as numbers (NES, FDR, p), which the caption defines."
+      },
+      "stat-test": {
+        "is_a_plot": "yes",
+        "statistical_significance_claim": "yes",
+        "statistical_test_mentioned": "yes",
+        "from_the_caption": "The nominal P and FDR values were obtained from the 'GSEA Preranked' tool (from Broad Institute) using a weighted scoring scheme ... statistical significance was determined by bootstrapping with 1000 permutations.",
+        "decision": "PASS",
+        "explanation": "GSEA test and permutation method are named in the caption."
+      },
+      "replication-reporting": {
+        "involves_replicates": "no",
+        "replicate_statements": [],
+        "n_reported": "not_applicable",
+        "n_value_min": "not_applicable",
+        "replicate_type_reported": "not_applicable",
+        "replicate_type": "",
+        "decision": "not_applicable",
+        "explanation": "GSEA over gene sets; permutations are not replicate observations. Caption does not describe sample numbers for this analysis."
+      },
+      "panel-image-matches-caption": {
+        "image_matches_caption": "yes",
+        "discrepancies": ""
+      }
+    },
+    {
+      "panel_label": "D",
+      "panel_classes": [
+        "plot"
+      ],
+      "micrograph-scale-bar": {
+        "micrograph": "no",
+        "scale_bar_on_image": "not_applicable",
+        "scale_bar_defined_in_caption": "not_applicable",
+        "from_the_caption": "",
+        "scale_bar_defined_in_image": "not_applicable",
+        "from_the_image": ""
+      },
+      "image-annotation-defined": {
+        "image_data": "no",
+        "any_annotation_present_on_image": "yes",
+        "annotation_description_on_image": [
+          "p-value text labels above each bar"
+        ],
+        "annotation_defined_in_caption": [
+          "no"
+        ],
+        "from_the_caption": []
+      },
+      "single-channel-for-overlay": {
+        "multicolored_overlay_micrograph": "no",
+        "overlay_channels": [],
+        "number_of_channels_in_overlay": "not_applicable",
+        "number_of_single_channel_images_shown": "not_applicable",
+        "all_channels_shown_separately": "not_applicable"
+      },
+      "individual-data-points": {
+        "is_a_plot_with_axes": "yes",
+        "individual_values": "not_required",
+        "decision": "PASS",
+        "explanation": "Bars show one fold-change value per gene from DEG analysis, not averages of replicate points."
+      },
+      "error-bars-defined": {
+        "is_a_plot": "yes",
+        "error_bar_on_figure": "no",
+        "error_bar_defined_in_caption": "not_required",
+        "from_the_caption": "",
+        "decision": "PASS",
+        "explanation": "No error bars shown."
+      },
+      "plot-axis-units": {
+        "is_a_plot_with_axes": "yes",
+        "units_provided": [
+          {
+            "axis": "y",
+            "answer": "not_required"
+          },
+          {
+            "axis": "x",
+            "answer": "not_required"
+          }
+        ],
+        "unit_definition_as_provided": [],
+        "decision": "PASS",
+        "explanation": []
+      },
+      "plot-gap-labeling": {
+        "is_a_plot_with_axes": "yes",
+        "tick_sequence_anomaly": "no",
+        "gap_visually_marked": "not_required",
+        "decision": "PASS",
+        "explanation": "Y-axis ticks 0 to 7 are evenly spaced with no discontinuity."
+      },
+      "stat-significance-level": {
+        "is_a_plot": "yes",
+        "significance_level_symbols_on_image": [],
+        "symbols_defined": [],
+        "symbol_definition": [],
+        "decision": "PASS",
+        "explanation": "No asterisk-type symbols. The printed p values are covered by the stat-test check, which flags that the test is not named in this panel's caption."
+      },
+      "stat-test": {
+        "is_a_plot": "yes",
+        "statistical_significance_claim": "yes",
+        "statistical_test_mentioned": "no",
+        "from_the_caption": "",
+        "decision": "FAIL",
+        "explanation": "Bars carry printed p values (e.g., p= 2.22E-190) but the caption for D names no statistical test. The DEG test is not described here."
+      },
+      "replication-reporting": {
+        "involves_replicates": "unclear",
+        "replicate_statements": [],
+        "n_reported": "no",
+        "n_value_min": "not_reported",
+        "replicate_type_reported": "no",
+        "replicate_type": "",
+        "decision": "not_applicable",
+        "explanation": "Panel shows DEG summary statistics; the caption does not describe the replicate structure of the spatial data. Left as not_applicable because the replication status is unclear."
+      },
+      "panel-image-matches-caption": {
+        "image_matches_caption": "yes",
+        "discrepancies": ""
+      }
+    },
+    {
+      "panel_label": "E",
+      "panel_classes": [
+        "micrograph"
+      ],
+      "micrograph-scale-bar": {
+        "micrograph": "yes",
+        "scale_bar_on_image": "yes",
+        "scale_bar_defined_in_caption": "yes",
+        "from_the_caption": "Scale bar, 100 μm.",
+        "scale_bar_defined_in_image": "no",
+        "from_the_image": ""
+      },
+      "image-annotation-defined": {
+        "image_data": "yes",
+        "any_annotation_present_on_image": "no",
+        "annotation_description_on_image": [],
+        "annotation_defined_in_caption": [],
+        "from_the_caption": []
+      },
+      "single-channel-for-overlay": {
+        "multicolored_overlay_micrograph": "no",
+        "overlay_channels": [],
+        "number_of_channels_in_overlay": "not_applicable",
+        "number_of_single_channel_images_shown": "not_applicable",
+        "all_channels_shown_separately": "not_applicable"
+      },
+      "individual-data-points": {
+        "is_a_plot_with_axes": "no",
+        "individual_values": "not_applicable",
+        "decision": "not_applicable",
+        "explanation": "Histology image panel, not a plot."
+      },
+      "error-bars-defined": {
+        "is_a_plot": "no",
+        "error_bar_on_figure": "not_applicable",
+        "error_bar_defined_in_caption": "not_applicable",
+        "from_the_caption": "",
+        "decision": "not_applicable",
+        "explanation": "Not a plot."
+      },
+      "plot-axis-units": {
+        "is_a_plot_with_axes": "no",
+        "units_provided": [],
+        "unit_definition_as_provided": [],
+        "decision": "not_applicable",
+        "explanation": []
+      },
+      "plot-gap-labeling": {
+        "is_a_plot_with_axes": "no",
+        "tick_sequence_anomaly": "not_applicable",
+        "gap_visually_marked": "not_applicable",
+        "decision": "not_applicable",
+        "explanation": "Not a plot with axes."
+      },
+      "stat-significance-level": {
+        "is_a_plot": "no",
+        "significance_level_symbols_on_image": [],
+        "symbols_defined": [],
+        "symbol_definition": [],
+        "decision": "not_applicable",
+        "explanation": ""
+      },
+      "stat-test": {
+        "is_a_plot": "no",
+        "statistical_significance_claim": "not_applicable",
+        "statistical_test_mentioned": "not_applicable",
+        "from_the_caption": "",
+        "decision": "not_applicable",
+        "explanation": "Not a plot."
+      },
+      "replication-reporting": {
+        "involves_replicates": "yes",
+        "replicate_statements": [
+          "The staining was repeated with lung sections from different mice (n = 3–4, biological replicates)."
+        ],
+        "n_reported": "yes",
+        "n_value_min": 3,
+        "replicate_type_reported": "yes",
+        "replicate_type": "biological replicates",
+        "decision": "PASS",
+        "explanation": "n range and replicate type are both reported."
+      },
+      "panel-image-matches-caption": {
+        "image_matches_caption": "yes",
+        "discrepancies": ""
+      }
+    }
+  ]
+}

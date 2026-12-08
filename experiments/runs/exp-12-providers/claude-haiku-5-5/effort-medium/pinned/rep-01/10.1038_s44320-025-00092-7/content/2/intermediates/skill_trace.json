@@ -1,0 +1,145 @@
+[
+  {
+    "skill": "do-fig-checklist-pm",
+    "version": "v1",
+    "tool_input": {
+      "skill": "do-fig-checklist-pm",
+      "args": "Figure caption and image as provided in the request (panels A–H of the circadian rhythm figure with autocorrelation, multiresolution, CWT, and coupling strength analyses)."
+    },
+    "tool_use_id": "toolu_01Dt2QvZPMgKG3tRsJdAQZHo",
+    "timestamp": "2026-12-08T11:05:10.613423+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "micrograph-scale-bar",
+    "version": "v2",
+    "tool_input": {
+      "skill": "micrograph-scale-bar",
+      "args": "Figure caption and image as provided in the request: panels A–H of the circadian rhythm figure (autocorrelation, multiresolution, CWT, coupling strength). No micrograph panels are expected."
+    },
+    "tool_use_id": "toolu_01ME4u9oktXioy1S5PnHZZEh",
+    "timestamp": "2026-12-08T11:05:13.463394+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "image-annotation-defined",
+    "version": "v2",
+    "tool_input": {
+      "skill": "image-annotation-defined",
+      "args": "Figure caption and image as provided in the request: panels A–H of the circadian rhythm figure. Check annotations such as the dashed line at period = 24 h in panel A, shaded unattainable region in B, L-shaped coupling line and decay arrows in G/H."
+    },
+    "tool_use_id": "toolu_01Q5nq7ynm5iFaVUYooJ7NtB",
+    "timestamp": "2026-12-08T11:05:14.113673+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "classify-panels",
+    "version": "v1",
+    "tool_input": {
+      "skill": "classify-panels",
+      "args": "Figure caption and image as provided in the request: panels A–H of the circadian rhythm figure. Classify each panel (A–H) by content type. Panels A–H are plots, boxplots, polar histograms, schematics, and legends; no micrographs or photographs are expected."
+    },
+    "tool_use_id": "toolu_01DQu3YZCtLtChwAPaLJEBWQ",
+    "timestamp": "2026-12-08T11:05:17.680976+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "single-channel-for-overlay",
+    "version": "v2",
+    "tool_input": {
+      "skill": "single-channel-for-overlay",
+      "args": "Figure caption and image as provided in the request: panels A–H of the circadian rhythm figure. All panels are plots, boxplots, polar histograms or signal traces; no multicoloured overlay micrographs are expected. Panel classification: A plot; B plot; C plot; D plot; E plot; F plot; G plot; H plot."
+    },
+    "tool_use_id": "toolu_014t23FU5PZrgRqvvTgxePqq",
+    "timestamp": "2026-12-08T11:05:24.120373+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "individual-data-points",
+    "version": "v2",
+    "tool_input": {
+      "skill": "individual-data-points",
+      "args": "Figure caption and image as provided in the request: panels A–H of the circadian rhythm figure. Panel classification: A plot; B plot; C plot; D plot; E plot; F plot; G plot; H plot. Caption text relevant to averages: B \"Data represents the mean ± s.d.\"; C \"subtype-averaged\"; D boxplot with individual outliers; E/F polar histograms; H individual samples (n = 117)."
+    },
+    "tool_use_id": "toolu_01PTrzrDRDG4z51ppSoptTzt",
+    "timestamp": "2026-12-08T11:05:26.963362+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "error-bars-defined",
+    "version": "v2",
+    "tool_input": {
+      "skill": "error-bars-defined",
+      "args": "Figure caption and image as provided in the request: panels A–H of the circadian rhythm figure. Panel classification: A plot; B plot; C plot; D plot; E plot; F plot; G plot; H plot. Caption error-bar/whisker text: B \"Data represents the mean ± s.d. of 6 samples per reporter\"; D \"Extending whiskers represent data points within 1.5 times the interquartile range\"; H \"Error bars represent the standard deviation of the fitted parameters\". Panel A has no error bars as far as visible; panel G shows no error bars."
+    },
+    "tool_use_id": "toolu_01K7nQf38eEF8Dm7KfFY7osR",
+    "timestamp": "2026-12-08T11:05:32.281909+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "plot-axis-units",
+    "version": "v2",
+    "tool_input": {
+      "skill": "plot-axis-units",
+      "args": "Figure caption and image as provided in the request: panels A–H of the circadian rhythm figure. Panel classification: A plot; B plot; C plot; D plot; E plot; F plot; G plot; H plot. Axis labels seen on image: A x \"Lag (hours)\", y \"Rhythmicity index\" (unitless), histogram counts; B x \"Circadian component\" (unitless), y \"Log10 (Noise component)\"; C x \"Period (hours)\", y \"Density\", second panel x \"log(amplitude) (arb. u.)\"; D y \"Ridge length (hours)\"; E/F polar radial labels (0.3, 0.4 etc.) with \"Phase difference (radians)\" in F; G x \"Time (hours)\", y \"Signal (arb. u.)\"; H x \"Amplitude exponential decay rate (γ)\" with 10^-3 multiplier, y \"Amplitude (A0)\" (no unit stated, arbitrary)."
+    },
+    "tool_use_id": "toolu_01Frf7yaNYWfXG24csmRC1jt",
+    "timestamp": "2026-12-08T11:05:37.632361+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "plot-gap-labeling",
+    "version": "v2",
+    "tool_input": {
+      "skill": "plot-gap-labeling",
+      "args": "Figure caption and image as provided in the request: panels A–H of the circadian rhythm figure. Panel classification: A plot; B plot; C plot; D plot; E plot; F plot; G plot; H plot. Tick sequences seen on image: A x 24, 36, 48 (hours) evenly spaced, y 0–0.9; A top histogram count 10–60; B x 0–1 linear, y log scale 10^-4 to 10^0; C x 21–33 linear, y density 0–800; C lower x 12.5, 50, 200, 800 (log-like spacing); D y 0–144 linear; E/F polar radial ticks; G x 20–100 linear, y -20 to 20; H x 0–12 with 10^-3 multiplier, y 0–10^2 (0, 4, 8, 12). No broken axes are visible."
+    },
+    "tool_use_id": "toolu_01K2DVdktamPzpuQNG6BJmqH",
+    "timestamp": "2026-12-08T11:05:45.543758+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "stat-significance-level",
+    "version": "v2",
+    "tool_input": {
+      "skill": "stat-significance-level",
+      "args": "Figure caption and image as provided in the request: panels A–H of the circadian rhythm figure. Panel classification: A plot; B plot; C plot; D plot; E plot; F plot; G plot; H plot. No significance symbols (asterisks, p-value marks, brackets) are visible on any panel, and the caption contains no p-value or significance-symbol definitions."
+    },
+    "tool_use_id": "toolu_01JjJJCNMTpNRZMU7L1aeYh6",
+    "timestamp": "2026-12-08T11:05:50.031703+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "stat-test",
+    "version": "v2",
+    "tool_input": {
+      "skill": "stat-test",
+      "args": "Figure caption and image as provided in the request: panels A–H of the circadian rhythm figure. Panel classification: A plot; B plot; C plot; D plot; E plot; F plot; G plot; H plot. No significance claims are visible: no p-values, asterisks, or 'significant' statements appear on any panel, and the caption names no statistical test."
+    },
+    "tool_use_id": "toolu_01Auwsvw982GWkVeAMwaVNSG",
+    "timestamp": "2026-12-08T11:05:53.519576+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "replication-reporting",
+    "version": "v2",
+    "tool_input": {
+      "skill": "replication-reporting",
+      "args": "Figure caption and image as provided in the request: panels A–H of the circadian rhythm figure. Panel classification: A plot; B plot; C plot; D plot; E plot; F plot; G plot; H plot. Caption replicate statements: A \"n = 141 samples represented as individual measurements\"; B \"Data represents the mean ± s.d. of 6 samples per reporter (n = 2 biological replicates á technical triplicates or duplicates [HCC1806 Per2-Luc, n = 5]). n = 3 for MCF10A and MDAMB468-Per2-Luc (single experiment)\"; C \"n = 1–4 cell lines models per subtype ... all available replicates per cell model were averaged (n = 3–6)\"; D \"n = 4–12 samples per cell line\"; E \"The number n of Bmal1-Per2-combinations per cell line is indicated\" with legend n values; F \"n = 1–4 cell line models\"; H \"n = 117 samples\"."
+    },
+    "tool_use_id": "toolu_015ya2zCbSkXPxYaNUzfRJgS",
+    "timestamp": "2026-12-08T11:05:56.079454+00:00",
+    "source": "hook"
+  },
+  {
+    "skill": "panel-image-matches-caption",
+    "version": "v2",
+    "tool_input": {
+      "skill": "panel-image-matches-caption",
+      "args": "Figure caption and image as provided in the request: panels A–H of the circadian rhythm figure. Panel classification: A plot; B plot; C plot; D plot; E plot; F plot; G plot; H plot. Caption describes: A rhythmicity-period relationship with 24 h dashed line and gamma histograms; B noise vs circadian components with shaded unattainable range; C normal distributions of periods and amplitudes; D boxplot of CWT ridge lengths; E and F polar histograms of Bmal1-Per2 phase differences; G fitted decaying sinusoid example; H amplitude vs decay rate with L-shaped coupling line. Image panels match these descriptions in type and content."
+    },
+    "tool_use_id": "toolu_01Sx5o2TYhz3auQhnbB27Atw",
+    "timestamp": "2026-12-08T11:05:58.889663+00:00",
+    "source": "hook"
+  }
+]
