@@ -394,6 +394,7 @@ table reads it from that run's audits (requested, run at, and how known).
 | 2026-12-07 | smoke (six models, 3 figures, 1 replicate) | `run.py --smoke` | $2.81 (OpenAI $0.83 from API usage x list price; Claude $1.98 CLI estimate) | `experiments/runs/exp-12-providers/smoke/` |
 | 2026-12-08 | smoke, effort sweep (18 arms, 3 figures, 1 replicate); effort per arm as requested, all 54 sessions: OpenAI `reported by the API`, Claude `requested` | `run.py --smoke` at `58a5eecdf` | $7.63 (CLI estimates and API usage x list price) | `experiments/runs/exp-12-providers/smoke/<model>/effort-<level>/` |
 | 2026-12-08 | main run, six `@medium` arms × 37 figures × 3 replicates; **effort `medium` in all 666 sessions** (OpenAI `reported by the API` 333/333, Claude `requested`, no override, 333/333) | `run.py --effort medium` at `7078329d4`; 663/666 ran, 3 failed (Haiku answered in prose, not `StructuredOutput`: `s44318-026-00715-1/7` rep-00, `emboj.2009.312/1` rep-00, `s44319-025-00631-1/1` rep-01) | $81.07: sol $17.37, terra $6.71, luna $0.55 (API usage x list price); opus $37.55, sonnet $17.11, haiku $1.79 (CLI estimates) | `experiments/runs/exp-12-providers/<model>/effort-medium/`, log `run-3-medium.log`, runs `8fc688913` |
+| 2026-12-08 | **exp-12-full**: 18 arms (six models × low/medium/high) × 37 figures × 3 replicates; **every session at its arm's effort** (OpenAI `reported by the API` 999/999, Claude `requested`, no override, 999/999) | `run_full.py` at `507b4166f`; 1,988/1,998 ran, 10 failed, all answered outside `StructuredOutput` (Haiku low 2, medium 3, high 3; Sol medium 1, high 1) | $227.24 (OpenAI API usage x list price $71.72; Claude CLI estimates $155.52) | `experiments/runs/exp-12-full/`, log `run-3.log`, runs `9dbe5f7f4` |
 
 ## Findings
 
@@ -421,6 +422,37 @@ providers, effort, six arms, 37 paired figures per E1/E2 interval).*
 - Extending the six `@medium` arms (`run.py --extend --effort medium`) is
   +444 sessions, about $54 at these per-figure costs.
 
+*exp-12-full, three replicates, 18 arms (2026-12-08, `exp-12-full.ipynb` at
+`9dbe5f7f4`; every guard passed, including 37 paired figures for all 153
+pairs).*
+
+- **Preregistered rule on its six `@medium` arms: top set, undecided** —
+  top set **{gpt-6-luna, claude-opus-5-5, claude-sonnet-5-5}**; undecided
+  Luna–Sonnet (E1, E2) and Opus–Sonnet (E1). The rule says extend. A second,
+  independent sample of the same six arms: it agrees with the medium-only run
+  on Luna and Opus, and adds Sonnet.
+- **Best configuration over 18 arms (descriptive): top set, equivalent** —
+  {terra@low, luna@low, luna@medium, luna@high, opus@medium, opus@high},
+  pairwise equivalent within ±0.02 on E1 and E2.
+- **Effort within each model:** it matters for the Claude models at `low`.
+  Opus high − low, E1 +0.050 [0.008, 0.103], E2 +0.028 [0.007, 0.056]:
+  **`claude-opus-5-5@low` dispatched no check in 110/111 sessions** and
+  answered `StructuredOutput` directly in about 4 turns, as in the smoke.
+  Sonnet low − medium, E2 −0.014 [−0.030, −0.004]: no check in 45/111 at
+  `low`. Medium → high changes nothing measurable for any model (every
+  difference ≤ 0.014). Effort barely moves the OpenAI models (|difference|
+  ≤ 0.006); they dispatch 11/11 at every level.
+- **Dispatch, all eleven:** OpenAI 111/111 in all nine arms; Opus 1 / 105 /
+  109 (low/medium/high), Sonnet 58 / 101 / 110, Haiku 76 / 84 / 91.
+- **Cost per figure, low/medium/high:** sol $0.118/0.156/0.170, terra
+  $0.054/0.061/0.072, luna $0.004/0.005/0.007, opus $0.185/0.332/0.352,
+  sonnet $0.139/0.153/0.190, haiku $0.015/0.016/0.019 (Claude: CLI
+  estimates). Reasoning tokens rise with effort in every arm (e.g. luna 158 →
+  1.5k → 4.1k, sol 59 → 224 → 1.4k).
+- Extending exp-12-full's six `@medium` arms is
+  `run_full.py --extend --effort medium` (+444 sessions); all 18,
+  `run_full.py --extend` (+1,332). The author decides, once per run.
+
 ## Gold this is scored against
 
 **`gold-v7`**, the latest tag, with the panel-major merged gold of
@@ -447,4 +479,5 @@ replicates, as a separate run with its own root, `experiments/runs/exp-12-full/`
 `run_full.py` is `run.py` with only its root changed; `run.py` is untouched,
 so the medium-only run's code guard still holds. Read with
 `exp-12-full.ipynb`. Its `@medium` arms are a second, independent sample of
-the six models at `medium`, not the same sessions.
+the six models at `medium`, not the same sessions. Run 2026-12-08 (§ Runs, § Findings): the
+rule says extend; the author decides.
