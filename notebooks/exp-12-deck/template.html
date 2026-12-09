@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>exp-12: six models at medium reasoning effort</title>
+<style>
+  :root { --ink:#222222; --mute:#6F6F6F; --line:#EEEEEE; --bg:#F6F6F6; --card:#fff; --yellow:#F5AC00;
+          --oa1:#0096AF; --oa2:#4E327C; --oa3:#80A629; --cl1:#D02C17; --cl2:#E87203; --cl3:#F5AC00;
+          --good:#80A629; --eq:#BBBBBB; --und:#F5AC00; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:#333; font-family:"Noto Sans", Arial, sans-serif; color:var(--ink); }
+  .deck { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  section { display:none; width:1280px; height:720px; background:var(--card); padding:48px 96px 96px;
+            position:relative; transform-origin:center; overflow:hidden; }
+  section.on { display:flex; flex-direction:column; }
+  section::after { content:""; position:absolute; left:0; bottom:0; width:127px; height:91px; background:url(LOGO_SMALL) no-repeat left bottom/contain; }
+  h1 { font-size:76px; font-weight:700; margin:0; line-height:1.05; letter-spacing:-.5px; }
+  h2 { font-size:42px; font-weight:700; margin:0 0 22px; line-height:1.1; }
+  .sub { color:var(--ink); font-size:24px; }
+  ul { margin:0; padding-left:22px; font-size:20px; line-height:1.45; }
+  ul ul { font-size:18px; margin-top:6px; }
+  li { margin-bottom:8px; }
+  li::marker { color:var(--yellow); }
+  .row { display:flex; gap:40px; flex:1; min-height:0; }
+  .row > .chart { flex:1.35; min-width:0; }
+  .row > .notes { flex:1; }
+  .foot { position:absolute; bottom:22px; left:140px; right:96px; display:flex; justify-content:space-between; color:var(--ink); font-size:16px; }
+  code { background:var(--line); padding:1px 5px; border-radius:3px; font-size:.88em; }
+  table { border-collapse:collapse; font-size:15px; }
+  th,td { padding:5px 9px; text-align:right; border-bottom:1px solid #ddd; }
+  th:first-child,td:first-child { text-align:left; }
+  th { font-weight:700; color:var(--ink); border-bottom:2px solid var(--ink); }
+  .title { padding:0; background:#fff url(COVER) no-repeat center/cover; }
+  .title::after { width:194px; height:140px; background-image:url(LOGO_COVER); }
+  .title .inner { position:absolute; left:90px; top:186px; width:800px; }
+  .title .bar { position:absolute; left:69px; top:288px; width:11px; height:72px; background:var(--yellow); }
+  .title .sub { position:absolute; left:96px; top:394px; width:800px; }
+  .title .tag { position:absolute; left:96px; top:470px; width:800px; font-size:16px; color:var(--mute); }
+  .big { font-size:22px; }
+  .kpis { display:flex; gap:20px; margin:0 0 26px; }
+  .kpi { flex:1; background:var(--bg); border-left:6px solid var(--yellow); padding:14px 18px; }
+  .kpi b { display:block; font-size:32px; }
+  .kpi span { color:var(--mute); font-size:15px; }
+  .legend { display:flex; gap:16px; font-size:14px; color:var(--mute); margin-bottom:6px; flex-wrap:wrap; }
+  .legend i { display:inline-block; width:12px; height:12px; margin-right:5px; vertical-align:-1px; }
+  .stat { font-size:13px; } .stat td,.stat th { padding:2px 7px; white-space:nowrap; } .dense ul { font-size:16px; line-height:1.35; } .dense li { margin-bottom:5px; }
+  .sig { font-weight:700; }
+  .box { background:var(--bg); border-left:6px solid var(--yellow); padding:10px 14px; font-size:16px; margin-bottom:12px; line-height:1.4; }
+  .trees { display:grid; grid-template-columns:repeat(3,1fr); gap:4px 18px; flex:1; min-height:0; }
+  .defs { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; font-size:13.5px; line-height:1.35; }
+  .defs > div { background:var(--bg); padding:8px 12px 8px 44px; position:relative; }
+  .defs i { position:absolute; left:10px; top:9px; width:24px; height:24px; border-radius:4px; color:#fff; font-style:normal; font-weight:700; text-align:center; line-height:24px; }
+  .tight td,.tight th { padding:1px 7px !important; font-size:12px; }
+  a.statlink { color:inherit; text-decoration:underline dotted #F5AC00; text-underline-offset:3px; text-decoration-thickness:2px; }
+  a.statlink:hover { color:#0096AF; }
+  td.refs a.statlink { color:#0096AF; font-weight:700; text-decoration:underline; }
+  .takeaway { background:#FFF4D6; border-left:6px solid var(--yellow); padding:8px 12px; font-size:15px; line-height:1.35; margin:0 0 10px; }
+  .methods th { text-align:left !important; }
+  .methods td { text-align:left !important; white-space:normal !important; vertical-align:top; padding:5px 8px !important; line-height:1.3; }
+  svg text { font-family:inherit; }
+  .nav { position:fixed; bottom:10px; right:16px; color:#aaa; font-size:12px; }
+  @media print { .nav{display:none} body{background:#fff} section{display:flex !important; page-break-after:always; transform:none !important} .deck{position:static; display:block} }
+</style>
+</head>
+<body>
+<div class="deck">
+
+<section class="title">
+  <div class="bar"></div>
+  <div class="inner"><h1>exp-12: six models<br>at medium effort</h1></div>
+  <div class="sub">Agentic fig-checklist · 6 models × 37 figures × 3 replicates · 666 sessions</div>
+  <div class="tag">Preregistered comparison, interim at three replicates · gold-v7 · run 2026-12-08 (<code>8fc688913</code>)</div>
+</section>
+
+<section>
+  <h2>Setup</h2>
+  <ul class="big">
+    <li>Checklist <code>fig-checklist</code>, entry skill <code>do-fig-checklist-pm</code>. One sealed session per figure runs the whole checklist.</li>
+    <li>6 arms, each pinned to <b>medium</b> effort, requested explicitly:
+      <ul><li>OpenAI: <code>gpt-6.1-sol</code>, <code>gpt-6.1-terra</code>, <code>gpt-6-luna</code></li>
+          <li>Claude: <code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-haiku-5-5</code></li></ul></li>
+    <li>37 benchmark figures × 3 replicates = 111 sessions per arm, scored against <code>gold-v7</code>.</li>
+    <li>Deciding endpoints: <b>E1</b> = layer S (panel rows found), <b>E2</b> = layer 1 (applicability calls). <b>E3</b> = each check's decision, reported only.</li>
+    <li>Pair verdict on paired per-figure differences: <b>better</b> (interval excludes 0), <b>equivalent</b> (within ±0.02), otherwise <b>undecided</b>.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>The run is clean: guards passed</h2>
+  <div class="kpis">
+    <div class="kpi"><b>663 / 666</b><span>sessions answered</span></div>
+    <div class="kpi"><b>666 / 666</b><span>at medium effort</span></div>
+    <div class="kpi"><b>0</b><span>fallbacks to another model</span></div>
+    <div class="kpi"><b>$81.07</b><span>total cost, six arms</span></div>
+  </div>
+  <ul>
+    <li>Images: every arm sent identical bytes for each of the 37 figures.</li>
+    <li>Effort: OpenAI reports <code>medium</code> from the API in 333/333 sessions. Claude requested <code>medium</code>, with no override, in 333/333.</li>
+    <li>3 failures, all Haiku: the model answered in prose, not <code>StructuredOutput</code> (<code>s44318-026-00715-1/7</code>, <code>emboj.2009.312/1</code>, <code>s44319-025-00631-1/1</code>).</li>
+    <li>Sonnet 5.5 rerun against the exp-11 converted arm: E1 1.000 vs 0.997, E2 0.984 vs 0.984. Neither moved by more than 0.02.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Dispatch: did each session call all eleven checks?</h2>
+  <div class="row">
+    <div class="chart" id="c-dispatch"></div>
+    <div class="notes"><div class="box" style="font-size:14px;margin:0 0 12px"><b>How to read this:</b> each arm (one model at one effort) ran <b>111 sessions</b>: 37 figures × 3 replicates. A session should call all <b>11 checks</b> of the checklist. "111/111" means every session called all eleven. <b>Partial</b>: the session skipped some checks. <b>No check</b>: it answered without calling any check.</div>
+    <ul>
+      <li>OpenAI: 111/111 sessions in every arm called all eleven checks.</li>
+      <li>Opus 108, Sonnet 99, Haiku 80.</li>
+      <li>Partial Haiku sessions mostly called 1 check (17) or 10 checks (11).</li>
+      <li>Sol and Terra call <code>classify-panels</code> once per check (11×). Luna, Opus and Haiku call it once.</li>
+      <li>No spontaneous skills in any arm.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section>
+  <h2>Headline endpoints per model</h2>
+  <div class="row">
+    <div class="chart"><div id="c-e1"></div><div id="c-e2"></div></div>
+    <div class="notes"><ul>
+      <li><b>E1, layer S:</b> four arms are perfect (1.000). Luna 0.992 and Haiku 0.993 each miss a few panels.</li>
+      <li><b>E2, layer 1:</b> all arms are between 0.978 and 0.987. Opus is highest at 0.987.</li>
+      <li>Points are means over 37 figures. Bars are 95% bootstrap intervals.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section id="s-prereg">
+  <h2 style="margin-bottom:10px">Pairwise verdicts: 15 pairs × 2 endpoints</h2>
+  <div class="row" style="flex:0 0 auto">
+    <div class="chart" id="c-matrix" style="display:flex;gap:36px;flex:0 0 auto"></div>
+    <div class="notes dense"><div class="takeaway" style="font-size:14px"><b>In plain words:</b> Opus is slightly but reliably ahead on E2; on E1 the data cannot yet separate Luna or Haiku from the rest.</div>
+    <ul>
+      <li><b>E2:</b> Opus beats Sol, Terra, Sonnet and Haiku. Sonnet beats Haiku. Every other pair is equivalent.</li>
+      <li><b>E1:</b> no pair is better. Every pair with Luna or Haiku is undecided: E1 is at the ceiling, and Luna and Haiku miss panels on only 1–2 figures, so their intervals are lopsided and wide.</li>
+      <li>Opus vs Luna: undecided on E1, equivalent on E2. This pair keeps the outcome from naming a winner. Five replicates would narrow the interval.</li>
+    </ul></div>
+  </div>
+  <div style="font-size:14px;margin:4px 0 6px"><b>How a cell is decided:</b> difference a − b per figure (37 figures, replicates averaged), 95% bootstrap interval of the mean difference, compared with 0 and with the ±0.02 margin.</div>
+  <div class="defs">
+    <div><i style="background:var(--good)">▲</i><b>Better</b><br>Interval excludes 0: the row model is ahead (pink ▼: the column model is ahead). Every "better" cell here is also inside ±0.02, so the lead is real but small.</div>
+    <div><i style="background:var(--eq)">=</i><b>Equivalent</b><br>Whole interval inside ±0.02: any real difference is too small to matter.</div>
+    <div><i style="background:var(--und)">?</i><b>Undecided</b><br>Interval includes 0 and goes past ±0.02: the pair could be the same or differ by more than 2 points.</div>
+  </div>
+</section>
+
+<section>
+  <h2>Layer 1 per check: applicability accuracy</h2>
+  <div class="row">
+    <div class="chart" id="c-l1"></div>
+    <div class="notes"><ul>
+      <li>All cells are at or above 0.944. The models differ by about 1–3 points per check.</li>
+      <li><code>replication-reporting</code> is the weakest check in every arm (0.944–0.972).</li>
+      <li>Opus is top or tied on 8 of 11 checks.</li>
+      <li>Haiku is lowest or tied lowest on 7 checks.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section>
+  <h2>Layer 2 per check: each check's decision (E3)</h2>
+  <div class="row">
+    <div class="chart" id="c-l2"></div>
+    <div class="notes"><ul>
+      <li>E3 spreads more than layer 1. This endpoint is reported only and does not decide the outcome.</li>
+      <li><code>plot-axis-units</code>: Terra 0.907 and Luna 0.920, against 0.963–0.976 for Opus and Sonnet.</li>
+      <li><code>replication-reporting</code>: Haiku 0.888. Terra 1.000.</li>
+      <li><code>single-channel-for-overlay</code>: Haiku 1.000. The other arms are 0.89–0.93.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section>
+  <h2 style="margin-bottom:6px">Score per check, on the skill graph</h2>
+  <div style="font-size:14px;color:#6F6F6F;margin-bottom:6px">Entry box = overall score. Check boxes = mean property score over 37 figures, 3 replicates pooled. <code>classify-panels</code> is unscored: share of sessions that called it. Colour: cividis, 0–100%.</div>
+  <div class="trees" id="t-score"></div>
+</section>
+
+<section>
+  <h2 style="margin-bottom:6px">Which skills the sessions invoked</h2>
+  <div style="font-size:14px;color:#6F6F6F;margin-bottom:6px">Share of the 111 sessions per model that called each skill. OpenAI: all 11 checks in every session. Opus 97%. Sonnet 89–95%, <code>classify-panels</code> 44%. Haiku 77–85%.</div>
+  <div class="trees" id="t-invoked"></div>
+</section>
+
+<section id="s-cost">
+  <h2>Cost, time and accuracy</h2>
+  <div class="row">
+    <div class="chart"><div id="c-cost"></div><div id="c-time"></div></div>
+    <div class="notes dense"><ul>
+      <li>Luna: <b>$0.005</b> and 53 s per figure. Opus: $0.338 and 91 s. Sol is slowest (196 s).</li>
+    </ul>
+{{STATS9}}
+    <p style="font-size:13px;color:#6F6F6F;margin:6px 0 0">Claude cost: CLI estimate. OpenAI cost: API usage × list price (2026-12-07).</p></div>
+  </div>
+</section>
+
+<section id="s-models">
+  <h2>Is one model better? E2 against cost</h2>
+  <div class="row">
+    <div class="chart" id="c-scatter" style="flex:1"></div>
+    <div class="notes dense" style="flex:1.1"><ul>
+{{STATS10}}
+  </div>
+</section>
+
+<section>
+  <h2>Tokens, turns and reasoning per figure</h2>
+  <div id="c-usage"></div>
+  <ul style="margin-top:22px">
+    <li>Luna finishes in 6.9 turns. The other arms need 24–27 turns.</li>
+    <li>Sol and Terra read about 385k input tokens per figure, mostly cached. Sonnet reads only 62k.</li>
+    <li>Haiku spends the most reasoning tokens (7.2k), and Sol and Terra the fewest (about 200).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Outcome and next steps</h2>
+  <ul class="big">
+    <li><b>Outcome: top set, undecided</b>. The hypothesis is inconclusive, and there is no single best model.</li>
+    <li>Top set: <b>gpt-6-luna</b> and <b>claude-opus-5-5</b>. They are undecided on E1 and equivalent on E2.</li>
+{{OUTCOME_STATS}}
+    <li>On cost, Luna is the practical choice: about $0.005 per figure, against $0.34 for Opus.</li>
+    <li>The preregistered extension rule says <b>extend to five replicates</b>. The author decides.
+      <ul><li><code>run.py --extend --effort medium</code>: +444 sessions, about $54.</li></ul></li>
+    <li>Still open: manual error analysis of 853 recurring decision disagreements (<code>error_analysis_candidates.csv</code>).</li>
+  </ul>
+</section>
+
+
+<section id="s-methods">
+  <h2 style="margin-bottom:12px">Why these statistical tests</h2>
+  <table class="stat methods" style="width:100%;font-size:14px"><tr><th style="width:22%">test</th><th style="width:25%">question it answers</th><th>why it was chosen</th><th style="width:9%">used on slide</th></tr><tr><td><b>Bootstrap interval + equivalence margin (preregistered)</b></td><td>Is one model better, equivalent (within ±0.02) or undecided?</td><td>Fixed before the run; makes no assumption about the shape of the scores; answers "is the difference small enough to ignore", which a p-value cannot.</td><td class="refs" data-ref="s-prereg"></td></tr><tr><td><b>Friedman test</b></td><td>Do the models differ at all, on per-figure scores?</td><td>Rank-based, so robust to scores piled up near 1.0; pairs each figure with itself across models.</td><td class="refs" data-ref="s-models"></td></tr><tr><td><b>Binomial GEE (correct / total calls)</b></td><td>Which pairs of models differ, and by how much (odds ratio)?</td><td>E2 is a proportion of calls, so a binomial model fits it; uses every session; robust errors handle sessions of the same figure being related. Stands in for a GLMM (R/lme4 not installed).</td><td class="refs" data-ref="s-models"></td></tr><tr><td><b>Holm correction</b></td><td>Which differences survive many comparisons?</td><td>15 pairs tested at once would give false positives by chance; Holm controls that and is less strict than Bonferroni.</td><td class="refs" data-ref="s-models"></td></tr><tr><td><b>Linear mixed model + likelihood-ratio test</b></td><td>Do cost and time predict accuracy, beyond the model used?</td><td>A random intercept per figure separates hard figures from good models; the LR test compares the fit with and without cost and time.</td><td class="refs" data-ref="s-cost"></td></tr><tr><td><b>ICC (intraclass correlation)</b></td><td>How much of the variation comes from the figure itself?</td><td>Shows why per-figure pairing and the figure random effect are needed.</td><td class="refs" data-ref="s-cost"></td></tr></table>
+</section>
+</div>
+<div class="nav">← → or click · <span id="pg"></span></div>
+
+<script>
+const D = /*DATA*/null;
+const M = ["sol","terra","luna","opus","sonnet","haiku"];
+const NAME = {sol:"gpt-6.1-sol",terra:"gpt-6.1-terra",luna:"gpt-6-luna",opus:"claude-opus-5-5",sonnet:"claude-sonnet-5-5",haiku:"claude-haiku-5-5"};
+const C = {sol:"var(--oa1)",terra:"var(--oa2)",luna:"var(--oa3)",opus:"var(--cl1)",sonnet:"var(--cl2)",haiku:"var(--cl3)"};
+const DISPATCH = {sol:[111,0],terra:[111,0],luna:[111,0],opus:[108,3],sonnet:[99,12],haiku:[80,31]};
+const ns = "http://www.w3.org/2000/svg";
+function svg(w,h){const s=document.createElementNS(ns,"svg");s.setAttribute("viewBox",`0 0 ${w} ${h}`);s.setAttribute("width","100%");return s;}
+function el(p,tag,a,txt){const e=document.createElementNS(ns,tag);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;p.appendChild(e);return e;}
+
+// horizontal bars, one per model
+function hbars(id,vals,{title,fmt,max,h=260,ci}){
+  const W=620,L=150,R=70,rowH=(h-30)/M.length,s=svg(W,h);
+  el(s,"text",{x:0,y:14,"font-size":14,fill:"#6F6F6F","font-weight":600},title);
+  const mx=max||Math.max(...M.map(m=>ci?ci[m][1]:vals[m]));
+  M.forEach((m,i)=>{const y=26+i*rowH, w=(W-L-R)*vals[m]/mx;
+    el(s,"text",{x:L-8,y:y+rowH*.62,"text-anchor":"end","font-size":13},NAME[m]);
+    el(s,"rect",{x:L,y:y+3,width:Math.max(w,1),height:rowH-8,fill:C[m],rx:3});
+    if(ci){const a=L+(W-L-R)*ci[m][0]/mx,b=L+(W-L-R)*ci[m][1]/mx;el(s,"line",{x1:a,x2:b,y1:y+rowH/2-1,y2:y+rowH/2-1,stroke:"#222222","stroke-width":1.5});}
+    el(s,"text",{x:L+w+(ci?(W-L-R)*(ci[m][1]-vals[m])/mx:0)+6,y:y+rowH*.62,"font-size":13},fmt(vals[m]));});
+  document.getElementById(id).appendChild(s);
+}
+
+// dispatch stacked bars
+(()=>{const W=620,H=320,L=150,s=svg(W,H);
+  el(s,"text",{x:0,y:14,"font-size":14,fill:"#6F6F6F","font-weight":600},"Sessions per arm (of 111)");
+  M.forEach((m,i)=>{const y=30+i*46,[a,p]=DISPATCH[m],sc=(W-L-60)/111;
+    el(s,"text",{x:L-8,y:y+22,"text-anchor":"end","font-size":13},NAME[m]);
+    el(s,"rect",{x:L,y:y+4,width:a*sc,height:30,fill:C[m],rx:3});
+    if(p)el(s,"rect",{x:L+a*sc,y:y+4,width:p*sc,height:30,fill:"#dddddd",rx:3});
+    el(s,"text",{x:L+8,y:y+24,"font-size":13,fill:m==="haiku"?"#222":"#fff"},a+" all eleven");
+    if(p)el(s,"text",{x:L+111*sc+6,y:y+24,"font-size":13,fill:"#6F6F6F"},p+" partial");});
+  document.getElementById("c-dispatch").appendChild(s);})();
+
+// E1/E2 dot + CI on zoomed axis
+function dots(id,ep,lo,hi,title){
+  const W=620,H=210,L=150,R=60,s=svg(W,H),x=v=>L+(W-L-R)*(v-lo)/(hi-lo);
+  el(s,"text",{x:0,y:14,"font-size":14,fill:"#6F6F6F","font-weight":600},title);
+  for(let t=lo;t<=hi+1e-9;t+=(hi-lo)/4){el(s,"line",{x1:x(t),x2:x(t),y1:24,y2:H-18,stroke:"#EEEEEE"});el(s,"text",{x:x(t),y:H-4,"font-size":11,"text-anchor":"middle",fill:"#6F6F6F"},t.toFixed(3));}
+  M.forEach((m,i)=>{const [v,a,b]=D.e[ep][m],y=36+i*26;
+    el(s,"text",{x:L-8,y:y+4,"text-anchor":"end","font-size":13},NAME[m]);
+    el(s,"line",{x1:x(a),x2:x(b),y1:y,y2:y,stroke:C[m],"stroke-width":3});
+    el(s,"circle",{cx:x(v),cy:y,r:6,fill:C[m],stroke:"#fff","stroke-width":1.5});
+    el(s,"text",{x:x(b)+10,y:y+4,"font-size":12},v.toFixed(3));});
+  document.getElementById(id).appendChild(s);
+}
+
+// verdict matrix
+function matrix(ep,title){
+  const cell=46,L=70,T=70,s=svg(L+cell*6+4,T+cell*6+4);s.style.width="340px";
+  el(s,"text",{x:0,y:14,"font-size":14,fill:"#6F6F6F","font-weight":600},title);
+  M.forEach((m,i)=>{el(s,"text",{x:L-6,y:T+i*cell+cell/2+4,"text-anchor":"end","font-size":12},m);
+    el(s,"text",{x:L+i*cell+cell/2,y:T-8,"text-anchor":"middle","font-size":12},m);});
+  M.forEach((r,i)=>M.forEach((c,j)=>{
+    let fill="#fff",lab="";
+    if(i!==j){const x=D.cmp.find(z=>z.ep===ep&&((z.a===r&&z.b===c)||(z.a===c&&z.b===r)));
+      if(x.v.startsWith("both")){const w=x.v.split(": ")[1].replace("claude-","").replace("-5-5","");fill=w===r?"var(--good)":"#f6d5d0";lab=w===r?"▲":"▼";}
+      else {fill=x.v==="equivalent"?"var(--eq)":"var(--und)";lab=x.v==="equivalent"?"=":"?";}}
+    else fill="#EEEEEE";
+    el(s,"rect",{x:L+j*cell+1,y:T+i*cell+1,width:cell-2,height:cell-2,fill,rx:4});
+    el(s,"text",{x:L+j*cell+cell/2,y:T+i*cell+cell/2+5,"text-anchor":"middle","font-size":15,fill:"#fff","font-weight":700},lab);}));
+  document.getElementById("c-matrix").appendChild(s);
+}
+
+// heatmap per check
+function heat(id,tab){
+  const checks=Object.keys(tab.sol),W=700,L=210,T=28,cw=(W-L)/6,ch=34,s=svg(W,T+ch*checks.length+4);
+  const vs=checks.flatMap(k=>M.map(m=>tab[m][k])),lo=Math.min(...vs),hi=1;
+  M.forEach((m,j)=>el(s,"text",{x:L+j*cw+cw/2,y:18,"text-anchor":"middle","font-size":12,"font-weight":600,fill:C[m]},m));
+  checks.forEach((k,i)=>{const best=Math.max(...M.map(m=>tab[m][k]));
+    el(s,"text",{x:L-8,y:T+i*ch+ch/2+4,"text-anchor":"end","font-size":12},k);
+    M.forEach((m,j)=>{const v=tab[m][k],t=(v-lo)/(hi-lo),g=Math.round(255-t*150);
+      el(s,"rect",{x:L+j*cw+1,y:T+i*ch+1,width:cw-2,height:ch-2,fill:`rgb(${Math.round(255-t*255)},${Math.round(255-t*105)},${Math.round(255-t*80)})`,rx:3});
+      el(s,"text",{x:L+j*cw+cw/2,y:T+i*ch+ch/2+4,"text-anchor":"middle","font-size":12,"font-weight":v===best?700:400,fill:t>.6?"#fff":"#222222"},v.toFixed(3));});});
+  document.getElementById(id).appendChild(s);
+}
+
+// cost vs E2 scatter
+(()=>{const W=680,H=440,L=60,B=50,T=20,R=30,s=svg(W,H);
+  const lx=v=>L+(W-L-R)*(Math.log10(v)-Math.log10(0.003))/(Math.log10(1.5)-Math.log10(0.003));
+  const y=v=>T+(H-T-B)*(1-(v-0.965)/(0.995-0.965));
+  [0.005,0.01,0.02,0.05,0.1,0.2,0.5,1].forEach(t=>{el(s,"line",{x1:lx(t),x2:lx(t),y1:T,y2:H-B,stroke:"#EEEEEE"});el(s,"text",{x:lx(t),y:H-B+18,"text-anchor":"middle","font-size":12,fill:"#6F6F6F"},"$"+t);});
+  [0.965,0.97,0.975,0.98,0.985,0.99,0.995].forEach(t=>{el(s,"line",{x1:L,x2:W-R,y1:y(t),y2:y(t),stroke:"#EEEEEE"});el(s,"text",{x:L-6,y:y(t)+4,"text-anchor":"end","font-size":12,fill:"#6F6F6F"},t.toFixed(3));});
+  el(s,"text",{x:(L+W)/2,y:H-8,"text-anchor":"middle","font-size":13,fill:"#6F6F6F"},"cost per figure (USD, log)");
+  el(s,"text",{x:14,y:(T+H-B)/2,"font-size":13,fill:"#6F6F6F",transform:`rotate(-90 14 ${(T+H-B)/2})`,"text-anchor":"middle"},"E2 layer 1");
+  M.forEach(m=>{const [v,a,b]=D.e["E2 layer 1"][m],c=D.cost[m].cost,X=lx(c);
+    el(s,"line",{x1:X,x2:X,y1:y(a),y2:y(b),stroke:C[m],"stroke-width":2});
+    el(s,"circle",{cx:X,cy:y(v),r:9,fill:C[m],stroke:"#fff","stroke-width":2});
+    el(s,"text",{x:m==="terra"?X-13:X+13,"text-anchor":m==="terra"?"end":"start",y:y(v)+4,"font-size":13},NAME[m]);});
+  document.getElementById("c-scatter").appendChild(s);})();
+
+// usage table
+(()=>{const q=[["cost","cost (USD)",v=>"$"+v.toFixed(3)],["seconds","time (s)",v=>v.toFixed(0)],["turns","turns",v=>v.toFixed(1)],["input_tokens","input tokens",v=>(v/1000).toFixed(0)+"k"],["cached_input_tokens","cached input",v=>(v/1000).toFixed(0)+"k"],["output_tokens","output tokens",v=>(v/1000).toFixed(1)+"k"],["reasoning_tokens","reasoning tokens",v=>v<1000?v.toFixed(0):(v/1000).toFixed(1)+"k"]];
+  let h="<table style='width:100%;font-size:17px'><tr><th>per figure (mean)</th>"+M.map(m=>`<th style="color:${C[m]}">${NAME[m]}</th>`).join("")+"</tr>";
+  q.forEach(([k,l,f])=>h+=`<tr><td>${l}</td>`+M.map(m=>`<td>${f(D.cost[m][k])}</td>`).join("")+"</tr>");
+  document.getElementById("c-usage").innerHTML=h+"</table>";})();
+
+
+// skill graphs per model, as in the openai-pipeline-test deck (slides 10 and 13)
+const CIVIDIS=[[0,[0,34,78]],[.25,[53,69,108]],[.5,[124,123,120]],[.75,[188,175,111]],[1,[254,232,56]]];
+function cividis(v){for(let k=1;k<CIVIDIS.length;k++){const [b,cb]=CIVIDIS[k],[a,ca]=CIVIDIS[k-1];if(v<=b){const t=(v-a)/(b-a);return `rgb(${ca.map((c,j)=>Math.round(c+t*(cb[j]-c))).join(",")})`;}}return "rgb(254,232,56)";}
+function skillTree(id,m,kind){
+  const S=D.skills,val=kind==="score"?{...S.score[m],[S.shared]:S.invoked[m][S.shared]}:S.invoked[m];
+  const W=380,rowH=17.5,top=44,L=154,bw=100,cx=L+bw+24,sw=84,H=top+rowH*S.checks.length+4,s=svg(W,H);
+  el(s,"text",{x:W/2,y:12,"text-anchor":"middle","font-size":13,"font-weight":700,fill:C[m]},NAME[m]);
+  const box=(x,y,w,h,v,label,grey)=>{el(s,"rect",{x,y,width:w,height:h,rx:3,fill:grey?"#e0e0e0":cividis(v),stroke:"#444","stroke-width":.6});
+    el(s,"text",{x:x+w/2,y:y+h/2+3.5,"text-anchor":"middle","font-size":10,fill:!grey&&v<.45?"#fff":"#222"},label);};
+  const pct=v=>(v*100).toFixed(0)+"%";
+  box(L-6,18,bw+12,20,val[S.entry],`${S.entry} ${pct(val[S.entry])}`);
+  el(s,"line",{x1:L-12,x2:L-12,y1:38,y2:top+rowH*(S.checks.length-.5),stroke:"#444","stroke-width":.6});
+  el(s,"line",{x1:cx-14,x2:cx-14,y1:top+rowH/2,y2:top+rowH*(S.checks.length-.5),stroke:"#444","stroke-width":.6});
+  S.checks.forEach((c,i)=>{const y=top+i*rowH;
+    el(s,"text",{x:L-16,y:y+rowH/2+3.5,"text-anchor":"end","font-size":10},c);
+    el(s,"line",{x1:L-12,x2:L,y1:y+rowH/2,y2:y+rowH/2,stroke:"#444","stroke-width":.6});
+    el(s,"line",{x1:L+bw,x2:cx-14,y1:y+rowH/2,y2:y+rowH/2,stroke:"#444","stroke-width":.6});
+    box(L,y+1.5,bw,rowH-3,val[c],pct(val[c]));});
+  const ym=top+rowH*(S.checks.length/2)-11;
+  el(s,"line",{x1:cx-14,x2:cx,y1:ym+11,y2:ym+11,stroke:"#444","stroke-width":.6});
+  box(cx,ym,sw,22,val[S.shared],`classify ${pct(val[S.shared])}`,kind==="score");
+  document.getElementById(id).appendChild(s);
+}
+M.forEach(m=>{skillTree("t-score",m,"score");skillTree("t-invoked",m,"invoked");});
+dots("c-e1","E1 layer S",0.96,1.0,"E1 · layer S (rows found)");
+dots("c-e2","E2 layer 1",0.96,1.0,"E2 · layer 1 (applicability)");
+matrix("E1","E1 · layer S"); matrix("E2","E2 · layer 1");
+heat("c-l1",D.layer1); heat("c-l2",D.decisions);
+const cost={},time={};M.forEach(m=>{cost[m]=D.cost[m].cost;time[m]=D.cost[m].seconds;});
+hbars("c-cost",cost,{title:"Cost per figure (USD), 95% CI",fmt:v=>"$"+v.toFixed(3),ci:D.costci,h:230});
+hbars("c-time",time,{title:"Wall time per figure (s)",fmt:v=>v.toFixed(0)+" s",h:230});
+
+// navigation + scaling
+const S=[...document.querySelectorAll("section")];let i=+(location.hash.slice(1)||1)-1;
+S.forEach((s,k)=>{const f=document.createElement("div");f.className="foot";f.innerHTML=`<span>exp-12 providers · medium effort</span><span>${k+1} / ${S.length}</span>`;if(k)s.appendChild(f);});
+const slideOf=id=>S.indexOf(document.getElementById(id))+1;
+document.querySelectorAll("a[data-to]").forEach(a=>{const n=slideOf(a.dataset.to);a.href=`#${n}`;a.textContent=`slide ${n}`;});
+// slide 25 -> each slide that uses a test
+document.querySelectorAll("td.refs").forEach(td=>{td.innerHTML=td.dataset.ref.split(" ").filter(Boolean).map(id=>`<a class="statlink" href="#${slideOf(id)}">${slideOf(id)}</a>`).join(", ");});
+// each statistics slide -> the methods slide: link the first mention of each test name
+const TESTS=/(bootstrap interval|bootstrap|Friedman|RM-ANOVA|Repeated-measures ANOVA|Binomial GEE|Binomial model|GEE|Holm|Linear mixed model|LR χ²|ICC|Wilcoxon|Paired t-tests|paired t-tests|How a cell is decided)/;
+const refd=new Set([...document.querySelectorAll("td.refs")].flatMap(td=>td.dataset.ref.split(" ").filter(Boolean)));
+refd.forEach(id=>{const sec=document.getElementById(id),seen=new Set();
+  const walk=document.createTreeWalker(sec,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement.closest("a,code,svg,table.stat td:not(:first-child),.foot,h2")?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
+  const nodes=[];while(walk.nextNode())nodes.push(walk.currentNode);
+  nodes.forEach(t=>{const m=t.textContent.match(TESTS);if(!m)return;const key=m[1].toLowerCase().split(" ")[0];if(seen.has(key))return;seen.add(key);
+    const a=document.createElement("a");a.className="statlink";a.href=`#${slideOf("s-methods")}`;a.title="Why this test: methods slide";
+    const rest=t.splitText(m.index);rest.splitText(m[1].length);a.appendChild(rest.cloneNode());rest.replaceWith(a);});
+  if(!sec.querySelector("a.statlink")){const a=document.createElement("a");a.className="statlink";a.href=`#${slideOf("s-methods")}`;
+    a.textContent=`How this was tested: slide ${slideOf("s-methods")}`;a.style.cssText="position:absolute;right:96px;top:20px;font-size:13px";sec.appendChild(a);}});
+function show(){i=Math.max(0,Math.min(S.length-1,i));S.forEach((s,k)=>s.classList.toggle("on",k===i));document.getElementById("pg").textContent=`${i+1}/${S.length}`;history.replaceState(null,"","#"+(i+1));fit();}
+function fit(){const k=Math.min(innerWidth/1280,innerHeight/720)*.97;S.forEach(s=>s.style.transform=`scale(${k})`);}
+addEventListener("keydown",e=>{if(["ArrowRight","PageDown"," "].includes(e.key))i++;else if(["ArrowLeft","PageUp"].includes(e.key))i--;else if(e.key==="Home")i=0;else if(e.key==="End")i=S.length-1;else return;e.preventDefault();show();});
+document.querySelector(".deck").addEventListener("click",e=>{if(e.target.closest("a"))return;i+=e.clientX>innerWidth/3?1:-1;show();});
+addEventListener("hashchange",()=>{i=+(location.hash.slice(1)||1)-1;show();});
+addEventListener("resize",fit);show();
+</script>
+</body>
+</html>
