@@ -238,6 +238,17 @@ recorded but not validated; what this milestone checks is the trace.
   our OpenAI loop has no price table; it records tokens and leaves cost out.
 - **`fig-checklist`'s OpenAI model (2026-12-13, Thomas):** `gpt-6.1-sol`,
   replacing the withdrawn `gpt-5-mini` in `model-defaults.yaml`.
+- **Gate 1A (2026-12-13, Thomas):** `openai-sdk` is a plain `Agent` with our
+  `Skill` function tool. Harness mode (`SandboxAgent`) is not used, and the
+  one-off harness-mode run in step 4 is dropped. Cost: still open; until
+  decided the host records tokens and leaves cost out, as our loop does.
+- **Gate 1B (2026-12-13, Thomas):** `google-sdk` uses ADK's `SkillToolset`,
+  Google's own mechanism with its own instruction text, without
+  `run_skill_script` (removed with `tool_filter`; confinement is fixed
+  across providers). The unit under test is provider, model and harness
+  together, so each vendor's skill mechanism is used where the SDK has one
+  without a shell; on OpenAI it has none, so the function is ours. Key tier
+  for the smoke runs: still open.
 
 ---
 

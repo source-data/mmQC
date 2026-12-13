@@ -63,6 +63,9 @@ So the local run the plan foresaw would give a model a shell on this
 machine, with the network open, driven by manuscript content. Whether to run
 it once in Docker with the network off is for gate 1A.
 
+**Gate 1A (2026-12-13, Thomas):** harness mode is not used, and not run.
+The host is a plain `Agent` with our `Skill` function tool.
+
 ## Proposed for the `openai-sdk` host
 
 - A plain `Agent` with our `Skill` `FunctionTool`; the PreToolUse hooks run

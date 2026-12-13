@@ -54,10 +54,19 @@ change what is measured on Gemini compared with the other two providers.
 
 ## Proposed for gate 1B
 
-- **Mechanism:** our `Skill` tool, declared with our exact schema through a
-  `BaseTool` subclass, as on the other two providers. ADK's `SkillToolset`
-  stays an exploration, revisited only if a comparison gives a reason.
-- The `google-sdk` host: `LlmAgent` with `static_instruction`, our tool, the
+**Gate 1B (2026-12-13, Thomas):** the mechanism is ADK's `SkillToolset`
+without `run_skill_script`, as proposed below.
+
+- **Mechanism:** ADK's `SkillToolset`, Google's own way of giving skills,
+  with its instruction text. The unit under test is provider, model and
+  harness together, so the vendor's mechanism is the one to use; that its
+  tools and instruction differ from the other providers' is part of what
+  is compared. Its `run_skill_script` is removed with `tool_filter`:
+  confinement is fixed across providers, and our skills have no scripts.
+  `load_skill(skill_name)` is recorded in the trace as that skill invoked.
+  Our `Skill` tool on ADK (a `BaseTool` subclass) stays in this note as an
+  exploration.
+- The `google-sdk` host: `LlmAgent` with `static_instruction`, the toolset, the
   PreToolUse hooks in `before_tool_callback`, `max_llm_calls` from the
   options, thinking level from the options; records from ADK's events
   (`model_version`, `usage_metadata`, function calls); a 503 recorded as a
