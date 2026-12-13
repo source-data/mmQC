@@ -105,7 +105,7 @@ ExampleContent(
 
 `runtime_session(...)` does the same as a context manager, and removes the runtime on exit, including after an error. `keep=True` keeps it for inspection.
 
-**3. Decide the session's options.** `session_options(layout)` is the permission profile (section 4). `effective_session_options(layout, skills, defaults=…)` adds the checklist's defaults, such as `max_turns` (or, for OpenAI, `reasoning_effort`: `low`, `medium`, `high`) from `model-defaults.yaml`. Set `options["model"]` yourself, usually `load_model_defaults(checklist).model_for("openai")`. `run_session(..., provider=...)` picks the runtime: `"openai"` (the default, `mmqc_harness.openai_session`) or `"claude-sdk"` (needs the `claude` extra).
+**3. Decide the session's options.** `session_options(layout)` is the permission profile (section 4). `effective_session_options(layout, skills, defaults=…)` adds the checklist's defaults, such as `max_turns` (or, for OpenAI, `reasoning_effort`: `low`, `medium`, `high`) from `model-defaults.yaml`. Set `options["model"]` yourself, usually `load_model_defaults(checklist).model_for("openai")`. `run_session(..., provider=...)` picks the runtime: `"openai"` (the default, `mmqc_harness.openai_session`) or `"claude-sdk"` (needs the `claude` extra). Pass `provider` even when you pass a `client`: the [document ceiling](#documents) and the web grant ([section 4](#4-containment-what-a-session-can-do)) read it, and without it the session is checked as `openai`.
 
 **4. Run it.** `run_session(layout, options=options)` is a coroutine:
 1. It records a fingerprint of every image it will send, before sending anything.
@@ -166,7 +166,7 @@ Files a check might want but usually does not need (source-data spreadsheets, fo
 
 ## 4. Containment: what a session can do
 
-A session **observes one example and answers**. It changes nothing, fetches nothing, and leaves nothing behind.
+A session **observes one example and answers**. It changes nothing, fetches nothing unless the caller grants the web (below), and leaves nothing behind.
 
 | setting | value | why |
 |---|---|---|
@@ -180,7 +180,22 @@ A session **observes one example and answers**. It changes nothing, fetches noth
 | `env.CLAUDE_CONFIG_DIR` | `<runtime>/agent-home` | the transcript stays inside the runtime |
 | `output_format` | the entry point's schema | the answer is constrained, not requested |
 
-The profile is **not configurable**. A checklist's `model-defaults.yaml` may set the model and session knobs such as `max_turns`, but a key that touches permissions is refused with a warning. A skill's `needs` can only narrow the profile. Widening it is a deliberate change to `runtime.py`, reviewed like one.
+The profile is **not configurable**. A checklist's `model-defaults.yaml` may set the model and session knobs such as `max_turns`, but a key that touches permissions is refused with a warning. A skill's `needs` can only narrow the profile. Widening it is a deliberate change to `runtime.py`, reviewed like one. The one exception is the caller's network grant, below.
+
+**The network, when the caller grants it.** `web=` on `runtime_session` and `assemble_runtime` is the one switch for everything that reaches the network, on `claude-sdk` sessions:
+
+| `web=` | the session gets |
+|---|---|
+| `False` (default) | no network at all |
+| `True` | every network capability: Claude Code's `WebSearch` and `WebFetch`, and Anthropic's PubMed MCP server |
+| a subset, e.g. `("pubmed",)` or `("WebSearch", "WebFetch")` | those only |
+
+The web tools are added to `tools` and `allowed_tools` and dropped from `disallowed_tools`; a granted MCP server goes into `mcp_servers` (`runtime.AGENTIC_MCP_SERVERS`, which a caller chooses from and cannot add to), its tools allowed by `mcp__<name>`. Nothing else in the profile changes, and a checklist's `model-defaults.yaml` can set neither `tools` nor `mcp_servers`. All domains are allowed. PubMed (`https://pubmed.mcp.claude.com/mcp`, no credentials) offers search, metadata, related articles, citation lookup, ID conversion and PMC full text, read-only.
+- **The session decides when to search.** The tools come with their descriptions; the orientation should say what the web is for, and must not say, as the default `CLAUDE.md` does, that `Skill` is the only tool. So `web=True` without `orientation=` is refused.
+- **`WebFetch` does not return the page.** The session writes a URL and a prompt; a small second model reads the page and answers the prompt, and that answer is what the session sees. Skills that need exact text should say what to ask for.
+- **Recorded, not replayable.** Every query, URL and PubMed call is in the audit's `calls` (the `PreToolUse` hook sees them); what came back is not recorded, and a run cannot be replayed. The granted names are under `web` in the audit and in the cache key.
+- **`claude-sdk` only.** `run_session` refuses a grant on any other provider, before anything is sent, so pass `provider="claude-sdk"` even with a `client`.
+- **Egress.** With the grant, text the model writes (a query, a URL) leaves the process. Grant it only for content that may be sent to a search engine.
 
 **Where runtimes go.** Under `parent`, by default the system temp directory. Keep it off synced folders (iCloud, Dropbox, OneDrive and the like), because runtimes hold unpublished figures. Keep it outside any repository that holds skills: the Agent SDK discovers skills from parent directories, and the harness's containment assumes it finds none. The harness does not check either rule itself; mmQC's runner does, with `resolve_agentic_runtime_root`.
 
@@ -193,6 +208,7 @@ The profile is **not configurable**. A checklist's `model-defaults.yaml` may set
 - **`answer`**: the parsed structured result, already valid against the entry point's schema. For `fig-checklist` it is panel-major: `{"outputs": [{"panel_label", "panel_classes", "<check>": {…}, …}]}`.
 - **`trace`** (`SkillTraceRecorder`): `trace.invoked` is the list of skills the session called, in order. The trace is also written to `artifacts/intermediates/skill_trace.json`. A session that answered without invoking its checks shows up here, and nowhere else.
 - **`audit`** (`ToolAuditLog`), also written to `artifacts/intermediates/tool_audit.json`:
+  - `web`: the network capabilities the session was granted (empty for none);
   - `inputs`: the fingerprint of every image and document sent (`kind`, `part`, `source`, `media_type`, `bytes`, `sha256`, and `dimensions` for an image);
   - `usage`: cost in dollars, turns, duration and token counts, from the SDK;
   - `session`: what the SDK reported at start-up, including the tool set it actually granted;
@@ -203,6 +219,7 @@ The profile is **not configurable**. A checklist's `model-defaults.yaml` may set
 **The fingerprint** lets you check later what the model saw without keeping the image: re-convert the source with `figure_image_part` and compare the SHA-256. A mismatch means the source or a library underneath (ImageMagick, the JPEG encoder) has changed. A document is sent unconverted, so its SHA-256 is the PDF file's own.
 
 **Failures.** `run_session` raises `ValueError` when:
+- the layout grants the web and the provider is not `claude-sdk` (checked before anything is sent);
 - a `claude-sdk` session carries a document, and its documents and images together are over `MAX_DOCUMENT_BYTES` (checked before anything is sent; see [Documents](#documents));
 - the session ends without an answer;
 - the answer is not JSON, which is how a model declining to answer within the schema shows up;

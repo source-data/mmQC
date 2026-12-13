@@ -135,6 +135,16 @@ of what a session must record.
 
 **Automatic gate:** the suite passes with all extras installed.
 
+**Decisions:**
+
+- **Gate 0A (Thomas, 2026-12-13):** as recommended. `harness-web-access`
+  merged into `agentic` (merge commit `ca94c9c28`), tagged
+  `mmqc-harness-v0.1.0` for dagskill. `pan-provider-harness` takes the new
+  `agentic` by a merge rather than a rebase, because its commits were
+  already pushed. On the merged tree: 92 harness tests, 976 mmQC tests
+  pass. The three ImageMagick tests in the harness need `MAGICK_HOME` set
+  (Homebrew: `/opt/homebrew`), on every branch.
+
 ---
 
 ## Milestone 1: `Skill` on three SDKs
