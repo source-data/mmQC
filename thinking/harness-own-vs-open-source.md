@@ -1,27 +1,28 @@
 ---
 title: Our own harness, Claude Code, or an open-source one (design note)
 date: 2026-12-13
-tags: [harness, providers, openai, anthropic, gemini, skills, web, pubmed, oss, performance]
+tags: [harness, providers, openai, anthropic, gemini, skills, web, pubmed, oss, inspect, performance]
 status: open
 sources:
   - ../mmqc_harness/docs/skill-invocation.md
   - experiments/exp-07-models.md
   - experiments/exp-11-input-parity.md
-  - experiments/exp-12-providers.md
+  - experiments/exp-12-providers.md (findings on branch exp-12-providers)
   - harness-web-access.md
-  - https://agentskills.io
+  - dagskill: experiments/openai-models/, thinking/log.md (2026-11-08, 2026-12-07)
+  - https://inspect.aisi.org.uk
+  - https://meridianlabs-ai.github.io/inspect_swe
   - https://ai.google.dev/gemini-api/docs/tool-combination
-  - https://ai.google.dev/gemini-api/docs/thought-signatures
   - https://developers.openai.com/api/docs/guides/tools-web-search
-  - https://developers.openai.com/api/docs/guides/tools-connectors-mcp
 ---
 
 # Our own harness, Claude Code, or an open-source one: design note
 
-**Status:** open. Started 2026-12-13 and revised the same day, after Thomas
-set performance as the priority. Nothing is decided and no code has changed.
-This note collects the arguments and the measurements that would settle
-them.
+**Status:** open. Started 2026-12-13 and revised twice that day: once after
+Thomas made performance the priority, then with dagskill's evaluations,
+exp-12's findings and a closer look at Inspect AI. Nothing is decided and no
+code has changed. This note collects the arguments and the measurements that
+would settle them.
 
 **Wiki:** catalog [`index.md`](index.md). Background:
 [skill-invocation.md](../mmqc_harness/docs/skill-invocation.md) (how `Skill`
@@ -39,60 +40,105 @@ From Thomas, 2026-12-13:
   Gemini, but not if it costs performance. Wrapping Claude Code through the
   Agent SDK was an instinct about performance, not a measured choice.
 - **One package, three users:** mmQC's benchmark, dagskill (now focused on
-  peer review), and soda-curation (some checklists in production).
+  peer review, and already built on `mmqc-harness`), and soda-curation (some
+  checklists in production).
 - **All of the tools are in scope:** `Skill`, web search, web fetch and
   PubMed.
 
 ## Three users, two kinds of task
 
-| User | Task | Tools | What performance means | Measured today |
+| User | Task | Tools | What performance means | How it is measured |
 |---|---|---|---|---|
-| mmQC | sealed structured checks on one example | `Skill` | scores against gold (layer S, layers 1 and 2), dispatch, cost | yes: the exp series |
+| mmQC | sealed structured checks on one example | `Skill` | scores against gold (layer S, layers 1 and 2), dispatch, cost | the exp series |
 | soda-curation | the same checks, in production | `Skill`; perhaps web later (for example [ref-checklist](ref-checklist-design.md)) | the same scores, plus cost, latency and reliability | through mmQC ([exp-11](experiments/exp-11-input-parity.md): production's input scores as well as the benchmark's) |
-| dagskill | open-ended peer review of a manuscript | `Skill`, web search, web fetch, PubMed | the quality of the review | **no evaluation yet**, as far as this note knows |
+| dagskill | open-ended peer review of a preprint | `Skill`, web search, web fetch, PubMed | the quality of the review | the review's major points matched against the referees' (recall, precision, F1, lenient and strict; leave one referee out), a review judge reading the paper (an exploration), and Thomas's pair verification of the measure |
 
 The two kinds of task ask different things of a harness:
 
 - **A structured check** is short, has one tool and ends in a schema. What
   matters is that the model invokes every skill it should and answers
   within the schema.
-- **A review** is long, uses many tools and reads a lot. What matters is
-  how searches and fetched pages are handled and how the context is managed
-  over many turns.
+- **A review** is long, uses many tools and reads a whole paper. What
+  matters is how searches and fetched pages are handled and how the context
+  is managed over many turns.
 
 The best harness may not be the same for both.
 
-## What we know about performance today
+## What the comparisons so far show
 
-**On checklists, dispatch is performance.** Sessions that invoke every check
-score near the ceiling; the losses come from sessions that skip checks.
+Two comparisons have been run. In both, the provider and the harness changed
+together: Claude ran on Claude Code, GPT on our own loop. Neither can say
+which of the two made the difference. Thomas's caveat on the second applies
+to both: information, not ground truth.
 
-- [exp-07](experiments/exp-07-models.md), Claude Code, all eleven checks:
-  sessions that invoked all eleven were 174/185 on Opus 5.5, 168/185 on
-  Sonnet 5.5 and 156/184 on Haiku 5.5. Haiku's layer S is 0.966 overall
-  and 0.993 on complete sessions. Its "deficit is mostly dispatch, not
-  judgement". The new failure in every model was invoking the first check,
-  then answering the other ten without them.
-- [exp-11](experiments/exp-11-input-parity.md), Sonnet 5.5 on Claude Code:
-  the difference between its two arms "is dispatch, not images"; complete
-  sessions are level.
-- **On OpenAI, through our own loop, dispatch was 100%** (Thomas, from the
-  provider comparison; [exp-12](experiments/exp-12-providers.md)'s findings
-  are not written up yet).
+### Checklists: exp-12
 
-So on checklists the one measured weakness is partial dispatch, and it
-appears on Claude Code. Section 6 of skill-invocation.md lists what differs
-between the two routes besides the model: the `Skill` description, which on
-Claude Code says to call a skill "when the task at hand is one a listed skill
-covers"; where the catalogue and `CLAUDE.md` sit; and how the body is
-delivered. This does not prove the harness is at fault, because the model
-differs too. But **nothing measured so far shows Claude Code's harness
-helping on checklists**, and the gap it may cause costs score.
+From [exp-12](experiments/exp-12-providers.md)'s findings on branch
+`exp-12-providers` (interim, three replicates, 2026-12-08; not on
+`agentic-openai`): six models, all eleven checks, 37 figures.
 
-**On reviews, nothing is measured.** The case for Claude Code there rests on
-what [harness-web-access.md](harness-web-access.md) (decision 1) assumed:
-the model is trained on Claude Code's `WebSearch` and `WebFetch`, and those
-tools are tuned. That is plausible but not tested for peer review.
+- **Dispatch of all eleven checks:** the OpenAI models 111/111 in all nine
+  of their arms (three models at low, medium and high effort). Claude at
+  low, medium and high effort: Opus 1, 105 and 109 of 111; Sonnet 58, 101
+  and 110; Haiku 76, 84 and 91. Opus at low effort invoked no check in 110
+  of 111 sessions and answered directly.
+- **Scores:** no best model. At medium effort the preregistered rule gives
+  a top set of {GPT-6 Luna, Opus 5.5, Sonnet 5.5}, undecided between them.
+  Over all 18 arms, the best configurations are equivalent within ±0.02 on
+  layer S and layer 1: Terra at low effort, Luna at every effort, and Opus
+  at medium and high.
+- **Cost per figure at medium effort:** Luna $0.005, Terra $0.060, Sol
+  $0.156; Haiku $0.016, Sonnet $0.154, Opus $0.338 (Claude's from the CLI's
+  estimates, OpenAI's from API usage at list price).
+
+Earlier, on Claude Code alone, [exp-07](experiments/exp-07-models.md) and
+[exp-11](experiments/exp-11-input-parity.md) found that sessions invoking
+every check score near the ceiling, and that the losses come from sessions
+that skip checks: Haiku's "deficit is mostly dispatch, not judgement".
+
+**Reading.** Perfect dispatch on OpenAI does not give a higher score than
+Claude's best arms. When Claude dispatches, its judgement makes up the
+difference. But Claude's dispatch depends on effort and is never complete,
+and on this task the cheapest OpenAI model is as good as the best Claude
+arms at a thirtieth of Sonnet's cost. Whether Claude's partial dispatch
+comes from the model or from Claude Code's `Skill` (sections 6 and 7) is
+open.
+
+### Reviews: dagskill's `openai-models`
+
+dagskill, `experiments/openai-models/`, 2026-12-07, exploratory. Sonnet 5.5
+on Claude Code against `gpt-6.2-astra` and `gpt-6.2-sol` on our OpenAI
+loop. Skill set 0, the 40 held-out preprints, effort high.
+
+- **Matched against referees:** Astra − Sonnet, F1 lenient −0.107 (worse),
+  strict −0.025 (inconclusive); Sol − Sonnet, lenient −0.064 (worse),
+  strict −0.013 (equivalent). Recall is worse for both; strict precision is
+  about 0.04 to 0.05 higher. Leave one referee out, F1 lenient: referees
+  0.33, Sonnet 0.60, Astra 0.51, Sol 0.53.
+- **The reviews differ in length:** about 1,200 words and 7 major points on
+  OpenAI, against 3,900 words and 11 on Sonnet.
+- **Dispatch was not the problem:** all 14 skills in 79 of 80 OpenAI
+  sessions. No refusals.
+- **The two models agree:** 99 to 100% of the OpenAI models' points are
+  also in Sonnet's review.
+- **Skills rewritten by Astra** for Astra (`rc-v2-dag-astra-1`) did not
+  improve its scores.
+- **Cost per session:** Astra about $1.20, Sol $0.32, Sonnet $0.57.
+
+**What else differed besides the provider:** the harness; the orientation
+(Sonnet ran with v4 and PubMed available, though it made no PubMed call;
+OpenAI with `v6-no-tools` and no network); and the skills and review format,
+which were developed on Claude. Review length moves recall by itself.
+
+**Reading.** On reviews the evidence leans towards Claude on Claude Code,
+mostly through recall. It cannot tell whether the model, Claude Code or the
+length of the reviews is responsible.
+
+### The arm both comparisons lack
+
+In both, the missing arm is **Claude on our own loop** (or, the other way
+round, GPT on Claude Code). Without it, "Claude Code performs better" and
+"Claude performs better" cannot be told apart.
 
 ## Where a harness's performance comes from
 
@@ -100,9 +146,10 @@ tools are tuned. That is plausible but not tested for peer review.
 |---|---|---|
 | Tool design | Claude Code's `Skill`, `WebSearch` and `WebFetch`, with descriptions we cannot see | ours for `Skill`; the vendor's own hosted tools for search, fetch and MCP (next section) |
 | System prompt | Claude Code's, written for coding, with our `CLAUDE.md` added as a user-side reminder | only ours, written for the task |
-| How the answer is enforced | a `StructuredOutput` tool the SDK adds ([harness-web-access.md](harness-web-access.md), live check) | the API's own structured output (`output_config.format`, `text.format` strict, a Gemini response schema) |
+| How the answer is enforced | a `StructuredOutput` tool the SDK adds; exp-07 and exp-12 lost Haiku sessions that answered in prose instead | the API's own structured output (`output_config.format`, `text.format` strict, a Gemini response schema) |
 | Context over long sessions | Claude Code's: `WebFetch` returns a small model's answer about a page, not the page; tool results are truncated; compaction | ours to build, or the vendor's server-side features (Anthropic's web tools filter results with code before they reach the context) |
-| Robustness | the CLI's retries; but it silently strips inline PDFs over about 19 MB ([harness-pdf-file-id.md](harness-pdf-file-id.md)) | ours: retries, rate limits, server-side model fallback on Anthropic, PDFs by Files API |
+| Robustness | the CLI's retries; it silently strips inline PDFs over about 19 MB ([harness-pdf-file-id.md](harness-pdf-file-id.md)) | ours: retries, rate limits, server-side model fallback on Anthropic, PDFs through the Files API |
+| Where it can run | also on Amazon Bedrock with European inference profiles, except `WebSearch` (dagskill, 2026-11-08) | the hosted tools need the vendor's own API: not on Bedrock |
 | Changes over time | Anthropic tunes it with each CLI release; we pin to control drift (2.1.294 to 2.1.346 during this work) | only what we change |
 
 ## Web search, web fetch and PubMed on each route
@@ -113,24 +160,26 @@ offers hosted tools of its own, which the vendor runs.
 | | Claude Code | Anthropic Messages API | OpenAI Responses API | Gemini API |
 |---|---|---|---|---|
 | `Skill` | built in; not our description | our function tool | our function tool (today) | our function tool |
-| Web search | `WebSearch`, run by Anthropic, $10 per 1,000 searches | `web_search_20260318`, server-side, with dynamic filtering | hosted `web_search` | `google_search`; combined with function tools only on Gemini 3, in Preview |
-| Web fetch | `WebFetch`: fetched from our machine; a small second model answers a prompt about the page; the session sees only that answer | `web_fetch_20260318`: full page text fetched server-side; Claude can filter it with code before it reaches the context | no separate fetch tool; `web_search` reports `open_page` and `find_in_page` actions (docs disagree on whether outside Deep Research) | `url_context` (listed as combinable with function tools on Gemini 3) |
+| Web search | `WebSearch`, run by Anthropic, $10 per 1,000 searches; permission rules cannot block domains | `web_search_20260318`, server-side, dynamic filtering; allowed and blocked domain lists | hosted `web_search`; an allowed-domains filter (to confirm) | `google_search`; combined with function tools only on Gemini 3, in Preview |
+| Web fetch | `WebFetch`: fetched from our machine; a small second model answers a prompt about the page; the session sees only that answer | `web_fetch_20260318`: the full page fetched server-side; Claude can filter it with code before it reaches the context | no separate fetch tool; `web_search` reports `open_page` and `find_in_page` actions (docs disagree on whether outside Deep Research) | `url_context` (listed as combinable with function tools on Gemini 3) |
 | PubMed | Anthropic's PubMed MCP server, through the CLI (checked live, 2026-11-30) | MCP connector (beta `mcp-client-2025-11-20`); Anthropic connects to the server | remote MCP tool (`type: "mcp"`, `server_url`); not tried with Anthropic's PubMed server, whose terms for other vendors are unknown | an MCP client in our loop, or a PubMed tool of our own over NCBI's E-utilities |
 | Structured answer | `StructuredOutput` tool | `output_config.format` | `text.format`, strict | response schema |
 
 What this shows:
 
-- **Search** is a hosted, vendor-run tool on every route.
+- **Search** is a hosted, vendor-run tool on every route. Domain blocking
+  is possible on the APIs' tools and not on Claude Code's `WebSearch`.
+  dagskill wanted it for its review dialogue tool, which therefore uses a
+  search function of its own (2026-11-08), and monitors leakage in its
+  knowledge-search arm instead (2026-12-10).
 - **Fetch differs the most.** Claude Code fetches from our machine and
-  summarizes with a second model. Anthropic's API fetches server-side,
-  returns the page and lets Claude filter it with code. OpenAI has no
-  separate fetch tool. Which works better for a reviewer reading
-  publisher pages (the 2026-11-30 check hit a 403 at science.org) has to be
-  measured; it may differ between our machine and the vendor's servers.
+  summarizes with a second model. Anthropic's API fetches server-side and
+  returns the page. OpenAI has no separate fetch tool. Which works better
+  on publisher pages (the 2026-11-30 check hit a 403 at science.org) has to
+  be measured.
 - **PubMed** is an MCP server. Anthropic's API and OpenAI's can both
-  connect to remote MCP servers server-side. Whether Anthropic's hosted
-  server may be used from other vendors needs checking. A small PubMed
-  tool of our own on E-utilities would work everywhere.
+  connect to remote MCP servers server-side. A small PubMed tool of our own
+  on E-utilities would work everywhere, Bedrock included.
 - **None of these is replayable** on any route, Claude Code included
   (harness-web-access.md, Known limits).
 
@@ -155,7 +204,7 @@ measured.
 | B | Our own loop on every vendor's own SDK | ours | ours | each vendor's hosted tools; MCP server-side where offered |
 | B+ | B, with Claude Code kept as a second backend, chosen per task by measurement | ours or Claude Code | as B, or Claude Code's | as B, or Claude Code's |
 | C | An agent framework (Pydantic AI, OpenAI Agents SDK, Google ADK, LangChain Deep Agents, Microsoft Agent Framework) | the framework | the framework's, or ours as a function tool | passed through, or the framework's |
-| D | Inspect AI as the runner around any of the above | Inspect | — | — |
+| D | Inspect AI as the host: our agent on its native providers, and Claude Code, Codex CLI or Gemini CLI as agents beside it (next section) | ours, Inspect's `react()`, or a vendor CLI | ours as an Inspect tool, or Inspect's `skill()` | Inspect's `web_search()` (each vendor's own search) and its MCP support |
 | E | Our loop on a translation library (LiteLLM, any-llm) | ours | ours | whatever the library translates |
 | F | Each vendor's own agent harness (Claude Agent SDK, OpenAI's Codex, Gemini CLI), or Anthropic's hosted Managed Agents | the vendor's | the vendor's | the vendor's |
 
@@ -174,42 +223,104 @@ third-party reports of each breaking. We have seen what a silent difference
 between provider paths does
 ([openai-agentic-structured-output.md](openai-agentic-structured-output.md)):
 it made every comparison across providers uninterpretable. E is out for the
-measured path.
+measured path. (dagskill already has a small translation of this kind,
+`dagskill.openai_calls`, for its single calls: Messages requests sent to the
+Responses API. A pan-provider package could own single calls too.)
+
+## Inspect AI
+
+Inspect (UK AI Security Institute) was set aside in the first draft as "a
+runner around the harness". It covers more than that now. From its docs
+and inspect_swe's, read through search on 2026-12-13; nothing was tried:
+
+- **Native providers:** OpenAI, Anthropic, Google and others through its own
+  adapters, not through LiteLLM.
+- **Agents:** a general `react()` agent, described as a baseline, and
+  custom agents we write ourselves.
+- **Tools:** a `skill()` tool for Agent Skills (it copies skill files into
+  a sandbox directory), a `web_search()` that uses each vendor's own search
+  (on Claude 4.6 and later, Anthropic's dynamic-filtering web search and web
+  fetch), and MCP servers attached to an agent with `mcp_tools()`.
+- **inspect_swe:** Claude Code (`claude_code()`), Codex CLI (`codex_cli()`)
+  and Gemini CLI (`gemini_cli()`) as Inspect agents. Each runs in an Inspect
+  sandbox, and its model calls are proxied back through Inspect's model
+  provider.
+- **Evaluation machinery:** logs of every message, a log viewer, scorers,
+  epochs (our replicates), parallel runs.
+
+**Why it matters here.** Inspect could hold every arm of the comparison
+this note needs in one place, with one log format:
+
+- Claude Code as an agent (option A's Claude side);
+- our own loop with our `Skill` on each native provider (option B);
+- the vendors' hosted search and MCP for PubMed.
+
+Because inspect_swe proxies a CLI's model calls through Inspect's provider,
+Claude Code could in principle run on a GPT model and our loop on Claude.
+That would be the full two-by-two of harness and model that both
+comparisons above lack. Whether Claude Code works well on another vendor's
+model through the bridge is unknown.
+
+**What has to be checked before relying on it:**
+
+- that its message representation keeps each vendor's state: Anthropic
+  thinking blocks, OpenAI encrypted reasoning with nothing stored, Gemini
+  thought signatures. Inspect translates between its own messages and each
+  vendor's, so the concern about option E applies to it as well, although
+  its adapters are native;
+- that our `Skill` can be a plain Inspect tool whose output we place
+  ourselves, inside the `tool_result` or after it;
+- that strict structured output is supported on each provider;
+- that an agent can run outside an evaluation, as soda-curation needs in
+  production, and what the dependency costs there;
+- that inspect_swe's sandbox (Docker or similar) is acceptable for Claude
+  Code runs, and what it changes compared with our current containment.
+
+**Two roles to keep apart:** Inspect as the host of the agents (option D)
+and Inspect as the runner of experiments (logging, replicates, scoring).
+The second is useful even if the first is rejected, as
+[evaluation-json-vs-open-source.md](evaluation-json-vs-open-source.md)
+already suggested.
 
 ## Arguments, by what they do to performance
 
-### For our own loop (B, B+)
+### For our own loop (B, B+, or inside Inspect)
 
-- **The measured weakness is ours to fix.** Partial dispatch on Claude may
-  come from Claude Code's `Skill` description and delivery (sections 6 and
-  7). We can change ours and measure the effect; we cannot change Claude
-  Code's.
+- **The weaknesses measured on Claude Code are ours to fix:** partial
+  dispatch that depends on effort, and sessions that answer in prose
+  instead of the `StructuredOutput` tool. We can change our `Skill` and use
+  native structured output; we cannot change Claude Code.
 - **Each adapter can follow its vendor's advice.** For performance, the
   Anthropic adapter delivers a skill body the way Anthropic recommends
   (after the `tool_result`, section 5), and the OpenAI adapter the way that
   works there. Byte-identical delivery becomes an arm for the paper rather
   than the default. As with every default instruction, the switch is made
   through an experiment arm.
-- **The vendors' hosted tools are available,** as the table above shows.
-  Anthropic's server-side fetch returns the page itself, not a second
-  model's summary, which matters when a review needs an exact title or
-  quotation (harness-web-access.md, "What dagskill has to do", item 3).
-- **Native structured output** instead of an extra tool call.
+- **The vendors' hosted tools are available,** with domain lists, and
+  Anthropic's fetch returns the page itself rather than a second model's
+  summary, which matters when a review needs an exact title or quotation
+  (harness-web-access.md, "What dagskill has to do", item 3).
 - **No CLI failures:** the PDF strip, a ~200 MB bundled binary in
   soda-curation's production install, CLI updates we have to pin against.
 - **A prompt written for the task,** not a coding agent's.
-- **Three providers, side by side,** once the adapters exist.
+- **Three providers side by side,** and on checklists the cheapest models
+  already match the best (exp-12).
 
 ### For keeping Claude Code (A, B+)
 
+- **The one review comparison favours it** (dagskill's `openai-models`),
+  though with the model, orientation and review length confounded.
 - **Anthropic tunes it continuously** for long, tool-heavy sessions:
   context management, tool-result truncation, `WebFetch`'s summaries that
   keep pages out of the context. A review is that kind of session.
 - **The model may be trained on its tool forms** (harness-web-access.md,
-  decision 1). For `Skill` on checklists, the evidence so far does not show
-  that helping. For web tools on reviews, it is untested.
-- **No loop to maintain on the Claude side,** and new Claude Code features
-  arrive without our work.
+  decision 1).
+- **It runs on Bedrock with European inference profiles,** which the APIs'
+  hosted tools do not. That may matter for confidential manuscripts.
+- **dagskill's tool work is built on it:** the review dialogue tool (decided
+  2026-11-08: "the Agent SDK, opened step by step, as in mmQC") and the
+  knowledge-search and search-how experiments of 2026-12-10 to 12.
+  Moving would mean running those again.
 - **Continuity:** past `claude-sdk` runs stay comparable, and the backend is
   needed to reproduce them anyway.
 
@@ -221,23 +332,21 @@ measured path.
 - **Context management for long reviews is real work** if the vendors'
   server-side features are not enough.
 - **Retries, rate limits, caching and PDF handling** per vendor are ours.
+- **The hosted tools tie us to each vendor's own API,** not Bedrock.
 
 ### Against keeping Claude Code
 
 - **We cannot see or change** its system prompt, its tool descriptions or
   how it delivers a skill body.
-- **Claude only:** no side-by-side comparison on the same harness.
-- **Its failures are ours too:** partial dispatch (possibly), the PDF strip
-  (certainly).
+- **Claude only,** unless run through Inspect's bridge.
+- **Its failures are ours too:** partial dispatch (possibly), prose answers
+  outside `StructuredOutput`, the PDF strip (certainly), no domain blocking
+  for `WebSearch`.
 
-### Open-source frameworks (C, D)
+### Other open-source frameworks (C)
 
 They offer adapters for many vendors, someone else following API changes,
-and tracing integrations (we already use Langfuse). Inspect AI is built for
-evaluations and was already suggested as an outer runner
-([evaluation-json-vs-open-source.md](evaluation-json-vs-open-source.md)).
-
-But they do not help where performance is decided here. Each brings its own
+and tracing integrations (we already use Langfuse). But each brings its own
 skill mechanism. From a search on 2026-12-13 (read through search summaries;
 none was tried):
 
@@ -253,16 +362,12 @@ none was tried):
 
 Agent Skills is an open standard for the file format, not for how a model
 calls a skill. Each row would replace Claude Code's confound with the
-framework's. For web tools, a framework passes the vendor's hosted tools
-through or offers its own, so it adds nothing there either.
-
-If a framework is used at all, it is for the loop and the adapters, with
-`Skill` written by us as a plain function tool. Pydantic AI is the one worth
-a spike: it has native adapters per vendor, and its `ToolReturn.content`
-sends content "as a separate user message (rather than in the tool result)",
-which may give Anthropic's recommended delivery. Its ordering with other
-tool results is not documented (issue #2500 reports a wrong order in one
-case).
+framework's. If a framework is used at all, `Skill` is written by us as a
+plain function tool. Among these, Pydantic AI is the one worth a look after
+Inspect: native adapters per vendor, and a `ToolReturn.content` that sends
+content "as a separate user message (rather than in the tool result)",
+which may give Anthropic's recommended delivery (ordering with other tool
+results undocumented; issue #2500).
 
 ## Gemini, if we add it
 
@@ -287,56 +392,62 @@ Not a decision.
 
 1. **Decide by measurement, per kind of task.** Keep one package and one
    contract with several backends (B+). Each user's default backend is the
-   one that measures best on its task.
-2. **Build the Anthropic Messages backend first:** our `Skill`, delivered as
-   Anthropic recommends; `web_search` and `web_fetch` as server tools;
-   PubMed through the MCP connector; native structured output. It tests the
-   instinct directly, on the same model.
-3. **Then OpenAI's hosted web tools and MCP** in the existing loop. Gemini
-   after that.
-4. **No translation layer** on the measured path. **A framework** only if
-   the adapters prove costly, Pydantic AI first.
-5. **Keep `claude-sdk`** for reproducing past runs, and as the review
-   backend if it wins there.
+   one that measures best on its task, using the measures each already has.
+2. **Run the missing arm first: Claude on our own loop.** An Anthropic
+   Messages backend with our `Skill` (delivered as Anthropic recommends),
+   `web_search` and `web_fetch` as server tools, PubMed through the MCP
+   connector, and native structured output. It tests the instinct directly,
+   on the same model.
+3. **Spike Inspect AI as the place to run all arms**, before writing much
+   of our own: if it preserves each vendor's state and lets us own `Skill`,
+   it gives native adapters, vendor search, MCP, Claude Code beside our loop,
+   and the two-by-two of harness and model. If not, write the adapters on
+   the vendors' own SDKs behind our contract.
+4. **No translation layer** on the measured path.
+5. **Keep `claude-sdk`** for reproducing past runs, and as dagskill's backend
+   if it wins on reviews.
 
 ## What would settle it
 
-1. **Checklists:** `claude-sdk` against the Anthropic backend on Sonnet 5.5
-   (production's model), exp-07's configuration and gold, dispatch first,
-   then layer S, layers 1 and 2, cost and time. Two Anthropic-backend arms:
-   the body inside the `tool_result`, and after it. This is also the
-   experiment in skill-invocation.md section 7. It would be preregistered as
-   an `exp-NN`.
-2. **Reviews:** first an evaluation for dagskill. Without one, any claim
-   about review performance remains an instinct. Options: blind pairwise
-   preference by an editor, an LLM judge checked against editors on a few
-   manuscripts, or checkable sub-tasks (did it find the key related papers,
-   were its citations real). Then `claude-sdk` against the Anthropic backend
-   with web tools, on the same manuscripts, counting searches, fetches,
-   failed fetches and cost.
+1. **Checklists:** `claude-sdk` against Claude on our own loop, Sonnet 5.5
+   (production's model), exp-12's configuration and gold, at medium and low
+   effort (where Claude Code's dispatch fails most). Dispatch first, then
+   layer S, layers 1 and 2, cost and time. Two arms on our loop: the skill
+   body inside the `tool_result`, and after it (skill-invocation.md
+   section 7). Preregistered as an `exp-NN`.
+2. **Reviews:** dagskill's `openai-models` design with the missing arm:
+   Sonnet 5.5 on our loop, the same orientation as the Claude Code arm (one
+   orientation for every arm), the same skill set and held-out 40, scored
+   with dagskill's matching against referees and, if ready, the review
+   judge. Report review length beside F1, since length moves recall.
 3. **Fetch head to head:** the same list of publisher, preprint and database
    URLs through Claude Code's `WebFetch` and through the API's `web_fetch`.
    Count pages read, 403s and whether exact titles survive.
-4. **Then side by side across vendors** (OpenAI, then Gemini) on whichever
-   backend design won.
+4. **The other half of the two-by-two,** if Inspect's bridge allows: GPT on
+   Claude Code.
+5. **Then side by side across vendors** (OpenAI, then Gemini) on whichever
+   design won.
 
 Outcomes:
 
-- **Our backend is at least as good on both tasks:** our own harness
+- **Our loop is at least as good on both tasks:** our own harness
   everywhere, with three providers side by side for free.
 - **Claude Code wins on reviews only:** B+, with Claude Code as dagskill's
   backend and our loop for checks.
-- **Claude Code wins on checks:** find out why before anything else; it
-  would contradict the dispatch evidence.
+- **Claude Code wins on checks:** find out why before anything else.
 
 ## Open questions
 
-- **How do we measure a review's quality?** Who judges, on which
-  manuscripts? This blocks every performance claim for dagskill.
+- Which of dagskill's measures decides between harnesses: lenient or strict
+  F1, the judge, or Thomas's reading? And how is review length handled?
+- Must confidential manuscripts run on Bedrock in the EU? If so, the APIs'
+  hosted tools are out for them, and Claude Code or our own tools
+  (PubMed on E-utilities, a search function) are what remains.
 - Do cost and latency count as performance for soda-curation, and with what
-  weight against accuracy?
+  weight? On checklists, exp-12 puts Luna level with Sonnet at a thirtieth
+  of the cost.
 - Will production checklists need web access (for example the reference
-  checklist)? If so, soda-curation needs the web tools as well.
+  checklist)?
 - May Anthropic's PubMed MCP server be used from OpenAI and Gemini, or do we
   write our own PubMed tool?
 - Is Gemini needed for the paper, for production, or only for breadth?
@@ -347,30 +458,41 @@ Outcomes:
 
 - In this repo: [skill-invocation.md](../mmqc_harness/docs/skill-invocation.md);
   [exp-07](experiments/exp-07-models.md), [exp-11](experiments/exp-11-input-parity.md),
-  [exp-12](experiments/exp-12-providers.md);
+  [exp-12](experiments/exp-12-providers.md) (findings on branch
+  `exp-12-providers`, commits `335413a89` and `3661a2c6e`);
   [harness-web-access.md](harness-web-access.md);
   [harness-pdf-file-id.md](harness-pdf-file-id.md).
+- dagskill: `experiments/openai-models/` (`run.py`, `analysis.ipynb`,
+  `agreement.py`, `astra-l1.ipynb`); `thinking/log.md`, entries of
+  2026-11-08 (Agent SDK, Bedrock, own search tool) and 2026-12-07 (OpenAI
+  models, reference set); `thinking/experiments/exploration-review-judge.md`;
+  `thinking/checking-the-measure.md`.
 - Anthropic server tools and MCP connector: the Claude API guide bundled with
-  Claude Code 2.1.346 (`shared/tool-use-concepts.md`, "Server-Side Tools: Web
-  Search and Web Fetch" and "MCP Connector (Beta)"); [web fetch tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool).
+  Claude Code 2.1.346 (`shared/tool-use-concepts.md`); [web fetch tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool).
 - Claude Code's `WebFetch` internals (third-party analysis; Claude Code's
   source is not public): [Inside Claude Code's web tools](https://mikhail.io/2025/10/claude-code-web-tools/).
 - OpenAI: [web search](https://developers.openai.com/api/docs/guides/tools-web-search);
   [MCP servers](https://developers.openai.com/api/docs/guides/tools-connectors-mcp);
-  Azure's page describing `open_page` and `find_in_page` as Deep Research only:
   [web search (Microsoft Foundry)](https://learn.microsoft.com/azure/foundry/openai/how-to/web-search).
 - Gemini: [combining built-in tools and function calling](https://ai.google.dev/gemini-api/docs/tool-combination);
   [thought signatures](https://ai.google.dev/gemini-api/docs/thought-signatures).
+- Inspect AI: [standard tools (`web_search()`)](https://inspect.aisi.org.uk/tools-standard.html);
+  [MCP](https://inspect.aisi.org.uk/tools-mcp.html);
+  [ReAct agent](https://inspect.aisi.org.uk/react-agent.html);
+  [agent bridge](https://inspect.aisi.org.uk/agent-bridge.html);
+  [`inspect_ai.tool` reference (`skill()`)](https://inspect.aisi.org.uk/reference/inspect_ai.tool.html);
+  [inspect_swe](https://meridianlabs-ai.github.io/inspect_swe),
+  [its Claude Code agent](https://meridianlabs-ai.github.io/inspect_swe/claude_code.html),
+  [changelog](https://meridianlabs-ai.github.io/inspect_swe/CHANGELOG.html).
 - Agent Skills: [agentskills.io](https://agentskills.io);
   [Anthropic, donating Agent Skills to the Agentic AI Foundation](https://www.anthropic.com/news/donating-agent-skills-to-the-agentic-ai-foundation).
-- Frameworks: [Pydantic AI Harness, Skills](https://pydantic.dev/docs/ai/harness/skills/);
+- Other frameworks: [Pydantic AI Harness, Skills](https://pydantic.dev/docs/ai/harness/skills/);
   [Pydantic AI, `ToolReturn`](https://pydantic.dev/docs/ai/tools-toolsets/tools-advanced/);
   [pydantic-ai #2500](https://github.com/pydantic/pydantic-ai/issues/2500);
   [pydantic-ai-skills](https://pypi.org/project/pydantic-ai-skills/);
   [Google ADK, skills](https://adk.dev/skills/);
   [LangChain Deep Agents, skills](https://docs.langchain.com/oss/python/deepagents/skills);
   [Microsoft Agent Framework, skills](https://learn.microsoft.com/agent-framework/agents/skills);
-  [Inspect AI, `inspect_ai.tool`](https://inspect.aisi.org.uk/reference/inspect_ai.tool.html);
   [OpenAI Agents SDK, LiteLLM models](https://openai.github.io/openai-agents-python/models/litellm).
 - Translation layers: LiteLLM [reasoning content](https://docs.litellm.ai/docs/reasoning_content),
   [Gemini 3 support](https://docs.litellm.ai/blog/gemini_3),
