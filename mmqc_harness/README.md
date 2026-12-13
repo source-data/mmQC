@@ -2,7 +2,7 @@
 
 Run a structured quality-control checklist on one example — a figure and its caption, a manuscript — in a sealed Claude agent session, exactly as [mmQC](https://github.com/source-data/mmQC) benchmarks it.
 
-![mmQC publishes a production checklist to Langfuse; an application pulls a verified local copy with mmqc-skills; per figure, the figure is converted once, a throwaway runtime holds the closure of skills and a sealed agent session with only the Skill tool, and run_session returns the validated answer, the skill trace and an audit with cost and image fingerprints; the runtime is then deleted](docs/harness-overview.svg)
+![mmQC publishes a production checklist to Langfuse; an application pulls a verified local copy with mmqc-skills; per example, a figure is converted once or a manuscript PDF is sent as the file itself, a throwaway runtime holds the closure of skills and a sealed agent session with the Skill tool and no network unless web= grants WebSearch, WebFetch and PubMed, and run_session returns the validated answer, the skill trace and an audit with cost, the web granted and the fingerprint of each image and PDF; the runtime is then deleted](docs/harness-overview.svg)
 
 **Documentation:** this README is the quick start. The [guide](docs/guide.md) explains concepts, the life of a session, containment, results, publishing, and the API. [Integrating into soda-curation](docs/soda-curation-integration.md) is the brief for the production application. [`examples/run_figure_checklist.py`](examples/run_figure_checklist.py) runs the whole path on one figure, with `--mock` for a run without a model.
 
