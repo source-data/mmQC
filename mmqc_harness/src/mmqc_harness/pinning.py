@@ -69,9 +69,11 @@ _PROFILE_OWNED_OPTIONS = (
     "allowed_tools",
     "cwd",
     "disallowed_tools",
+    "mcp_servers",
     "permission_mode",
     "setting_sources",
     "skills",
+    "tools",
 )
 
 

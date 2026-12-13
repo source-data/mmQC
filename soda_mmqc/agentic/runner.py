@@ -503,6 +503,7 @@ def run_check_live(
                             approver=approver,
                             options=options,
                             client=client,
+                            provider=provider,
                         )
                     )
                     # The file-production contract is gone with the write
