@@ -152,8 +152,10 @@ place.
   coding. Our tasks are review and quality control. Each vendor's general
   agent SDK is the better match. For Claude the two are the same harness.
 - **Caveat from exp-12:** on a sealed one-tool checklist, GPT on our own
-  loop dispatched every check and scored level with Claude. So our loop
-  stays available as a host while the Agents SDK host is built.
+  loop dispatched every check and scored level with Claude. The Agents SDK
+  host keeps that mechanism (our `Skill` tool); the loop itself is retired
+  once the Agents SDK host works (Thomas, 2026-12-13), and a tag keeps it
+  for reproducing earlier runs.
 
 ## The three SDKs
 
@@ -300,8 +302,9 @@ Its parts:
 6. **Platform configuration:** Anthropic's API or Bedrock for Claude;
    OpenAI's standard or EU endpoint; AI Studio or Vertex AI for Gemini.
 
-The current OpenAI loop stays as a host, for continuity and for a later
-comparison with the Agents SDK.
+Providers: `claude-sdk`, `openai-sdk`, `google-sdk` (Thomas, 2026-12-13).
+Our current OpenAI loop (`openai`) is not carried forward: frozen, then
+removed once `openai-sdk` works, with a tag for reproducing earlier runs.
 
 ### Confinement as capabilities
 
@@ -489,22 +492,20 @@ at the trace; findings recorded, not scored.
 
 **Infrastructure, in order:**
 
-1. **The host interface:** what every host takes (runtime, content,
-   contract, granted servers, platform) and returns (answer, trace, usage),
-   with validation, trace and audit shared. The two current hosts fitted to
-   it first.
+1. **`Skill` and structured output on the three SDKs,** written directly
+   against the shape they share (runtime, content, contract in; answer,
+   trace, usage out), with validation, trace and audit shared; not a refit
+   of the two current hosts first (Thomas, 2026-12-13).
 2. **The runtime manager:** per-vendor layouts of the skill closure and
    orientation; confinement as capabilities, enforced and tested per host.
 3. **The PubMed MCP server:** E-utilities with an API key, date limits,
    recorded results; production needs it (Direction, point 8).
 4. **The web MCP server:** fetch first; search once the Google product is
    chosen.
-5. **The OpenAI and Google hosts,** from what the pre-explorations show.
-6. **EU platforms:** Bedrock, OpenAI's EU project, Vertex AI, as accounts
+5. **EU platforms:** Bedrock, OpenAI's EU project, Vertex AI, as accounts
    become available.
 
-**Comparisons, later,** once the hosts are stable: our OpenAI loop against
-the Agents SDK; the Agents SDK with our `Skill` tool against harness mode;
+**Comparisons, later,** once the hosts are stable: the Agents SDK with our `Skill` tool against harness mode;
 our PubMed server against Anthropic's; fetch tools head to
 head; the three systems side by side; Neon on Antigravity CLI against Neon
 on ADK. They inform choices but are not robust enough to decide the
@@ -514,7 +515,7 @@ infrastructure.
 
 | | Option | Why set aside |
 |---|---|---|
-| A | As before: Claude Code for Claude, our own loop for OpenAI | our OpenAI loop kept as a host for continuity and a later comparison |
+| A | As before: Claude Code for Claude, our own loop for OpenAI | our loop's `Skill` mechanism moves into the Agents SDK host; the loop itself is retired, kept at a tag |
 | B, B+ | One loop of our own on every vendor's SDK, with Claude Code as a second backend | puts our harness between each model and the one it is tuned for; the main argument was comparability, now secondary |
 | C | A framework (Pydantic AI, Microsoft Agent Framework, LangChain Deep Agents) | each brings its own skill mechanism and its own harness, tuned for no model |
 | D | Inspect AI as host (native providers, `web_search()`, MCP, `skill()`, Claude Code and Codex through inspect_swe) | a harness of its own around each model; still useful as an experiment runner (logs, replicates, scoring), as [evaluation-json-vs-open-source.md](evaluation-json-vs-open-source.md) suggested |
