@@ -1,0 +1,107 @@
+"""The agent runtimes a session can run on, by name.
+
+A host is the code that runs one session on one vendor's agent SDK. Every
+host takes the same two things -- the session's content parts and its
+options, the shared description of the session that
+:func:`mmqc_harness.runtime.session_options` builds from the runtime -- and
+translates them for its SDK. It yields the records ``run_session`` reads
+(``docs/session-records.md``). What is shared stays outside the hosts: the
+trace, the audit, the content builders, pinning and validation.
+
+The caller always names the host. There is no default, so a run never goes to
+a vendor nobody chose.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple
+
+__all__ = ["Host", "HOSTS", "PROVIDERS", "get_host"]
+
+
+#: The signature of a host's run function: ``client(parts, options)`` is an
+#: async iterator of records.
+SessionClient = Callable[..., Any]
+
+
+@dataclass(frozen=True)
+class Host:
+    """One agent runtime.
+
+    Attributes:
+        name: The provider name a caller passes (``provider=``).
+        load_client: Returns the run function. Called only when a session
+            runs, so a host's SDK is imported only by those who use it.
+        check_before_sending: Called with the fingerprints of the images and
+            documents about to be sent; raises if this host would lose or
+            mangle them. ``None`` when the host has no such limit.
+        network: Whether the host can carry a network grant (``web=``). A
+            session that is granted the network on a host that cannot carry
+            it is refused rather than run without it.
+        requires: The install that brings the host's SDK, for error messages.
+    """
+
+    name: str
+    load_client: Callable[[], SessionClient]
+    check_before_sending: Optional[Callable[[Sequence[Mapping[str, Any]]], None]] = None
+    network: bool = False
+    requires: str = ""
+
+
+def _claude_sdk() -> SessionClient:
+    from mmqc_harness.hosts.claude_sdk import claude_sdk_client
+
+    return claude_sdk_client
+
+
+def _claude_sdk_check(inputs: Sequence[Mapping[str, Any]]) -> None:
+    from mmqc_harness.hosts.claude_sdk import check_document_ceiling
+
+    check_document_ceiling(inputs)
+
+
+def _openai_loop() -> SessionClient:
+    from mmqc_harness.openai_session import openai_client
+
+    return openai_client
+
+
+HOSTS: Dict[str, Host] = {
+    host.name: host
+    for host in (
+        # Our own loop on the OpenAI Responses API, kept until the
+        # `openai-sdk` host replaces it (pan-provider plan, gate 2B).
+        Host(name="openai", load_client=_openai_loop),
+        Host(
+            name="claude-sdk",
+            load_client=_claude_sdk,
+            check_before_sending=_claude_sdk_check,
+            network=True,
+            requires='pip install "mmqc-harness[claude]"',
+        ),
+    )
+}
+
+#: The provider names a caller can pass.
+PROVIDERS: Tuple[str, ...] = tuple(HOSTS)
+
+
+def get_host(provider: Optional[str]) -> Host:
+    """The host named ``provider``.
+
+    Raises:
+        ValueError: If ``provider`` is missing or names no host. The message
+            lists the choices.
+    """
+    if not provider:
+        raise ValueError(
+            "provider is required (there is no default): one of "
+            + ", ".join(PROVIDERS)
+        )
+    try:
+        return HOSTS[provider]
+    except KeyError:
+        raise ValueError(
+            f"unknown provider {provider!r}: one of " + ", ".join(PROVIDERS)
+        ) from None

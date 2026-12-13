@@ -23,8 +23,9 @@ from typing import (
 
 import yaml
 
+from mmqc_harness.hosts import PROVIDERS, get_host
 from mmqc_harness.pinning import checklist_pins
-from mmqc_harness.render import image_fingerprints, render_anthropic
+from mmqc_harness.render import image_fingerprints
 from mmqc_harness.runtime import (
     ASSEMBLY_CLOSURE,
     ExampleContent,
@@ -47,20 +48,6 @@ INTERMEDIATES_DIRNAME = "intermediates"
 #: Name of the file holding one example's final leaf JSON.
 PREDICTION_FILENAME = "prediction.json"
 
-#: The most a ``claude-sdk`` session carrying a PDF is sent, in bytes: the
-#: documents and images of its message together.
-#:
-#: Above about 19 MB (25 MB once base64-encoded) the Claude Code CLI under the
-#: Agent SDK drops document blocks without a word: the session runs, and the
-#: model answers that nothing was attached. Measured on 2026-11-26 with
-#: claude-agent-sdk 0.2.165, one-page PDFs padded to size: one PDF of 18.5 MB
-#: arrived, 19.5 MB did not; two of 15 MB each in one message were both
-#: dropped, so the ceiling is on the message, not on each document. Whether
-#: images count was not measured; they are counted, as a precaution. The API
-#: itself takes more; this is the CLI's ceiling. A session over it is refused
-#: before it starts rather than run blind.
-MAX_DOCUMENT_BYTES = 18_000_000
-
 #: Tool inputs longer than this are recorded by shape rather than in full.
 #:
 #: The one that matters is the structured answer: the session passes it back
@@ -82,10 +69,7 @@ __all__ = [
     "run_session",
     "runtime_session",
     "session_client",
-    "DEFAULT_PROVIDER",
     "PROVIDERS",
-    "PROVIDER_OPENAI",
-    "PROVIDER_CLAUDE_SDK",
     "SkillTraceRecorder",
     "ToolAuditLog",
     "make_pretooluse_hook",
@@ -247,80 +231,16 @@ def compare_declared_and_observed(
     }
 
 
-#: The OpenAI API (:mod:`mmqc_harness.openai_session`). Needs
-#: ``OPENAI_API_KEY``. The default.
-PROVIDER_OPENAI = "openai"
-#: The Claude Agent SDK. Needs ``ANTHROPIC_API_KEY`` and the optional
-#: ``claude`` extra (``pip install "mmqc-harness[claude]"``). Kept for
-#: reproducing runs made on it.
-PROVIDER_CLAUDE_SDK = "claude-sdk"
-PROVIDERS = (PROVIDER_OPENAI, PROVIDER_CLAUDE_SDK)
-DEFAULT_PROVIDER = PROVIDER_OPENAI
-
-
-def session_client(provider: str = DEFAULT_PROVIDER):
+def session_client(provider: str):
     """The ``client`` that runs a session on ``provider``.
 
+    There is no default provider: the caller always names it.
+
     Raises:
-        ValueError: If the provider is not one of :data:`PROVIDERS`.
+        ValueError: If ``provider`` is missing or not one of
+            :data:`PROVIDERS`.
     """
-    if provider == PROVIDER_OPENAI:
-        from mmqc_harness.openai_session import openai_client
-
-        return openai_client
-    if provider == PROVIDER_CLAUDE_SDK:
-        return _claude_sdk_client
-    raise ValueError(f"provider must be one of {PROVIDERS}, got {provider!r}")
-
-
-async def _claude_sdk_client(
-    parts: Sequence[Mapping[str, Any]], options: Mapping[str, Any]
-):
-    """Adapter over the Agent SDK's ``query()``.
-
-    Isolated behind one function so every test can substitute a fake and the
-    SDK import stays lazy -- importing it costs a ~200 MB bundled binary's
-    worth of path resolution, and a credential-free ``--mock`` run must not
-    need it at all.
-
-    ``query`` accepts ``str | AsyncIterable[dict]``. Streaming mode is used
-    because the example's content travels with the request, and content
-    blocks are how an image gets into an opening message.
-    """
-    try:
-        from claude_agent_sdk import ClaudeAgentOptions, HookMatcher, query
-    except ImportError as exc:  # pragma: no cover - depends on the install
-        raise ImportError(
-            "The claude-sdk provider needs the Claude Agent SDK: "
-            'pip install "mmqc-harness[claude]"'
-        ) from exc
-
-    payload = dict(options)
-    # `hooks` travels through session_options() as plain callables so the
-    # profile stays reviewable and testable without importing the SDK. Only
-    # here, at the boundary, does it become SDK types.
-    raw_hooks = payload.pop("hooks", None)
-    if raw_hooks:
-        payload["hooks"] = {
-            event: [HookMatcher(hooks=list(callbacks))]
-            for event, callbacks in raw_hooks.items()
-        }
-
-    root = Path(payload["cwd"])
-
-    async def message_stream():
-        yield {
-            "type": "user",
-            "message": {
-                "role": "user",
-                "content": render_anthropic(parts, root),
-            },
-        }
-
-    async for message in query(
-        prompt=message_stream(), options=ClaudeAgentOptions(**payload)
-    ):
-        yield message
+    return get_host(provider).load_client()
 
 
 def _session_message(layout: RuntimeLayout) -> List[Dict[str, Any]]:
@@ -487,7 +407,7 @@ async def run_session(
     audit_log: Optional[ToolAuditLog] = None,
     approver: Optional[Any] = None,
     options: Optional[Mapping[str, Any]] = None,
-    provider: str = DEFAULT_PROVIDER,
+    provider: str,
 ) -> Tuple[Dict[str, Any], SkillTraceRecorder, ToolAuditLog]:
     """Run one session against an assembled runtime and return its output.
 
@@ -495,10 +415,11 @@ async def run_session(
     nothing else. Every assembled skill's description is loaded -- the runner
     preselects nothing -- so the hops have to be found by the agent.
 
-    ``provider`` picks the runtime (:data:`PROVIDERS`; OpenAI by default) and
-    ``options["model"]`` the model. ``client`` overrides both, for tests.
-    Pass ``provider`` even with a ``client``: the checks that depend on the
-    runtime (the CLI's document ceiling, the web grant) read it.
+    ``provider`` names the runtime (:data:`PROVIDERS`), always: there is no
+    default. ``options["model"]`` picks the model. ``client`` overrides the
+    runtime's run function, for tests; ``provider`` is still required with
+    it, because the checks that depend on the runtime (the CLI's document
+    ceiling, the web grant) read it.
 
     The prediction is read from the artifacts directory and **validated
     before it is returned**, so an invalid output fails before any caller can
@@ -508,9 +429,12 @@ async def run_session(
         ValueError: If the session wrote no prediction, or wrote one that
             does not satisfy the leaf schema; or, before anything is sent, if
             a ``claude-sdk`` session carries a document and its documents
-            and images together are over :data:`MAX_DOCUMENT_BYTES`; or if
-            the layout grants the web and the provider is not ``claude-sdk``.
+            and images together are over
+            :data:`mmqc_harness.hosts.claude_sdk.MAX_DOCUMENT_BYTES`; or if
+            the layout grants the web and the provider cannot carry it; or if
+            ``provider`` is missing or unknown.
     """
+    host = get_host(provider)
     intermediates = layout.artifacts_root / INTERMEDIATES_DIRNAME
     recorder = SkillTraceRecorder(
         trace_path or intermediates / SKILL_TRACE_FILENAME, versions or {}
@@ -519,20 +443,10 @@ async def run_session(
     # Before anything is sent, so a session that fails still records what
     # the model was shown.
     audit.note_inputs(image_fingerprints(layout.input_parts, layout.root))
-    # The CLI's ceiling, so only a session that runs in the CLI is held to
-    # it. The OpenAI API's own limits are not measured here.
-    if provider == PROVIDER_CLAUDE_SDK and any(
-        f["kind"] == "document" for f in audit.inputs
-    ):
-        total = sum(f["bytes"] for f in audit.inputs)
-        if total > MAX_DOCUMENT_BYTES:
-            raise ValueError(
-                f"documents and images over {MAX_DOCUMENT_BYTES:,} bytes in "
-                "all would be dropped without notice by the CLI the session "
-                f"runs in; got {total:,} bytes: "
-                + ", ".join(f"{f['source']} ({f['bytes']:,})"
-                            for f in audit.inputs)
-            )
+    # Each host's own limits, before anything is sent (the Claude CLI's
+    # document ceiling).
+    if host.check_before_sending is not None:
+        host.check_before_sending(audit.inputs)
     audit.note_orientation(
         {"source": layout.orientation_source,
          "sha256": layout.orientation_sha256}
@@ -542,13 +456,13 @@ async def run_session(
          "sha256": layout.instruction_sha256}
     )
     audit.note_web(layout.web)
-    if layout.web and provider != PROVIDER_CLAUDE_SDK:
-        # The OpenAI session would run without them, silently.
+    if layout.web and not host.network:
+        # The session would run without them, silently.
         raise ValueError(
             "web= is supported on the claude-sdk provider only; "
             f"got provider={provider!r}"
         )
-    run = client or session_client(provider)
+    run = client or host.load_client()
     options = dict(options if options is not None else session_options(layout))
     options["hooks"] = {
         "PreToolUse": [

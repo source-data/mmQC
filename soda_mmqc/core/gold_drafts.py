@@ -103,7 +103,7 @@ def init_expected_outputs(
     *,
     from_run: Optional[Path] = None,
     model: Optional[str] = None,
-    provider: str = "claude-sdk",
+    provider: Optional[str] = None,
     overwrite: bool = True,
     examples: Optional[Sequence[str]] = None,
     limit: Optional[int] = None,
@@ -116,7 +116,8 @@ def init_expected_outputs(
         from_run: Take drafts from this existing run root instead of
             running the check. Costs nothing, and uses ``rep-00``.
         model: Model for a live run. Ignored with ``from_run``.
-        provider: Agent runtime for a live run. Ignored with ``from_run``.
+        provider: Agent runtime for a live run, required for one: there is
+            no default. Ignored with ``from_run``.
         overwrite: Replace an ``expected_output.json`` that already exists.
         examples: Limit a live run to these examples.
         limit: Limit a live run to this many examples.

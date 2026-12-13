@@ -4,7 +4,14 @@ All notable changes to this project will be documented here.
 
 ## [Unreleased]
 
+### Changed (breaking)
+- **No default provider.** `run_session(..., provider=)` and `session_client(provider)` require it; a missing or unknown one is a `ValueError` that lists `PROVIDERS`. `DEFAULT_PROVIDER` is removed. The example script's `--provider` is required.
+- The runtimes are hosts in `mmqc_harness.hosts`, a registry by name (`HOSTS`, `get_host`) that replaces the `if` in `session_client`. Each carries its run function, its checks before sending, and whether it can carry a network grant.
+- The Claude Agent SDK client moved to `mmqc_harness.hosts.claude_sdk.claude_sdk_client` (was `session._claude_sdk_client`), unchanged in what it sends; its document ceiling with it, `hosts.claude_sdk.MAX_DOCUMENT_BYTES` (was `session.MAX_DOCUMENT_BYTES`).
+- `PROVIDER_OPENAI` and `PROVIDER_CLAUDE_SDK` are removed from `session`; the names are the strings `"openai"` and `"claude-sdk"`.
+
 ### Added
+- `mmqc_harness.hosts`; `docs/session-records.md`, what every host must yield.
 - Optional extras for the runtimes being built, each pinned exactly like `claude`: `openai-sdk` (`openai-agents==0.27.0`, the OpenAI Agents SDK), `google-sdk` (`google-adk[mcp]==2.16.1`, Google's Agent Development Kit with its MCP client) and `pubmed-server` (`mcp==2.3.0`, the MCP Python SDK, and `httpx`, for our own PubMed MCP server on NCBI E-utilities, not yet written). Nothing uses them yet. All extras resolve together.
 
 ## [0.1.0] - 2026-12-13

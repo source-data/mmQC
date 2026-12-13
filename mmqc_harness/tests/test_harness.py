@@ -215,7 +215,7 @@ def test_a_custom_orientation_is_copied_verbatim_and_recorded(checklist, content
     assert layout.orientation_sha256 == _sha256(orientation.read_bytes())
 
     client = _client({"result": json.dumps({"verdict": "pass"})})
-    _, _, audit = asyncio.run(run_session(layout, client=client))
+    _, _, audit = asyncio.run(run_session(layout, client=client, provider="openai"))
     recorded = json.loads(audit.path.read_text(encoding="utf-8"))
     assert recorded["orientation"] == {
         "source": str(orientation), "sha256": _sha256(orientation.read_bytes()),
@@ -272,7 +272,7 @@ def _sent(layout):
         sent.extend(parts)
         yield {"result": json.dumps({"verdict": "pass"})}
 
-    _, _, audit = asyncio.run(run_session(layout, client=client))
+    _, _, audit = asyncio.run(run_session(layout, client=client, provider="openai"))
     return sent, json.loads(audit.path.read_text(encoding="utf-8"))
 
 
@@ -478,7 +478,7 @@ def test_a_session_returns_its_validated_answer_and_its_trace(checklist, content
         _skill_call("shared", "t2"),
         {"result": json.dumps({"verdict": "pass"})},
     )
-    prediction, trace, audit = asyncio.run(run_session(layout, client=client))
+    prediction, trace, audit = asyncio.run(run_session(layout, client=client, provider="openai"))
     assert prediction == {"verdict": "pass"}
     assert trace.invoked == ["check-a", "shared"]
     assert json.loads((layout.artifacts_root / "prediction.json").read_text()) == prediction
@@ -488,14 +488,14 @@ def test_an_answer_outside_the_schema_is_refused(checklist, content, tmp_path):
     layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
     client = _client({"result": json.dumps({"verdict": "maybe"})})
     with pytest.raises(ValueError):
-        asyncio.run(run_session(layout, client=client))
+        asyncio.run(run_session(layout, client=client, provider="openai"))
 
 
 def test_a_prose_answer_is_refused(checklist, content, tmp_path):
     layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
     client = _client({"result": "I cannot answer within this schema."})
     with pytest.raises(ValueError, match="not JSON"):
-        asyncio.run(run_session(layout, client=client))
+        asyncio.run(run_session(layout, client=client, provider="openai"))
 
 
 # --- the OpenAI runtime -----------------------------------------------------
@@ -608,7 +608,8 @@ def test_an_openai_tool_call_denied_by_the_operator_runs_nothing(
     api = scripted_openai(_turn(1, calls=["check-a"]), _turn(2, content=json.dumps({"verdict": "pass"})))
     options = {**session_options(layout), "model": "gpt-test"}
     _, _, audit = asyncio.run(run_session(
-        layout, options=options, approver=lambda name, tool_input: (False, "not today")))
+        layout, options=options, provider="openai",
+        approver=lambda name, tool_input: (False, "not today")))
 
     answer = [m for m in api.requests[1]["input"] if m.get("type") == "function_call_output"][0]["output"]
     assert answer == "Denied: not today"
@@ -620,7 +621,7 @@ def test_an_openai_session_that_never_answers_is_refused(checklist, content, tmp
     api = scripted_openai(*(_turn(n, calls=["shared"]) for n in range(2)))
     options = {**session_options(layout), "model": "gpt-test", "max_turns": 2}
     with pytest.raises(ValueError, match="no structured result"):
-        asyncio.run(run_session(layout, options=options))
+        asyncio.run(run_session(layout, options=options, provider="openai"))
     assert len(api.requests) == 2
 
 
@@ -629,8 +630,8 @@ def test_an_openai_session_sends_the_reasoning_effort_it_is_given(checklist, con
     answer = json.dumps({"verdict": "pass"})
     api = scripted_openai(_turn(1, content=answer), _turn(2, content=answer))
     options = {**session_options(layout), "model": "gpt-test"}
-    asyncio.run(run_session(layout, options=options))
-    _, _, audit = asyncio.run(run_session(layout, options={**options, "reasoning_effort": "high"}))
+    asyncio.run(run_session(layout, options=options, provider="openai"))
+    _, _, audit = asyncio.run(run_session(layout, options={**options, "reasoning_effort": "high"}, provider="openai"))
 
     assert "reasoning" not in api.requests[0], "no effort given: the model's own default"
     assert api.requests[1]["reasoning"] == {"effort": "high"}
@@ -641,7 +642,7 @@ def test_an_openai_session_needs_a_model(checklist, content, tmp_path, scripted_
     layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
     scripted_openai()
     with pytest.raises(ValueError, match="needs `model`"):
-        asyncio.run(run_session(layout))
+        asyncio.run(run_session(layout, provider="openai"))
 
 
 # --- a figure as the model receives it --------------------------------------
@@ -719,7 +720,7 @@ def test_the_session_records_what_the_model_was_shown(checklist, content, tmp_pa
     example = _inline(content) if inline else content
     layout = assemble_runtime(checklist, "do-toy", example, root=tmp_path / "rt")
     client = _client({"result": json.dumps({"verdict": "pass"})})
-    _, _, audit = asyncio.run(run_session(layout, client=client))
+    _, _, audit = asyncio.run(run_session(layout, client=client, provider="openai"))
     assert audit.inputs == [{
         "kind": "image",
         "part": 1,
@@ -800,7 +801,7 @@ def test_the_session_records_the_pdf_it_sent(checklist, content, tmp_path, inlin
 
     layout = assemble_runtime(checklist, "do-toy", _with_pdf(content, inline=inline), root=tmp_path / "rt")
     client = _client({"result": json.dumps({"verdict": "pass"})})
-    _, _, audit = asyncio.run(run_session(layout, client=client))
+    _, _, audit = asyncio.run(run_session(layout, client=client, provider="openai"))
     assert audit.inputs == [{
         "kind": "document",
         "part": 1,
@@ -812,9 +813,9 @@ def test_the_session_records_the_pdf_it_sent(checklist, content, tmp_path, inlin
 
 
 def test_a_pdf_the_cli_would_drop_is_refused(checklist, content, tmp_path, monkeypatch):
-    from mmqc_harness import session
+    from mmqc_harness.hosts import claude_sdk
 
-    monkeypatch.setattr(session, "MAX_DOCUMENT_BYTES", len(PDF) - 1)
+    monkeypatch.setattr(claude_sdk, "MAX_DOCUMENT_BYTES", len(PDF) - 1)
     layout = assemble_runtime(checklist, "do-toy", _with_pdf(content, inline=True), root=tmp_path / "rt")
     sent = []
 
@@ -828,10 +829,10 @@ def test_a_pdf_the_cli_would_drop_is_refused(checklist, content, tmp_path, monke
 
 
 def test_the_cli_ceiling_is_on_the_message_not_each_document(checklist, content, tmp_path, monkeypatch):
-    from mmqc_harness import session
+    from mmqc_harness.hosts import claude_sdk
 
     # Each PDF is under the ceiling; the two together are not.
-    monkeypatch.setattr(session, "MAX_DOCUMENT_BYTES", len(PDF) + len(PDF) // 2)
+    monkeypatch.setattr(claude_sdk, "MAX_DOCUMENT_BYTES", len(PDF) + len(PDF) // 2)
     example = _with_pdf(content, inline=True)
     example = ExampleContent(**{**vars(example), "parts": example.parts + (example.parts[1],)})
     layout = assemble_runtime(checklist, "do-toy", example, root=tmp_path / "rt")
@@ -841,9 +842,9 @@ def test_the_cli_ceiling_is_on_the_message_not_each_document(checklist, content,
 
 
 def test_images_alone_are_not_held_to_the_cli_ceiling(checklist, content, tmp_path, monkeypatch):
-    from mmqc_harness import session
+    from mmqc_harness.hosts import claude_sdk
 
-    monkeypatch.setattr(session, "MAX_DOCUMENT_BYTES", 0)
+    monkeypatch.setattr(claude_sdk, "MAX_DOCUMENT_BYTES", 0)
     layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
     client = _client({"result": json.dumps({"verdict": "pass"})})
     prediction, _, _ = asyncio.run(run_session(layout, client=client, provider="claude-sdk"))
@@ -853,9 +854,9 @@ def test_images_alone_are_not_held_to_the_cli_ceiling(checklist, content, tmp_pa
 def test_an_openai_session_sends_the_pdf_as_an_input_file(
     checklist, content, tmp_path, scripted_openai, monkeypatch
 ):
-    from mmqc_harness import session
+    from mmqc_harness.hosts import claude_sdk
 
-    monkeypatch.setattr(session, "MAX_DOCUMENT_BYTES", len(PDF) - 1)
+    monkeypatch.setattr(claude_sdk, "MAX_DOCUMENT_BYTES", len(PDF) - 1)
     layout = assemble_runtime(checklist, "do-toy", _with_pdf(content, inline=True), root=tmp_path / "rt")
     api = scripted_openai(_turn(1, content=json.dumps({"verdict": "pass"})))
     options = {**session_options(layout), "model": "gpt-test"}
@@ -1079,7 +1080,7 @@ def test_the_example_runs_the_whole_path_in_mock_mode(production, tmp_path, caps
     example.mock_client = lambda answer: _client({"result": json.dumps({"verdict": "pass"})})
     out = tmp_path / "answer.json"
     assert example.main(["--checklist-dir", str(dest / "toy"), "--figure", str(figure),
-                         "--caption", "A cell.", "--mock", "--out", str(out),
+                         "--caption", "A cell.", "--provider", "openai", "--mock", "--out", str(out),
                          "--runtime-parent", str(tmp_path)]) == 0
     assert json.loads(out.read_text()) == {"verdict": "pass"}
     assert "image sent: image/jpeg" in capsys.readouterr().err
@@ -1131,3 +1132,35 @@ def test_the_pubmed_fixture_schema_accepts_its_expected_answers_only():
         validate_against_schema({"found": True, "pmid": "PMID:34265844", "publication_year": 2021}, schema)
     with pytest.raises(ValueError):
         validate_against_schema({"found": True, "pmid": "34265844"}, schema)
+
+
+# --- The provider is always named (pan-provider Milestone 1) ---
+
+@pytest.mark.parametrize("provider", [None, "", "gemini"])
+def test_a_missing_or_unknown_provider_is_refused_naming_the_choices(
+    checklist, content, tmp_path, provider
+):
+    from mmqc_harness import PROVIDERS, session_client
+
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    for call in (lambda: session_client(provider),
+                 lambda: asyncio.run(run_session(layout, client=lambda *a: None, provider=provider))):
+        with pytest.raises(ValueError) as error:
+            call()
+        assert all(name in str(error.value) for name in PROVIDERS)
+
+
+def test_run_session_has_no_default_provider():
+    import inspect
+
+    parameter = inspect.signature(run_session).parameters["provider"]
+    assert parameter.default is inspect.Parameter.empty
+
+
+def test_each_provider_is_a_registered_host():
+    from mmqc_harness import PROVIDERS
+    from mmqc_harness.hosts import HOSTS
+
+    assert PROVIDERS == ("openai", "claude-sdk")
+    assert HOSTS["claude-sdk"].network and not HOSTS["openai"].network
+    assert HOSTS["claude-sdk"].check_before_sending is not None

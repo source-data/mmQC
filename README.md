@@ -197,7 +197,7 @@ set `MAGICK_HOME=/opt/homebrew/opt/imagemagick` in `.env`.
 Create a `.env` in the project root:
 
 ```bash
-ANTHROPIC_API_KEY=...     # for --provider claude-sdk, the default
+ANTHROPIC_API_KEY=...     # for --provider claude-sdk
 OPENAI_API_KEY=...        # for --provider openai
 DEVICE=cpu                # cpu, cuda or mps, for the scorer's sentence embeddings
 MAGICK_HOME=...           # ImageMagick; macOS + Homebrew: /opt/homebrew/opt/imagemagick
@@ -217,12 +217,14 @@ One command, `mmqc`:
 
 ```bash
 # Run the whole figure checklist on every benchmark figure, 38 sessions at a time.
-# A live run must be scoped with --limit or --example.
-mmqc run fig-checklist --check do-fig-checklist-pm --limit 37 --concurrency 38 \
-    --output runs/fig-checklist
+# A live run must name its --provider (there is no default) and be scoped with
+# --limit or --example.
+mmqc run fig-checklist --check do-fig-checklist-pm --provider claude-sdk \
+    --limit 37 --concurrency 38 --output runs/fig-checklist
 
 # One check on its own, on one figure.
-mmqc run fig-checklist --check micrograph-scale-bar --example <doc>/content/<n>
+mmqc run fig-checklist --check micrograph-scale-bar --provider claude-sdk \
+    --example <doc>/content/<n>
 
 # Offline: each example's gold becomes its prediction; exercises the whole path
 # -- assembly, prediction layout, trace, scoring -- with no credentials.

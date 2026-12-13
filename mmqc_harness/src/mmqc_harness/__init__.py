@@ -1,7 +1,8 @@
 """Run a structured checklist on one example, in a sealed agent session.
 
 Install: ``pip install mmqc-harness`` (it brings ``mmqc-utils`` and the
-OpenAI client). Sessions run on the OpenAI API by default and need
+OpenAI client). Every session names its runtime, ``provider=``; there is no
+default. ``provider="openai"`` runs on the OpenAI API and needs
 ``OPENAI_API_KEY``; ``pip install "mmqc-harness[claude]"`` adds the pinned
 Claude Agent SDK, for ``provider="claude-sdk"``.
 
@@ -41,7 +42,6 @@ from mmqc_harness.runtime import (
 )
 from mmqc_harness.openai_session import openai_client
 from mmqc_harness.session import (
-    DEFAULT_PROVIDER,
     PROVIDERS,
     run_session,
     runtime_session,
@@ -50,7 +50,6 @@ from mmqc_harness.session import (
 from mmqc_harness.skills import Skill, call_closure, validate_skills
 
 __all__ = [
-    "DEFAULT_PROVIDER",
     "PROVIDERS",
     "ExampleContent",
     "RuntimeLayout",

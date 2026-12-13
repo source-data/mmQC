@@ -11,10 +11,12 @@ From the mmQC repository, on one of the benchmark's figures:
     F=soda_mmqc/data/examples/10.1038_s44318-026-00715-1/content/1/content
     uv run --env-file .env python mmqc_harness/examples/run_figure_checklist.py \
         --checklist-dir /tmp/skills/fig-checklist \
-        --figure $F/44318_2026_715_Fig1_HTML.webp --caption-file $F/caption.txt --mock
+        --figure $F/44318_2026_715_Fig1_HTML.webp --caption-file $F/caption.txt \
+        --provider claude-sdk --mock
 
-Without --mock it runs a real session on the OpenAI API (OPENAI_API_KEY);
---provider claude-sdk runs it on the Claude Agent SDK instead.
+--provider is required: claude-sdk runs on the Claude Agent SDK
+(ANTHROPIC_API_KEY), openai on the OpenAI API (OPENAI_API_KEY). Without
+--mock the session is real.
 
 In general:
 
@@ -23,12 +25,13 @@ In general:
 
     # Run it on a figure (needs OPENAI_API_KEY, and ImageMagick):
     python run_figure_checklist.py --checklist-dir skills/fig-checklist \\
-        --figure figure-3.tif --caption-file figure-3.txt --out answer.json
+        --figure figure-3.tif --caption-file figure-3.txt --provider openai \\
+        --out answer.json
 
     # The same path with no model call and no API key: a stand-in session
     # returns an empty, schema-valid answer.
     python run_figure_checklist.py --checklist-dir skills/fig-checklist \\
-        --figure figure-3.tif --caption "Figure 3. ..." --mock
+        --figure figure-3.tif --caption "Figure 3. ..." --provider openai --mock
 
 Steps, each a call an application makes:
 
@@ -54,7 +57,6 @@ import tempfile
 from pathlib import Path
 
 from mmqc_harness import (
-    DEFAULT_PROVIDER,
     PROVIDERS,
     ExampleContent,
     effective_session_options,
@@ -84,8 +86,8 @@ def main(argv=None) -> int:
     caption = parser.add_mutually_exclusive_group(required=True)
     caption.add_argument("--caption")
     caption.add_argument("--caption-file", type=Path)
-    parser.add_argument("--provider", choices=PROVIDERS, default=DEFAULT_PROVIDER,
-                        help="the agent runtime (default: %(default)s)")
+    parser.add_argument("--provider", choices=PROVIDERS, required=True,
+                        help="the agent runtime; there is no default")
     parser.add_argument("--model", help="overrides the checklist's model-defaults.yaml")
     parser.add_argument("--runtime-parent", type=Path, default=Path(tempfile.gettempdir()),
                         help="where the throwaway runtime is created (default: the system temp directory)")

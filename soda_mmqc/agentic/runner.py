@@ -27,6 +27,7 @@ from soda_mmqc.config import (
 )
 from soda_mmqc.core.examples import EXAMPLE_FACTORY
 from soda_mmqc.agentic.benchmark import example_content
+from mmqc_harness.hosts import get_host
 from mmqc_harness.pinning import (
     validate_version_manifest,
     SkillSet,
@@ -354,7 +355,7 @@ def run_check_live(
     limit: Optional[int] = None,
     keep_runtime: bool = False,
     approve_tools: bool = False,
-    provider: str = "claude-sdk",
+    provider: str,
     unpin: Optional[Mapping[str, Optional[Sequence[str]]]] = None,
     replicates: int = 1,
     force: bool = False,
@@ -399,6 +400,9 @@ def run_check_live(
         ``(run root, per-example report)``. The root holds one directory per
         arm, each holding one per replicate; scoring is pointed at a leaf.
     """
+    # The runtime is always named; there is no default. Checked first, so a
+    # run with none fails before anything is read or assembled.
+    get_host(provider)
     if replicates < 1:
         raise ValueError(f"replicates must be at least one, got {replicates}")
     if concurrency < 1:

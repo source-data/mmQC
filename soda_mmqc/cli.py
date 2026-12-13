@@ -33,6 +33,7 @@ from soda_mmqc.config import (
     resolve_check_dir,
 )
 from soda_mmqc.agentic.benchmark import example_content
+from mmqc_harness.hosts import PROVIDERS
 from mmqc_harness.pinning import MODEL_DEFAULTS_FILENAME
 from soda_mmqc.agentic.runner import run_check_live, run_check_mock
 from mmqc_harness.runtime import describe_permission_profile
@@ -134,11 +135,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     run.add_argument(
         "--provider",
-        choices=("openai", "claude-sdk"),
-        default="claude-sdk",
+        choices=PROVIDERS,
+        default=None,
         help=(
-            "Which agent runtime to drive (default: %(default)s). "
-            "claude-sdk needs ANTHROPIC_API_KEY, openai needs "
+            "Which agent runtime to drive; required for a live run, with no "
+            "default. claude-sdk needs ANTHROPIC_API_KEY, openai needs "
             "OPENAI_API_KEY. API_PROVIDER in .env does not affect this"
         ),
     )
@@ -257,9 +258,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     init.add_argument(
         "--provider",
-        choices=("openai", "claude-sdk"),
-        default="claude-sdk",
-        help="Agent runtime for a live run (default: %(default)s)",
+        choices=PROVIDERS,
+        default=None,
+        help="Agent runtime for a live run; required for one, no default",
     )
     init.add_argument(
         "--limit",
@@ -384,6 +385,12 @@ def main(argv: Optional[List[str]] = None) -> int:
                 if args.replicates < 1:
                     logger.error("--replicates must be at least one")
                     return 2
+                if args.provider is None:
+                    logger.error(
+                        "A live run needs --provider (there is no default): "
+                        "one of %s", ", ".join(PROVIDERS)
+                    )
+                    return 2
                 logger.info(
                     "Live run: %d replicate(s) of %s/%s, one session per "
                     "example per replicate per skill set",
@@ -434,6 +441,12 @@ def main(argv: Optional[List[str]] = None) -> int:
                 "A live init costs money: it runs the check once per "
                 "example. Scope it with --limit or --example, or take the "
                 "drafts from a run you already have with --from-run."
+            )
+            return 2
+        if args.from_run is None and args.provider is None:
+            logger.error(
+                "A live init needs --provider (there is no default): one of %s",
+                ", ".join(PROVIDERS),
             )
             return 2
         try:
