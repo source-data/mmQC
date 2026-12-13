@@ -225,6 +225,18 @@ recorded but not validated; what this milestone checks is the trace.
 
 **Automatic gate:** the suite.
 
+**Decisions:**
+
+- **Steps 1 to 3 (2026-12-13):** done. The provider is required; hosts are a
+  registry in `mmqc_harness.hosts`; `claude-sdk` moved to
+  `hosts/claude_sdk.py` unchanged. Each registry entry has no separate
+  options builder: the shared options from `session_options` describe the
+  session, and each host translates them.
+- **Steps 4 and 6 (2026-12-13):** explorations done, findings in
+  `mmqc_harness/docs/explorations/openai-sdk-skill.md` and
+  `google-sdk-skill.md`. Gates 1A and 1B await Thomas. Correction to step 5:
+  our OpenAI loop has no price table; it records tokens and leaves cost out.
+
 ---
 
 ## Milestone 2: Structured output on three SDKs
