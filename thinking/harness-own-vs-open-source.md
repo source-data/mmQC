@@ -1,7 +1,7 @@
 ---
 title: Our own harness, Claude Code, or an open-source one (design note)
 date: 2026-12-13
-tags: [harness, providers, openai, anthropic, gemini, skills, web, pubmed, oss, inspect, performance]
+tags: [harness, providers, openai, anthropic, gemini, skills, web, pubmed, oss, inspect, performance, eu, data-residency]
 status: open
 sources:
   - ../mmqc_harness/docs/skill-invocation.md
@@ -18,9 +18,10 @@ sources:
 
 # Our own harness, Claude Code, or an open-source one: design note
 
-**Status:** open. Started 2026-12-13 and revised twice that day: once after
-Thomas made performance the priority, then with dagskill's evaluations,
-exp-12's findings and a closer look at Inspect AI. Nothing is decided and no
+**Status:** open. Started 2026-12-13 and revised three times that day:
+after Thomas made performance the priority; with dagskill's evaluations,
+exp-12's findings and a closer look at Inspect AI; and with the constraints
+of processing in the EU. Nothing is decided and no
 code has changed. This note collects the arguments and the measurements that
 would settle them.
 
@@ -149,7 +150,7 @@ round, GPT on Claude Code). Without it, "Claude Code performs better" and
 | How the answer is enforced | a `StructuredOutput` tool the SDK adds; exp-07 and exp-12 lost Haiku sessions that answered in prose instead | the API's own structured output (`output_config.format`, `text.format` strict, a Gemini response schema) |
 | Context over long sessions | Claude Code's: `WebFetch` returns a small model's answer about a page, not the page; tool results are truncated; compaction | ours to build, or the vendor's server-side features (Anthropic's web tools filter results with code before they reach the context) |
 | Robustness | the CLI's retries; it silently strips inline PDFs over about 19 MB ([harness-pdf-file-id.md](harness-pdf-file-id.md)) | ours: retries, rate limits, server-side model fallback on Anthropic, PDFs through the Files API |
-| Where it can run | also on Amazon Bedrock with European inference profiles, except `WebSearch` (dagskill, 2026-11-08) | the hosted tools need the vendor's own API: not on Bedrock |
+| Where it can run | on Anthropic's API, or on Bedrock or Vertex in the EU; on Bedrock its client-side tools (`WebFetch`, MCP) work and `WebSearch` does not (dagskill, 2026-11-08) | on any platform that serves the model; client-side tools work everywhere, hosted tools only where the platform offers them (next sections) |
 | Changes over time | Anthropic tunes it with each CLI release; we pin to control drift (2.1.294 to 2.1.346 during this work) | only what we change |
 
 ## Web search, web fetch and PubMed on each route
@@ -182,6 +183,114 @@ What this shows:
   on E-utilities would work everywhere, Bedrock included.
 - **None of these is replayable** on any route, Claude Code included
   (harness-web-access.md, Known limits).
+
+## EU processing: constraints for unpublished manuscripts
+
+Reviews of unpublished manuscripts and production checks on submissions may
+have to be processed in the EU. This section is about where each route
+processes data. Read through search and one page fetch on 2026-12-13; none
+of it was checked with the vendors.
+
+### Client-side and hosted tools
+
+The difference that matters is not Claude Code against our own loop, but
+where a tool runs:
+
+- **A client-side tool** runs on our machine: Claude Code's `WebFetch`
+  (our machine fetches the page; the small model that summarizes it is
+  called on the same platform as the session), an MCP server the CLI
+  connects to, or any tool of our own. It works whatever platform serves
+  the model.
+- **A hosted tool** runs on the vendor's infrastructure: Claude Code's
+  `WebSearch`, Anthropic's `web_search`, `web_fetch` and MCP connector,
+  OpenAI's hosted tools, Gemini's grounding. It exists only where the
+  platform offers it.
+
+So Claude Code on Bedrock keeps `WebFetch` and loses `WebSearch`, and our
+own loop on Bedrock would be in the same position: no hosted search or
+fetch, any client-side tool we write.
+
+### What each platform offers
+
+**Anthropic**
+
+- **Anthropic's own API:** the only geography setting, `inference_geo`,
+  takes `"global"` (the default) or `"us"`. No EU option, hosted tools or
+  not. dagskill's sessions run this way today (`ANTHROPIC_API_KEY`).
+- **Amazon Bedrock:** the EU cross-region inference profile keeps
+  processing within EU regions, with data stored in the source region;
+  single-region options exist for some models. None of Anthropic's hosted
+  tools: no web search, web fetch, MCP connector or Files API (Claude API
+  guide, platform table). Unanswered on AWS's forum: whether the EU
+  profile sends any prompt to Anthropic.
+- **Vertex AI:** an EU multi-region endpoint (Belgium and the Netherlands)
+  and regional endpoints keep processing in the EU, at a 10% premium. Web
+  search in its basic version only (`web_search_20250305`, no dynamic
+  filtering); no web fetch, MCP connector or Files API. Not found: whether
+  that search stays in the EU.
+- **Claude Platform on AWS** (Anthropic-operated, regional AWS endpoints)
+  has the hosted tools, but documents only `"global"` and `"us"` for
+  `inference_geo`. EU processing is not documented.
+
+**OpenAI**
+
+- **EU data residency** (EEA and Switzerland) through `eu.api.openai.com`,
+  chosen per project when the project is created, 10% surcharge on recent
+  models. Europe is listed with regional processing, and the table lists
+  `/v1/responses` with **web search, file search, Code Interpreter and the
+  remote MCP tool** under Europe's processing. The gpt-6.x models are
+  eligible.
+- Caveats on the page: "Data residency does not apply to system data";
+  data sent to an MCP server is subject to that server's own residency
+  policies; eligibility may need approval (not checked).
+- **OpenAI through Microsoft Foundry is different:** its web search runs on
+  Web IQ, and "Data might be sent outside the Azure compliance boundary."
+
+**Google**
+
+- **Vertex AI** runs Gemini in EU regions.
+- **Grounding with Google Search is global.** Google's Gemini Enterprise
+  docs (no Vertex page found that says it directly) list it only in the
+  global region, say ML processing for web grounding "is conducted
+  globally", and say grounding temporarily logs some customer data.
+- **The Gemini Developer API** offers no residency.
+
+### Summary
+
+| Route, with the model in the EU | Model call in the EU | Search | Fetch | PubMed |
+|---|---|---|---|---|
+| Claude on Bedrock EU, Claude Code or our loop | yes | none hosted; a provider of our own | client-side | MCP from our side (server location unknown), or our own tool |
+| Claude on Vertex EU | yes | basic hosted search (EU unstated) | client-side only | as above |
+| Anthropic's own API | no (`"global"` or `"us"`) | hosted | hosted | MCP connector |
+| OpenAI with EU residency | yes | hosted, listed as processed in the EU | through search only | remote MCP (the server's own policy) |
+| Gemini on Vertex EU | yes | global | `url_context` (EU unknown) | ours |
+
+What follows:
+
+1. **Checks without web access** (soda-curation's production checklists):
+   Claude on Bedrock or Vertex in the EU, OpenAI with EU residency and
+   Gemini on Vertex all keep the model call in the EU. Anthropic's own API
+   does not. The harness would need a Bedrock or Vertex backend for Claude:
+   Claude Code supports both, and so does the `anthropic` SDK for our own
+   loop.
+2. **Reviews with web access:** on what was found, OpenAI with EU residency
+   is the only route with hosted search documented as processed in the EU.
+   With Claude in the EU, fetch runs on our side and search needs a
+   provider we choose. This favours the client-side tools that work on any
+   platform: a fetch tool and a PubMed tool on E-utilities of our own, and
+   a search provider chosen for its terms. Claude Code's `WebFetch` is
+   already one of these.
+3. **Residency covers where the vendor processes data, not what the model
+   sends out.** A search query or a URL is text the model writes from the
+   manuscript, and it reaches a search engine or a website on every route.
+   That is the egress question of harness-web-access.md (Known limits); it
+   needs its own policy for confidential manuscripts, separate from the
+   choice of platform.
+
+To check before any compliance decision: whether Bedrock's EU profile sends
+prompts to Anthropic; whether Claude's web search on Vertex stays in the EU;
+what OpenAI's EU projects require (approval, zero data retention); where
+Anthropic's PubMed MCP server runs.
 
 ## Two kinds of comparison
 
@@ -315,8 +424,10 @@ already suggested.
   keep pages out of the context. A review is that kind of session.
 - **The model may be trained on its tool forms** (harness-web-access.md,
   decision 1).
-- **It runs on Bedrock with European inference profiles,** which the APIs'
-  hosted tools do not. That may matter for confidential manuscripts.
+- **It runs on Bedrock in the EU with its client-side tools,** `WebFetch`
+  and MCP servers included, though without `WebSearch`. Our own loop could
+  run there too, but would need a fetch tool of its own. See [EU
+  processing](#eu-processing-constraints-for-unpublished-manuscripts).
 - **dagskill's tool work is built on it:** the review dialogue tool (decided
   2026-11-08: "the Agent SDK, opened step by step, as in mmQC") and the
   knowledge-search and search-how experiments of 2026-12-10 to 12.
@@ -332,7 +443,9 @@ already suggested.
 - **Context management for long reviews is real work** if the vendors'
   server-side features are not enough.
 - **Retries, rate limits, caching and PDF handling** per vendor are ours.
-- **The hosted tools tie us to each vendor's own API,** not Bedrock.
+- **Anthropic's hosted tools are not on Bedrock** and have no EU option on
+  Anthropic's own API. With Claude in the EU, our loop needs client-side
+  tools of its own for fetch, search and PubMed.
 
 ### Against keeping Claude Code
 
@@ -440,9 +553,12 @@ Outcomes:
 
 - Which of dagskill's measures decides between harnesses: lenient or strict
   F1, the judge, or Thomas's reading? And how is review length handled?
-- Must confidential manuscripts run on Bedrock in the EU? If so, the APIs'
-  hosted tools are out for them, and Claude Code or our own tools
-  (PubMed on E-utilities, a search function) are what remains.
+- Must confidential manuscripts be processed in the EU? If so, Anthropic's
+  own API is out for them; Claude runs on Bedrock or Vertex with
+  client-side tools, or OpenAI with EU residency with its hosted tools (see
+  [EU processing](#eu-processing-constraints-for-unpublished-manuscripts)).
+  And what may a search query or URL written from a confidential
+  manuscript contain, wherever it is processed?
 - Do cost and latency count as performance for soda-curation, and with what
   weight? On checklists, exp-12 puts Luna level with Sonnet at a thirtieth
   of the cost.
@@ -473,7 +589,19 @@ Outcomes:
   source is not public): [Inside Claude Code's web tools](https://mikhail.io/2025/10/claude-code-web-tools/).
 - OpenAI: [web search](https://developers.openai.com/api/docs/guides/tools-web-search);
   [MCP servers](https://developers.openai.com/api/docs/guides/tools-connectors-mcp);
-  [web search (Microsoft Foundry)](https://learn.microsoft.com/azure/foundry/openai/how-to/web-search).
+  [web search (Microsoft Foundry)](https://learn.microsoft.com/azure/foundry/openai/how-to/web-search);
+  [data residency](https://developers.openai.com/api/docs/guides/data-residency).
+- EU processing: the Claude API guide bundled with Claude Code 2.1.346
+  (`shared/platform-availability.md`, `shared/managed-agents-core.md` on
+  `inference_geo`);
+  [AWS, geographic cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html);
+  [AWS blog, EU cross-region inference](https://aws.amazon.com/blogs/machine-learning/unlocking-ai-flexibility-in-europe-a-guide-to-cross-region-inference-for-eu-data-processing-and-model-access/);
+  [AWS blog, single-Region Claude Code on Bedrock](https://aws.amazon.com/blogs/machine-learning/enforcing-data-residency-with-single-region-claude-code-on-amazon-bedrock);
+  [AWS re:Post question on the EU profile](https://www.repost.aws/questions/QUvnvmamjuS1mRd1k8mhyhXQ/amazon-bedrock-does-the-eu-anthropic-claude-sonnet-5-inference-profile-send-prompts-to-anthropic);
+  [Google Cloud blog, multi-region endpoints for Claude](https://cloud.google.com/blog/products/ai-machine-learning/multi-region-endpoints-for-claude-available-on-vertex-ai);
+  [Vertex AI data residency](https://cloud.google.com/vertex-ai/generative-ai/docs/learn/data-residency);
+  [Gemini Enterprise locations](https://docs.cloud.google.com/gemini/enterprise/docs/locations);
+  [Anthropic, Claude on Google Cloud](https://platform.claude.com/docs/build-with-claude/claude-on-vertex-ai).
 - Gemini: [combining built-in tools and function calling](https://ai.google.dev/gemini-api/docs/tool-combination);
   [thought signatures](https://ai.google.dev/gemini-api/docs/thought-signatures).
 - Inspect AI: [standard tools (`web_search()`)](https://inspect.aisi.org.uk/tools-standard.html);
