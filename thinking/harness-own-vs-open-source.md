@@ -17,16 +17,17 @@ sources:
 
 # Which agent harness: each vendor's agent SDK behind one host
 
-**Status:** open; direction agreed, not yet checked or measured. Started
-2026-12-13 as "our own harness, Claude Code, or an open-source one" and
-revised the same day as the discussion moved (log entries of 2026-12-13).
-Nothing in the code has changed.
+**Status:** open; direction agreed; next is infrastructure and
+pre-explorations, not measurements. Started 2026-12-13 as "our own harness,
+Claude Code, or an open-source one" and revised the same day as the
+discussion moved (log entries of 2026-12-13). Nothing in the code has
+changed.
 
 **Wiki:** catalog [`index.md`](index.md). Background:
 [skill-invocation.md](../mmqc_harness/docs/skill-invocation.md) (how `Skill`
 works on our OpenAI loop and on Claude Code; section numbers below refer to
-it) and [harness-web-access.md](harness-web-access.md) (`web=`, Claude Code's
-web tools, PubMed).
+it) and [harness-web-access.md](harness-web-access.md) (on branch
+`harness-web-access`: `web=`, Claude Code's web tools, PubMed).
 
 ## Direction (Thomas, 2026-12-13)
 
@@ -47,9 +48,16 @@ web tools, PubMed).
 5. **mmqc-harness becomes a host:** it builds the runtime, runs the MCP
    servers, and hosts the three vendor SDKs; it still validates the answer
    and keeps the trace and the audit.
-6. **To check before building:** structured output and MCP support in each
-   SDK (done from the docs, below), then the measurements in
-   [Plan](#plan-checks-and-measurements).
+6. **Infrastructure first, with pre-explorations; no measurements yet.**
+   Structured output and MCP support were checked from the docs (below);
+   the next step is a robust host with small explorations of each SDK
+   ([Plan](#plan-infrastructure-and-pre-explorations)). None of the
+   comparisons so far, dagskill's included, is robust enough to orient
+   infrastructure decisions.
+7. **Confidential manuscripts are processed in the EU.** Limits on what a
+   search query may contain (for example no personally identifiable
+   information) will be specified later.
+8. **Production checklists need web access,** at least PubMed.
 
 The rest of this note records why, what each SDK offers, what mmqc-harness
 becomes, the EU constraints, and the alternatives set aside.
@@ -59,7 +67,7 @@ becomes, the EU constraints, and the alternatives set aside.
 | User | Task | Tools | What performance means | How it is measured |
 |---|---|---|---|---|
 | mmQC | sealed structured checks on one example | `Skill` | scores against gold (layer S, layers 1 and 2), dispatch, cost | the exp series |
-| soda-curation | the same checks, in production | `Skill`; perhaps web later (for example [ref-checklist](ref-checklist-design.md)) | the same scores, plus cost, latency and reliability | through mmQC ([exp-11](experiments/exp-11-input-parity.md): production's input scores as well as the benchmark's) |
+| soda-curation | the same checks, in production | `Skill`; PubMed at least (Thomas, 2026-12-13); perhaps web search and fetch (for example [ref-checklist](ref-checklist-design.md)) | the same scores, plus cost, latency and reliability | through mmQC ([exp-11](experiments/exp-11-input-parity.md): production's input scores as well as the benchmark's) |
 | dagskill (already built on `mmqc-harness`) | open-ended peer review of a preprint | `Skill`, web search, web fetch, PubMed | the quality of the review | the review's major points matched against the referees' (recall, precision, F1, lenient and strict; leave one referee out), a review judge reading the paper (an exploration), and Thomas's pair verification of the measure |
 
 A structured check is short, has one tool and ends in a schema; what
@@ -125,7 +133,8 @@ skill set 0, the 40 held-out preprints, effort high.
 **Reading.** On reviews the evidence leans towards Claude on Claude Code,
 mostly through recall, without telling model, harness and length apart. It
 is consistent with the premise that GPT may do better in a harness built
-for it, which is what the OpenAI measurement below tests.
+for it, which a later comparison can test once the infrastructure is in
+place.
 
 ## Why each vendor's agent SDK
 
@@ -140,8 +149,8 @@ for it, which is what the OpenAI measurement below tests.
   coding. Our tasks are review and quality control. Each vendor's general
   agent SDK is the better match. For Claude the two are the same harness.
 - **Caveat from exp-12:** on a sealed one-tool checklist, GPT on our own
-  loop dispatched every check and scored level with Claude. The vendor SDK
-  has to beat or match that loop on checklists before it replaces it.
+  loop dispatched every check and scored level with Claude. So our loop
+  stays available as a host while the Agents SDK host is built.
 
 ## The three SDKs
 
@@ -270,8 +279,8 @@ Its parts:
 6. **Platform configuration:** Anthropic's API or Bedrock for Claude;
    OpenAI's standard or EU endpoint; AI Studio or Vertex AI for Gemini.
 
-The current OpenAI loop stays as a host and as the baseline until the
-Agents SDK has been measured against it.
+The current OpenAI loop stays as a host, for continuity and for a later
+comparison with the Agents SDK.
 
 ### Confinement as capabilities
 
@@ -336,9 +345,17 @@ arms: compare the two once before switching.
 - date limits and domain lists for every host; Claude Code's `WebSearch`
   cannot block domains, which is why dagskill's review dialogue tool already
   uses a search function of its own (2026-11-08);
-- the search provider is a policy decision: its retention terms, its
-  location, and the fact that queries carry manuscript content. Google's
-  Custom Search JSON API closes on 2027-01-01 (harness-web-access.md).
+- the search provider: **Google** (Thomas, 2026-12-13), which needs a
+  product. The Custom Search JSON API is closed to new customers and shuts
+  down on 2027-01-01. Google's named replacement, Vertex AI Search (being
+  renamed Agent Search), covers up to 50 domains, not the whole web; for
+  whole-web search Google asks customers to contact it. Grounding with
+  Google Search answers through Gemini rather than returning results, and
+  is processed globally. To explore: what Google offers for whole-web
+  search through our server, its terms, and where it processes queries;
+  a non-Google search API as fallback.
+- queries carry manuscript content: the rules on what they may contain
+  come later (Direction, point 7).
 
 ## EU processing: constraints for unpublished manuscripts
 
@@ -416,47 +433,61 @@ What matters is where a tool runs:
    sends out.** A search query or URL is text the model writes from the
    manuscript, and it reaches a search engine or a website on every route.
    That egress needs its own policy for confidential manuscripts
-   (harness-web-access.md, Known limits).
+   (harness-web-access.md, Known limits): Thomas, 2026-12-13, rules such
+   as no personally identifiable information, to be specified later.
 
 To check before any compliance decision: whether Bedrock's EU profile sends
 prompts to Anthropic; whether Neon is on Vertex AI in EU regions; what
 OpenAI's EU projects require; the search provider's terms.
 
-## Plan: checks and measurements
+## Plan: infrastructure and pre-explorations
 
-**Checks from the docs, to confirm in a spike per SDK** (one figure, one
-manuscript, our contract):
+No measurements at this stage. The aim is a robust host, and small
+explorations that show how each SDK behaves before code depends on it.
+Each exploration: one figure or one public preprint, our contract, a look
+at the trace; findings recorded, not scored.
 
-1. Claude Agent SDK on Bedrock EU: structured output and MCP (expected to
-   work: both run on our side).
-2. OpenAI Agents SDK: our JSON Schema contracts as `output_type`;
-   `SandboxAgent` with the skills capability, `output_type` and MCP
-   together; a read-only sandbox without network; images and PDFs in the
-   opening message; tracing off; the EU endpoint.
-3. ADK: `output_schema` with tools on Gemini; `SkillToolset` with our
-   skills; `McpToolset`; Vertex AI in an EU region; images and PDFs.
+**Pre-explorations, one per SDK:**
 
-**Measurements, in order:**
+1. **Claude Agent SDK:** already hosted. On Bedrock EU when an account is
+   ready: structured output, MCP and skills (expected to work, since they
+   run on our side).
+2. **OpenAI Agents SDK:** our JSON Schema contracts as `output_type`; a
+   plain `Agent` with our tools and MCP, then `SandboxAgent` with the skills
+   capability (what it needs is explained under Open questions); images and
+   PDFs in the opening message; tracing off; the EU endpoint.
+3. **Google ADK:** start with a current Gemini model on the AI Studio test
+   key (public material only) to build the host; `output_schema` with tools;
+   `SkillToolset` with our skills; `McpToolset`; images and PDFs. Then Neon,
+   on Vertex AI in an EU region if it is offered there.
 
-1. **OpenAI: our loop against the Agents SDK's harness mode,** on exp-12's
-   checklist configuration and on dagskill's `openai-models` review design.
-   Our loop is the baseline (all eleven checks in every session; scores
-   level with Claude's best). The Agents SDK replaces it only where it
-   matches or beats it. Preregistered as an `exp-NN`.
-2. **Our PubMed server against Anthropic's**, on dagskill's knowledge-search
-   arm.
-3. **Fetch head to head:** the same publisher, preprint and database URLs
-   through Claude Code's `WebFetch`, our server and OpenAI's search.
-4. **Google:** ADK with Gemini (Neon if on Vertex EU) on both tasks; later,
-   Neon on Antigravity CLI against Neon on ADK.
-5. **Then the three systems side by side** on both tasks, each on its own
-   SDK.
+**Infrastructure, in order:**
+
+1. **The host interface:** what every host takes (runtime, content,
+   contract, granted servers, platform) and returns (answer, trace, usage),
+   with validation, trace and audit shared. The two current hosts fitted to
+   it first.
+2. **The runtime manager:** per-vendor layouts of the skill closure and
+   orientation; confinement as capabilities, enforced and tested per host.
+3. **The PubMed MCP server:** E-utilities with an API key, date limits,
+   recorded results; production needs it (Direction, point 8).
+4. **The web MCP server:** fetch first; search once the Google product is
+   chosen.
+5. **The OpenAI and Google hosts,** from what the pre-explorations show.
+6. **EU platforms:** Bedrock, OpenAI's EU project, Vertex AI, as accounts
+   become available.
+
+**Comparisons, later,** once the hosts are stable: our OpenAI loop against
+the Agents SDK; our PubMed server against Anthropic's; fetch tools head to
+head; the three systems side by side; Neon on Antigravity CLI against Neon
+on ADK. They inform choices but are not robust enough to decide the
+infrastructure.
 
 ## Alternatives set aside
 
 | | Option | Why set aside |
 |---|---|---|
-| A | As before: Claude Code for Claude, our own loop for OpenAI | kept only as the OpenAI baseline until measured |
+| A | As before: Claude Code for Claude, our own loop for OpenAI | our OpenAI loop kept as a host for continuity and a later comparison |
 | B, B+ | One loop of our own on every vendor's SDK, with Claude Code as a second backend | puts our harness between each model and the one it is tuned for; the main argument was comparability, now secondary |
 | C | A framework (Pydantic AI, Microsoft Agent Framework, LangChain Deep Agents) | each brings its own skill mechanism and its own harness, tuned for no model |
 | D | Inspect AI as host (native providers, `web_search()`, MCP, `skill()`, Claude Code and Codex through inspect_swe) | a harness of its own around each model; still useful as an experiment runner (logs, replicates, scoring), as [evaluation-json-vs-open-source.md](evaluation-json-vs-open-source.md) suggested |
@@ -485,19 +516,35 @@ calls a skill.
 
 ## Open questions
 
-- **Which of dagskill's measures decides between systems:** lenient or
-  strict F1, the judge, Thomas's reading? How is review length handled?
-- **Must confidential manuscripts be processed in the EU,** and what may a
-  search query or URL written from one contain?
-- **Cost and latency in soda-curation:** with what weight against accuracy?
-  On checklists exp-12 puts Luna level with Sonnet at a thirtieth of the
-  cost.
-- **Will production checklists need web access** (for example the reference
-  checklist)?
-- **The search provider** for our web server.
-- **Neon on Vertex AI in the EU.**
-- **The OpenAI harness mode's sandbox:** which provider, and can it be
-  read-only and offline?
+**Settled by Thomas, 2026-12-13:**
+
+- **dagskill's measures** do not decide between systems: none is robust
+  enough to orient infrastructure.
+- **Confidential manuscripts are processed in the EU;** rules on what a
+  query may contain come later.
+- **Cost and latency in soda-curation:** later, not the focus here.
+- **Production checklists need web access,** at least PubMed.
+- **Search provider:** Google, product to find (Tools).
+- **Gemini:** Neon on Vertex AI if possible; infrastructure first with a
+  current, earlier Gemini model.
+
+**Still open:**
+
+- **The Google search product** for our web server, and where it processes
+  queries.
+- **Neon on Vertex AI in EU regions.**
+- **The OpenAI harness mode's sandbox.** In harness mode (`SandboxAgent`)
+  the model does not get the skill text through a tool: it gets a shell and
+  file tools, and reads the skills as files in a workspace, the sandbox.
+  Two things follow. Where the sandbox runs: on our machine
+  (`UnixLocalSandboxClient`), or with a hosted provider (E2B, Modal,
+  Daytona and others), which would send manuscript content to a third
+  party, outside the EU constraint. And whether it can be confined: with a
+  shell, the model could write files or reach the network (for example
+  `curl`) unless the sandbox is read-only and offline, which the docs do
+  not say is possible. If it cannot be confined, the alternative is a plain
+  `Agent` with a skill tool of our own, which leaves OpenAI's harness mode.
+- **What a query may contain** (later).
 
 ## Sources
 
@@ -559,6 +606,11 @@ calls a skill.
   [Vertex AI data residency](https://cloud.google.com/vertex-ai/generative-ai/docs/learn/data-residency);
   [Gemini Enterprise locations](https://docs.cloud.google.com/gemini/enterprise/docs/locations);
   [Anthropic, Claude on Google Cloud](https://platform.claude.com/docs/build-with-claude/claude-on-vertex-ai).
+- Google search: [Custom Search JSON API overview](https://developers.google.com/custom-search/v1/overview)
+  (closed to new customers, shuts down 2027-01-01; replacement and the
+  50-domain limit as quoted in [Brave's summary](https://brave.com/learn/google-api-shutdown/)
+  and [joinmassive](https://www.joinmassive.com/blog/google-custom-search-api-alternative),
+  vendor blogs, not checked against Google's pricing).
 - Alternatives: [Inspect AI](https://inspect.aisi.org.uk), [inspect_swe](https://meridianlabs-ai.github.io/inspect_swe);
   [Pydantic AI Harness, Skills](https://pydantic.dev/docs/ai/harness/skills/);
   [LangChain Deep Agents, skills](https://docs.langchain.com/oss/python/deepagents/skills);
