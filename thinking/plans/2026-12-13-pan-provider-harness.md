@@ -15,13 +15,23 @@ named regularly:
 | `openai-sdk` | OpenAI Agents SDK, a plain `Agent` with our `Skill` tool | GPT |
 | `google-sdk` | Google Agent Development Kit (ADK) | Gemini |
 
-First the basics on all three: the skills through `Skill`, and an answer
-validated against the checklist's schema, with the same trace and audit.
-Then PubMed, through a PubMed MCP server we run ourselves.
+Three capabilities, built one at a time on all three SDKs: the skills
+through `Skill`; an answer validated against the checklist's schema; PubMed,
+through a PubMed MCP server we run ourselves. The trace and the audit are
+the same on all three.
 
-Our own loop on the OpenAI Responses API (provider `openai`, today's
-default) is not carried forward: it is frozen as it is, and removed once
-`openai-sdk` works (gate 1C).
+**The provider is always named by the caller.** There is no default: a
+session whose provider is not stated does not start. A default would let a
+run go to a vendor nobody chose, and nothing in the results would show it.
+
+**Legacy.** Our own loop on the OpenAI Responses API (provider `openai`,
+today's default) is not carried forward: frozen, and removed once
+`openai-sdk` works (gate 2B). soda-curation has not adopted the harness, so
+nothing outside this repository depends on today's interface except
+dagskill, which pins a tag of today's state (Milestone 0) and moves to the
+new interface when it is ready. dagskill is experimental, and part of the
+aim of this work is to help it progress, so its needs count as requirements
+here, not as compatibility constraints.
 
 **Background:** the reasoning is in
 [`harness-own-vs-open-source.md`](../harness-own-vs-open-source.md). This
@@ -29,7 +39,7 @@ plan is the schedule, and the note gives the reasons. Read it before starting
 a milestone.
 
 **Scope:** `mmqc_harness` in this repository, and the mmQC runner's choice
-of provider. dagskill and soda-curation get handover notes, not changes.
+of provider.
 
 **Non-goals (later phases, sketched at the end):**
 
@@ -43,23 +53,24 @@ of provider. dagskill and soda-curation get handover notes, not changes.
 
 ## Delivery order
 
-The riskiest unknowns are in the two new SDKs: whether our JSON Schema
-contracts, our `Skill` tool and images and PDFs work together in one
-session. So the first milestone builds the basics on all three SDKs at
-once, each new one starting with an exploration whose findings are read
-before its host is written. The shape the three hosts share comes out of
-writing them, not out of refitting the code we have.
+`Skill` and structured output are separate concerns and are built
+separately. `Skill` comes first because it decides how a session runs at
+all: the tool the model is offered, how a skill's body comes back, and what
+the trace counts. Structured output then decides how the session ends. Each
+new SDK starts each of the two milestones with an exploration whose findings
+are read before code depends on them.
 
 | # | Milestone | Leaves behind |
 |---|---|---|
-| 0 | Base and baseline | one base branch, the three SDKs locked together, smoke material, the records a session must produce |
-| 1 | `Skill` and structured output on three SDKs | `claude-sdk`, `openai-sdk`, `google-sdk`; our OpenAI loop removed |
-| 2 | Confinement as capabilities | one grant object; a contract test per host on what the model is offered |
-| 3 | The PubMed MCP server | our server on E-utilities, with records, cache, date limits, tests |
-| 4 | PubMed on the three hosts | one server per run, granted by name, on every host |
-| 5 | Callers, documentation, release | the mmQC runner on the three providers; dagskill handover; a release |
+| 0 | Base and baseline | one base branch, a tag of today's state for dagskill, the three SDKs locked together, smoke material |
+| 1 | `Skill` on three SDKs | `claude-sdk`, `openai-sdk`, `google-sdk` run a checklist and record its trace; the provider always explicit |
+| 2 | Structured output on three SDKs | a validated answer on every host; our OpenAI loop removed |
+| 3 | Confinement as capabilities | one grant object; a contract test per host on what the model is offered |
+| 4 | The PubMed MCP server | our server on E-utilities, with records, cache, date limits, tests |
+| 5 | PubMed on the three hosts | one server per run, granted by name, on every host |
+| 6 | Callers, documentation, release | the mmQC runner on the three providers; a release dagskill can move to |
 
-Milestone 3 can be done in parallel with 1 and 2.
+Milestone 4 can be done in parallel with 1 to 3.
 
 ## Gate protocol
 
@@ -76,33 +87,36 @@ As in the earlier plans
 
 | Gate | Sits before | Decision |
 |---|---|---|
-| 0A | any code | Which base branch? (recommended: `agentic` with `harness-web-access` merged) |
-| 1A | the `openai-sdk` host | Exploration findings: do the plain `Agent`, `Skill`, `output_type` and the content work together? |
-| 1B | the `google-sdk` host | Exploration findings, and the skill mechanism: our `Skill` tool or ADK's `SkillToolset`? |
-| 1C | removing `openai` | `openai-sdk` passes its smoke runs: remove our loop, and which provider becomes the default? |
-| 3A | writing the server's tools | Which tools, and do they keep the names of Anthropic's PubMed server? |
-| 3B | using the search skill | Is the PubMed search skill's text right? (skills need human review) |
-| 3C | Milestone 4 | Our server's answers next to Anthropic's on the same queries: anything missing? |
-| 4A | granting servers | How does a caller grant PubMed, and what happens to `web=`? |
-| 5A | the release | Is the public interface the one dagskill and soda-curation should depend on? |
+| 0A | any code | Which base branch, and which commit is tagged for dagskill? |
+| 1A | the `openai-sdk` host | `Skill` exploration: does our function tool, with its catalogue and the content, work on a plain `Agent`? |
+| 1B | the `google-sdk` host | `Skill` exploration, and the mechanism: our `Skill` tool or ADK's `SkillToolset`? |
+| 2A | structured output on the new hosts | Exploration: do our contracts work as `output_type` and as `output_schema` with tools, or do we validate a final JSON answer ourselves? |
+| 2B | removing `openai` | `openai-sdk` passes its smoke run with `Skill` and a validated answer: remove our loop? |
+| 4A | writing the server's tools | Which tools, and do they keep the names of Anthropic's PubMed server? |
+| 4B | using the search skill | Is the PubMed search skill's text right? (skills need human review) |
+| 4C | Milestone 5 | Our server's answers next to Anthropic's on the same queries: anything missing? |
+| 5A | granting servers | How does a caller grant PubMed, and what happens to `web=`? |
+| 6A | the release | Is the public interface the one dagskill should move to? |
 
 ---
 
 ## Milestone 0: Base and baseline
 
-**Leaves behind:** one base branch, a lock file with the three SDKs, the
-material every smoke run uses, and a written list of what a session must
-record.
+**Leaves behind:** one base branch, a tag of today's harness, a lock file
+with the three SDKs, the material every smoke run uses, and a written list
+of what a session must record.
 
 **Steps:**
 
-1. **Base branch (gate 0A).** `pan-provider-harness` derives from `agentic`.
-   `web=` (Claude Code's `WebSearch` and `WebFetch`, Anthropic's PubMed
-   server) and the runner's provider fix are on `harness-web-access`, which
-   dagskill pins (commit `656e042`). Recommended: merge `harness-web-access`
-   into `agentic`, then rebase this branch on it, so that PubMed grants
-   extend `web=` instead of colliding with it. `harness-pdf-file-id` adds only
-   a design note and a probe and can follow later.
+1. **Base branch and tag (gate 0A).** `pan-provider-harness` derives from
+   `agentic`. `web=` (Claude Code's `WebSearch` and `WebFetch`, Anthropic's
+   PubMed server) and the runner's provider fix are on `harness-web-access`,
+   which dagskill pins (commit `656e042`). Recommended: merge
+   `harness-web-access` into `agentic`, tag the result (for example
+   `mmqc-harness-v0.1.0`, the package's current version) as the last state
+   with our OpenAI loop and today's interface, and rebase this branch on it.
+   dagskill pins the tag until it moves. `harness-pdf-file-id` adds only a
+   design note and a probe and can follow later.
 2. **Dependencies.** Extras `claude` (exists), `openai-sdk` (the Agents
    SDK), `google-sdk` (ADK) and `pubmed` (the `mcp` SDK, `httpx`), pinned
    exactly like the Claude Agent SDK and locked together. A conflict between
@@ -116,81 +130,119 @@ record.
 4. **What a session records.** Written down from what `run_session` reads
    today, so that each host is built to fill it: the `init` record (tools,
    skills, model, effort), each turn (tool calls with their inputs, usage,
-   stop reason), the result, cost, and what the audit notes before sending
-   (inputs, orientation, instruction).
+   stop reason), the final answer, cost, and what the audit notes before
+   sending (inputs, orientation, instruction).
 
 **Automatic gate:** the suite passes with all extras installed.
 
 ---
 
-## Milestone 1: `Skill` and structured output on three SDKs
+## Milestone 1: `Skill` on three SDKs
 
-**Leaves behind:** three providers, `claude-sdk`, `openai-sdk` and
-`google-sdk`, each running `fig-checklist` on the smoke figure with a
-validated answer, a trace of its `Skill` calls, an audit and a cost. Our
-OpenAI loop removed.
+**Leaves behind:** three providers, each running `fig-checklist` on the smoke
+figure with a trace of its `Skill` calls, an audit and a cost. The provider
+always named by the caller.
+
+Until Milestone 2, a session on a new host ends with the model's final text,
+recorded but not validated; what this milestone checks is the trace.
 
 **Steps:**
 
-1. **The shape the hosts share.** A host is a name, a function that builds
-   its session from the runtime (skills, orientation, schema, model,
-   effort), and a run function that yields the records of Milestone 0, step
-   4. A registry of hosts replaces the `if` in `session_client`. Validation,
-   the trace, the audit, the content builders and pinning stay shared, as
-   today. Each host keeps its own checks before sending (the Claude CLI's
-   document ceiling moves into `claude-sdk`).
-2. **`claude-sdk`:** today's adapter, moved under `mmqc_harness/hosts/`,
-   unchanged in what it sends. Old import paths stay as re-exports:
-   dagskill imports `session._claude_sdk_client`, `render.render_anthropic`,
-   `session.ToolAuditLog`, `session.make_pretooluse_hook` and runtime
-   internals.
-3. **`openai-sdk`, exploration first,** in a script kept with the harness's
+1. **The provider is required.** `run_session`, `session_client`, the
+   example script and the mmQC runner's `--provider` take no default;
+   `DEFAULT_PROVIDER` goes. A missing provider is an error that names the
+   choices.
+2. **The shape the hosts share.** A host is a name, a function that builds
+   its session from the runtime (skills, orientation, model, effort), and a
+   run function that yields the records of Milestone 0, step 4. A registry
+   of hosts replaces the `if` in `session_client`. The trace, the audit, the
+   content builders and pinning stay shared. Each host keeps its own checks
+   before sending (the Claude CLI's document ceiling moves into
+   `claude-sdk`).
+3. **`claude-sdk`:** today's adapter, moved under `mmqc_harness/hosts/`,
+   unchanged in what it sends.
+4. **`openai-sdk`, exploration first,** in a script kept with the harness's
    docs, with findings in a short note:
-   - our JSON Schema contracts as `output_type` (the SDK takes Python types;
-     a custom output schema class or a conversion is needed), including the
-     contracts that are not strict-compatible;
    - `Skill` as a function tool that returns the skill's body, with the same
      description and catalogue as our loop today (skill-invocation.md §2);
+   - the orientation as the agent's instructions;
    - images and PDFs in the opening message;
    - tracing off, reasoning effort, the turn ceiling, usage for cost;
-   - errors: a refused answer, the turn ceiling.
+   - how a tool call is seen before it runs (for the audit and the
+     approver).
    Separately, once: harness mode (`SandboxAgent`) on a local sandbox, to
    see what the model does with skills as files and whether the sandbox can
    be read-only and offline. Recorded only.
-4. **Gate 1A,** then the `openai-sdk` host: builds the agent, translates
+5. **Gate 1A,** then the `openai-sdk` host: builds the agent, translates
    the SDK's events into the records, sends every tool call through the
    audit (and the approver, where the SDK allows a refusal), and computes
    cost from usage with the price table our loop uses today.
-5. **`google-sdk`, exploration first,** with the AI Studio test key, on
+6. **`google-sdk`, exploration first,** with the AI Studio test key, on
    public material only, with a current Gemini model available on the API
    before Neon:
-   - `output_schema` with tools (the docs contradict each other);
    - the skill mechanism, both ways: our `Skill` function tool, and ADK's
      `SkillToolset` with our skills in its layout;
+   - the orientation as the agent's instruction;
    - images and PDFs as Gemini parts (a `render_gemini` next to
      `render_anthropic`);
    - the thinking setting, the turn ceiling, usage for cost; thought
      signatures carried across turns by ADK;
-   - errors, as for OpenAI.
-6. **Gate 1B,** then the `google-sdk` host, as for OpenAI. The platform (AI
+   - how a tool call is seen before it runs.
+7. **Gate 1B,** then the `google-sdk` host, as for OpenAI. The platform (AI
    Studio now, Vertex AI later) is configuration, not code.
-7. **Tests** for each host with a fake at the SDK boundary, as the current
+8. **Tests** for each host with a fake at the SDK boundary, as the current
    tests do for the two existing clients.
-8. **Smoke runs:** `fig-checklist` on the smoke figure, one session per
-   host. When Gemini 4 Neon is available through the API key, one more on
-   it.
-9. **Gate 1C: removing our OpenAI loop.** Once `openai-sdk` passes its
-   smoke run: delete `openai_session.py`, `render_openai` and the `openai`
-   provider; tag the last commit that has them, so exp-12 and dagskill's
-   `openai-models` runs can be reproduced from it. Decide the default
-   provider (today `openai`); recommended: no default, the provider named
-   by the caller or by `model-defaults.yaml`.
+9. **Smoke runs:** `fig-checklist` on the smoke figure, one session per
+   host; the trace read for which checks were invoked. When Gemini 4 Neon is
+   available through the API key, one more on it.
 
 **Automatic gate:** the suite.
 
 ---
 
-## Milestone 2: Confinement as capabilities
+## Milestone 2: Structured output on three SDKs
+
+**Leaves behind:** on every host, an answer constrained to the checklist's
+schema where the SDK can do it, validated by us in all cases, with the same
+failure reports. Our OpenAI loop removed.
+
+**Steps:**
+
+1. **One validation, one set of failures.** `run_session` validates the
+   answer against the entry point's schema, as today, whatever the host. A
+   host reports one of three outcomes the same way: an answer, no answer
+   (the session ended without one), or an answer that is not JSON or does
+   not satisfy the schema (the model answered in prose, or the SDK's
+   constraint failed).
+2. **`claude-sdk`:** `output_format` with the JSON Schema, as today; the
+   SDK's own failure (`error_max_structured_output_retries`) mapped to the
+   shared outcomes.
+3. **Exploration on the two new SDKs** (gate 2A), with findings in the same
+   note as Milestone 1's:
+   - `openai-sdk`: our JSON Schema contracts as `output_type` (the SDK takes
+     Python types; a custom output schema class or a conversion is needed),
+     including the contracts that are not strict-compatible; a refused
+     answer; the interplay with `Skill` (tools first, the typed answer
+     last);
+   - `google-sdk`: `output_schema` together with tools (the docs contradict
+     each other), and what happens to the `Skill` calls when it is set;
+   - for each, the fallback if the constraint cannot be used: the model
+     asked for a final JSON answer, which we validate.
+4. **The two hosts** take the constraint (or the fallback) from the
+   findings.
+5. **Tests:** each host's three outcomes, with fakes at the SDK boundary.
+6. **Smoke runs:** `fig-checklist` on the smoke figure, one session per
+   host, now with a validated answer.
+7. **Gate 2B: removing our OpenAI loop.** Once `openai-sdk` passes its smoke
+   run: delete `openai_session.py`, `render_openai` and the `openai`
+   provider. The tag of Milestone 0 keeps them for reproducing exp-12 and
+   dagskill's `openai-models` runs.
+
+**Automatic gate:** the suite.
+
+---
+
+## Milestone 3: Confinement as capabilities
 
 **Leaves behind:** one object that says what a session may do, translated
 by each host, and a test per host that checks the translation.
@@ -215,16 +267,16 @@ by each host, and a test per host that checks the translation.
 
 ---
 
-## Milestone 3: The PubMed MCP server
+## Milestone 4: The PubMed MCP server
 
 **Leaves behind:** a PubMed MCP server of our own, on NCBI's E-utilities,
 tested offline.
 
-Can start after Milestone 0, in parallel with 1 and 2.
+Can start after Milestone 0, in parallel with 1 to 3.
 
 **Steps:**
 
-1. **Tools (gate 3A).** Covering what dagskill uses on Anthropic's server
+1. **Tools (gate 4A).** Covering what dagskill uses on Anthropic's server
    today: search, article metadata, abstracts, related articles, ID
    conversion, lookup by citation, and full text from PubMed Central's open
    access subset. Recommended: keep the names of Anthropic's tools where the
@@ -235,7 +287,7 @@ Can start after Milestone 0, in parallel with 1 and 2.
 3. **NCBI's terms.** The API key comes from `NCBI_API_KEY`. The `tool`
    parameter is a generic name, and the contact `email` comes from
    configuration, never from the code. One rate limiter enforces 10 requests
-   a second per key, across every session of a run (see Milestone 4 for why
+   a second per key, across every session of a run (see Milestone 5 for why
    that means one server per run).
 4. **Date limits per session.** A latest publication date applies to search
    and is checked on related articles and lookups; dagskill's
@@ -249,10 +301,10 @@ Can start after Milestone 0, in parallel with 1 and 2.
    exceptions; transient NCBI errors are retried with backoff.
 7. **Tests:** offline, on recorded E-utilities responses. One live test,
    opt-in, against NCBI with a key.
-8. **The search skill (gate 3B).** One `SKILL.md` on how to search PubMed
+8. **The search skill (gate 4B).** One `SKILL.md` on how to search PubMed
    (query syntax, MeSH, date limits, when to look up related articles),
    drafted and handed to Thomas before any session uses it.
-9. **Side by side (gate 3C).** Ten or so queries from dagskill's sessions,
+9. **Side by side (gate 4C).** Ten or so queries from dagskill's sessions,
    sent to our server and to Anthropic's; the answers put next to each other
    for Thomas to read. Not scored.
 
@@ -260,7 +312,7 @@ Can start after Milestone 0, in parallel with 1 and 2.
 
 ---
 
-## Milestone 4: PubMed on the three hosts
+## Milestone 5: PubMed on the three hosts
 
 **Leaves behind:** the PubMed server started and stopped with a run, granted
 to a session by name, on every host.
@@ -274,16 +326,16 @@ to a session by name, on every host.
    carries the session's date limit and where its records go), and stops it
    at the end. A single session (dagskill, the example script) gets a server
    of its own the same way.
-2. **The grant (gate 4A).** Today `web=True` grants Claude Code's web tools
+2. **The grant (gate 5A).** Today `web=True` grants Claude Code's web tools
    and Anthropic's PubMed server together. Recommended: grant by name, with
-   `pubmed` meaning our server and `pubmed-anthropic` kept for reproducing
-   dagskill's runs; `web=True` keeps its current meaning until phase 2
+   `pubmed` meaning our server and `pubmed-anthropic` kept while dagskill
+   compares the two; `web=True` keeps its current meaning until phase 2
    replaces the web tools.
 3. **On each host:** `claude-sdk` declares an HTTP MCP server and allows
    `mcp__pubmed`; `openai-sdk` uses `MCPServerStreamableHttp` with
    `tool_filter`; `google-sdk` uses `McpToolset` with `tool_filter`. The
    trace and the audit record the calls as any tool call. The contract tests
-   of Milestone 2 cover the granted case.
+   of Milestone 3 cover the granted case.
 4. **Smoke runs:** the PubMed fixture checklist, one session per host.
 
 **Automatic gate:** the suite, with a test that starts and stops the server
@@ -291,30 +343,31 @@ and a fake session that calls it.
 
 ---
 
-## Milestone 5: Callers, documentation, release
+## Milestone 6: Callers, documentation, release
 
-**Leaves behind:** the three providers usable from mmQC, documentation, a
-release, and handover notes.
+**Leaves behind:** the three providers usable from mmQC, documentation, and
+a release dagskill can move to.
 
 **Steps:**
 
-1. **The mmQC runner** accepts the three providers, and
-   `model-defaults.yaml` gains their keys. Sessions are safe at concurrency
-   38 on every host, with one PubMed server per run.
+1. **The mmQC runner** requires `--provider`, accepts the three providers,
+   and `model-defaults.yaml` gains their keys. Sessions are safe at
+   concurrency 38 on every host, with one PubMed server per run.
 2. **The smoke matrix:** three hosts, each on the smoke figure and the
    PubMed fixture: a valid answer, a trace, an audit and a cost for each.
    It checks the plumbing; it measures nothing.
-3. **Documentation:** `docs/guide.md` (hosts, grants, the PubMed server,
-   per-host confinement), the README, `skill-invocation.md` (how `Skill`
-   reaches the model on the two new hosts; our loop's section kept as
-   history), the CHANGELOG.
-4. **Handover to dagskill:** a note on moving from the private names it
-   imports (`_claude_sdk_client`, runtime internals) to the public
-   interface, on `openai` giving way to `openai-sdk`, on `pubmed` against
-   `pubmed-anthropic`, and the new commit to pin. A note for soda-curation
-   on the provider names and the default.
-5. **Gate 5A,** then a new minor version and a tag (removing a provider
-   makes it a breaking change, which the CHANGELOG says).
+3. **Documentation:** `docs/guide.md` (hosts, the explicit provider,
+   grants, the PubMed server, per-host confinement), the README,
+   `skill-invocation.md` (how `Skill` reaches the model on the two new
+   hosts; our loop's section kept as history), the CHANGELOG, and the
+   soda-curation integration brief brought up to date for when it adopts
+   the harness.
+4. **dagskill:** a short note on what changed for it (the explicit
+   provider, the public interface in place of the private names it imports
+   today, `openai-sdk` and `google-sdk`, our PubMed server) and what it can
+   now do that it could not, to support its next experiments.
+5. **Gate 6A,** then a new minor version and a tag. The CHANGELOG says what
+   breaks: no default provider, `openai` removed.
 
 **Automatic gate:** the suite in `mmqc_harness` and in mmQC.
 
@@ -325,12 +378,12 @@ release, and handover notes.
 | Risk | Where it shows | Control |
 |---|---|---|
 | The three SDKs, or `mcp`, need incompatible dependencies | Milestone 0 | lock all extras together first; if needed, a host in its own extra installed separately |
-| Our contracts do not fit `output_type` or `output_schema` | Milestone 1 explorations | read before the host is written; fall back to validating a final JSON answer ourselves, as `run_session` already does |
-| ADK drops tools when `output_schema` is set | Milestone 1, `google-sdk` exploration | test both ways; the decision at gate 1B |
-| Removing `openai` breaks a caller | gate 1C | a tag with the last loop; handover notes; the mmQC runner switched in the same change |
-| NCBI's rate limit at concurrency 38 | Milestones 3 and 4 | one server per run with one limiter; a cache of responses |
-| dagskill breaks on a moved private name | Milestone 1 | re-exports, a test that imports each name dagskill uses, the handover note |
-| A smoke run spends more than intended | Milestones 1, 4, 5 | one or two sessions on public material; larger runs only with agreement |
+| A new SDK cannot deliver `Skill` as we do | Milestone 1 explorations | read before the host is written; ADK's `SkillToolset` as an alternative on Google |
+| Our contracts do not fit `output_type` or `output_schema` | Milestone 2 exploration | the fallback: a final JSON answer, validated as `run_session` already does |
+| ADK drops tools when `output_schema` is set | Milestone 2, `google-sdk` | tested both ways; decided at gate 2A |
+| A caller relied on the default provider | Milestone 1 | an error that names the choices; the mmQC runner and the example script changed in the same step |
+| NCBI's rate limit at concurrency 38 | Milestones 4 and 5 | one server per run with one limiter; a cache of responses |
+| A smoke run spends more than intended | Milestones 1, 2, 5, 6 | one or two sessions on public material; larger runs only with agreement |
 | Tracing sends sessions to OpenAI | Milestone 1 | disabled in the host, with a test that it is |
 
 ## Later phases
@@ -354,6 +407,13 @@ three systems side by side; our former OpenAI loop, from its tag, against
 ## Decisions recorded
 
 - **2026-12-13 (Thomas):** no refit of the current two hosts behind an
-  interface first; build `Skill` and structured output on the three SDKs
-  directly. Our OpenAI loop is legacy and goes once `openai-sdk` works.
-  Providers named `claude-sdk`, `openai-sdk`, `google-sdk`.
+  interface first; build on the three SDKs directly. Providers named
+  `claude-sdk`, `openai-sdk`, `google-sdk`. Our OpenAI loop is legacy and
+  goes once `openai-sdk` works.
+- **2026-12-13 (Thomas):** `Skill` and structured output are separate
+  milestones.
+- **2026-12-13 (Thomas):** no default provider; the caller always names it,
+  to avoid silent mistakes.
+- **2026-12-13 (Thomas):** no compatibility constraints from outside: soda-
+  curation has not adopted the harness; dagskill pins a tag of today's state
+  and moves when ready. Helping dagskill progress is part of the aim.
