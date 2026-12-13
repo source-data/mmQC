@@ -118,7 +118,7 @@ of what a session must record.
    dagskill pins the tag until it moves. `harness-pdf-file-id` adds only a
    design note and a probe and can follow later.
 2. **Dependencies.** Extras `claude` (exists), `openai-sdk` (the Agents
-   SDK), `google-sdk` (ADK) and `pubmed` (the `mcp` SDK, `httpx`), pinned
+   SDK), `google-sdk` (ADK) and `pubmed-server` (the `mcp` SDK, `httpx`), pinned
    exactly like the Claude Agent SDK and locked together. A conflict between
    them shows up here.
 3. **Smoke material.**
@@ -146,7 +146,8 @@ of what a session must record.
   (Homebrew: `/opt/homebrew`), on every branch.
 - **Step 2 (2026-12-13):** extras `openai-sdk` (`openai-agents==0.27.0`),
   `google-sdk` (`google-adk[mcp]==2.16.1`: ADK's MCP client needs its own
-  extra) and `pubmed` (`mcp==2.3.0`, `httpx>=0.28.0`). All extras resolve
+  extra) and `pubmed-server` (`mcp==2.3.0`, `httpx>=0.28.0`; renamed from
+  `pubmed` so it does not read as a server installed). All extras resolve
   together, and the SDKs and both MCP clients import. `uv.lock` is
   gitignored in this repository, so the exact pins are what reproduces a
   runtime. `mcp` 2.x renames `FastMCP` to `MCPServer` (Milestone 4).
@@ -308,7 +309,7 @@ Can start after Milestone 0, in parallel with 1 to 3.
    access subset. Recommended: keep the names of Anthropic's tools where the
    function is the same, so dagskill's skills and orientations carry over.
 2. **Where it lives.** A module of `mmqc-harness`
-   (`mmqc_harness.mcp_servers.pubmed`), installed with the `pubmed` extra,
+   (`mmqc_harness.mcp_servers.pubmed`), installed with the `pubmed-server` extra,
    runnable as a console script.
 3. **NCBI's terms.** The API key comes from `NCBI_API_KEY`. The `tool`
    parameter is a generic name, and the contact `email` comes from

@@ -5,7 +5,7 @@ All notable changes to this project will be documented here.
 ## [Unreleased]
 
 ### Added
-- Optional extras for the runtimes being built, each pinned exactly like `claude`: `openai-sdk` (`openai-agents==0.27.0`, the OpenAI Agents SDK), `google-sdk` (`google-adk[mcp]==2.16.1`, Google's Agent Development Kit with its MCP client) and `pubmed` (`mcp==2.3.0`, `httpx`, for our PubMed MCP server). Nothing uses them yet. All extras resolve together.
+- Optional extras for the runtimes being built, each pinned exactly like `claude`: `openai-sdk` (`openai-agents==0.27.0`, the OpenAI Agents SDK), `google-sdk` (`google-adk[mcp]==2.16.1`, Google's Agent Development Kit with its MCP client) and `pubmed-server` (`mcp==2.3.0`, the MCP Python SDK, and `httpx`, for our own PubMed MCP server on NCBI E-utilities, not yet written). Nothing uses them yet. All extras resolve together.
 
 ## [0.1.0] - 2026-12-13
 
