@@ -1,0 +1,291 @@
+"""The `openai-sdk` host: one session on the OpenAI Agents SDK.
+
+A plain ``Agent`` with one function tool, ``Skill`` (pan-provider plan, gate
+1A). The Agents SDK gives a plain agent no skill mechanism of its own -- its
+skills come only with the sandbox "harness mode", which is not used -- so the
+tool is ours, the same one our Responses loop offers
+(:mod:`mmqc_harness.openai_session`): the same description, the same
+free-form ``name``, the same catalogue after the orientation. The SDK runs
+the loop.
+
+What the host adds to the SDK:
+
+* **every tool call goes through the ``PreToolUse`` hooks** before the skill
+  is returned, inside our tool, with the call's id; a denial goes back to
+  the model as the tool's output, and nothing runs;
+* **nothing is stored or traced at OpenAI**: ``store=False`` with each
+  turn's encrypted reasoning carried back, and tracing off for the run;
+* **one API client per session**, closed at its end: the SDK's shared client
+  is bound to the event loop that first used it, and a caller that runs each
+  session under its own ``asyncio.run`` would otherwise fail on the second;
+* **the records** ``run_session`` reads (``docs/session-records.md``),
+  yielded as the session goes, so a failed session still leaves its trace.
+
+Not yet: the answer constrained to the schema (Milestone 2). The session ends
+with the model's final text, which ``run_session`` validates. Cost is left
+out, as in our loop: neither has a price table.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+from pathlib import Path
+from typing import Any, AsyncIterator, Dict, Mapping, Optional, Sequence
+
+from mmqc_harness.openai_session import (
+    OPENAI_MAX_TURNS,
+    _invoke_skill,
+    _load_skills,
+    _parse_arguments,
+    _responses_content,
+    _skill_tool_schema,
+    _system_prompt,
+    _Usage,
+)
+from mmqc_harness.skills import SKILL_TOOL
+
+__all__ = ["openai_sdk_client", "OPENAI_SDK_PROVIDER"]
+
+logger = logging.getLogger(__name__)
+
+#: The provider's name, as `model-defaults.yaml` keys it.
+OPENAI_SDK_PROVIDER = "openai-sdk"
+
+_ORIENTATION_FILENAME = "CLAUDE.md"
+
+#: Marks the end of the run in the record queue.
+_DONE = object()
+
+
+def _make_api():
+    """The API client, one per session. One function so tests can replace it."""
+    from openai import AsyncOpenAI
+
+    return AsyncOpenAI()
+
+
+class _AnsweringModels:
+    """The API client, recording which model answered each response.
+
+    The SDK's ``ModelResponse`` drops the response's ``model``; the turn
+    record needs it, since a name can be answered by another model. Only
+    ``responses.create`` is intercepted; everything else is the client's.
+    """
+
+    def __init__(self, api: Any, answered: Optional[Dict[str, str]] = None) -> None:
+        self._api = api
+        self.answered: Dict[str, str] = {} if answered is None else answered
+        self.responses = _RecordingResponses(api.responses, self.answered)
+
+    def with_options(self, **kwargs: Any) -> "_AnsweringModels":
+        return _AnsweringModels(self._api.with_options(**kwargs), self.answered)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._api, name)
+
+
+class _RecordingResponses:
+    def __init__(self, responses: Any, answered: Dict[str, str]) -> None:
+        self._responses = responses
+        self._answered = answered
+
+    async def create(self, **request: Any) -> Any:
+        response = await self._responses.create(**request)
+        response_id = getattr(response, "id", None)
+        model = getattr(response, "model", None)
+        if response_id and model:
+            self._answered[response_id] = model
+        return response
+
+    def __getattr__(self, name: str) -> Any:
+        # Not `with_streaming_response`: the host does not stream, and the
+        # SDK uses it only for streamed calls.
+        return getattr(self._responses, name)
+
+
+async def _pre_tool_use(
+    hooks: Sequence[Any], name: str, arguments: Mapping[str, Any], call_id: Optional[str]
+) -> Optional[str]:
+    """Run the ``PreToolUse`` hooks; the reason if one denies the call."""
+    for hook in hooks:
+        decision = await hook(
+            {"tool_name": name, "tool_input": dict(arguments), "tool_use_id": call_id},
+            call_id,
+            None,
+        )
+        specific = (decision or {}).get("hookSpecificOutput", {})
+        if specific.get("permissionDecision") == "deny":
+            return specific.get("permissionDecisionReason") or "not permitted"
+    return None
+
+
+def _skill_tool(skills: Mapping[str, Mapping[str, str]], hooks: Sequence[Any]):
+    from agents import FunctionTool
+
+    schema = _skill_tool_schema()
+
+    async def invoke(ctx: Any, raw_arguments: str) -> str:
+        arguments = _parse_arguments(raw_arguments)
+        denied = await _pre_tool_use(
+            hooks, SKILL_TOOL, arguments, getattr(ctx, "tool_call_id", None)
+        )
+        if denied is not None:
+            return f"Denied: {denied}"
+        return _invoke_skill(arguments, skills)
+
+    return FunctionTool(
+        name=schema["name"],
+        description=schema["description"],
+        params_json_schema=schema["parameters"],
+        on_invoke_tool=invoke,
+        strict_json_schema=True,
+    )
+
+
+def _turn_hooks(queue: "asyncio.Queue[Any]", usage: _Usage, requested: str,
+                answered: Mapping[str, str], state: Dict[str, Any]):
+    """``RunHooks`` that put one turn record on the queue per model response."""
+    from agents import RunHooks
+
+    class _Turns(RunHooks):
+        async def on_llm_end(self, context: Any, agent: Any, response: Any) -> None:
+            response_id = getattr(response, "response_id", None)
+            model = answered.get(response_id or "", requested)
+            calls = [
+                item for item in response.output
+                if getattr(item, "type", None) == "function_call"
+            ]
+            state["turns"] += 1
+            state["stop_reason"] = "tool_calls" if calls else "completed"
+            queue.put_nowait({
+                "model": model,
+                "message_id": response_id,
+                "stop_reason": state["stop_reason"],
+                "usage": usage.add(model, getattr(response, "usage", None)),
+                "content": [
+                    {
+                        "name": getattr(call, "name", None),
+                        "input": _parse_arguments(getattr(call, "arguments", None)),
+                        "id": getattr(call, "call_id", None),
+                    }
+                    for call in calls
+                ],
+            })
+
+    return _Turns()
+
+
+async def openai_sdk_client(
+    parts: Sequence[Mapping[str, Any]], options: Mapping[str, Any]
+) -> AsyncIterator[Dict[str, Any]]:
+    """Run one session on the OpenAI Agents SDK.
+
+    The ``client`` contract of :func:`mmqc_harness.session.run_session`. The
+    options it reads: ``cwd`` (the runtime), ``model`` (required),
+    ``skills`` (the pool), ``max_turns``, ``reasoning_effort`` and
+    ``hooks["PreToolUse"]``. ``output_format`` is not sent yet (Milestone 2).
+
+    Raises:
+        ValueError: If the options name no model or no runtime.
+    """
+    from agents import Agent, ModelSettings, RunConfig, Runner
+    from agents.exceptions import MaxTurnsExceeded
+    from agents.models.openai_responses import OpenAIResponsesModel
+    from openai.types.shared import Reasoning
+
+    model = options.get("model")
+    if not model:
+        raise ValueError(
+            "The openai-sdk session needs `model` in its options; set it from "
+            "model-defaults.yaml or the caller"
+        )
+    if not options.get("cwd"):
+        raise ValueError("The openai-sdk session needs `cwd`: the runtime root")
+    root = Path(options["cwd"])
+    skills = _load_skills(root, options.get("skills"))
+    orientation_path = root / _ORIENTATION_FILENAME
+    orientation = (
+        orientation_path.read_text(encoding="utf-8")
+        if orientation_path.is_file() else ""
+    )
+    hooks = (options.get("hooks") or {}).get("PreToolUse") or []
+    turn_ceiling = int(options.get("max_turns") or OPENAI_MAX_TURNS)
+    effort = options.get("reasoning_effort")
+
+    yield {
+        "subtype": "init",
+        "data": {
+            "tools": [SKILL_TOOL],
+            "skills": sorted(skills),
+            "model": model,
+            "reasoning_effort": effort,
+            "cwd": str(root),
+            # The SDK does not report what a session got; this is what the
+            # host configured (docs/session-records.md, "Init read back").
+            "source": "configured",
+        },
+    }
+
+    api = _make_api()
+    client = _AnsweringModels(api)
+    agent = Agent(
+        name="mmqc-check",
+        instructions=_system_prompt(orientation, skills),
+        model=OpenAIResponsesModel(model=model, openai_client=client),
+        tools=[_skill_tool(skills, hooks)],
+        model_settings=ModelSettings(
+            reasoning=Reasoning(effort=effort) if effort else None,
+            store=False,
+            # Reasoning must travel with the conversation when nothing is
+            # stored; models without reasoning return none.
+            response_include=["reasoning.encrypted_content"],
+        ),
+    )
+    queue: "asyncio.Queue[Any]" = asyncio.Queue()
+    usage = _Usage()
+    state: Dict[str, Any] = {"turns": 0, "stop_reason": None}
+    run = asyncio.create_task(Runner.run(
+        agent,
+        input=[{"role": "user", "content": _responses_content(parts, root)}],
+        max_turns=turn_ceiling,
+        hooks=_turn_hooks(queue, usage, model, client.answered, state),
+        run_config=RunConfig(tracing_disabled=True, workflow_name="mmqc-check"),
+    ))
+    run.add_done_callback(lambda _: queue.put_nowait(_DONE))
+
+    result: Optional[str] = None
+    try:
+        while True:
+            record = await queue.get()
+            if record is _DONE:
+                break
+            yield record
+        try:
+            outcome = run.result()
+        except MaxTurnsExceeded:
+            logger.warning("Session hit the %d-turn ceiling", turn_ceiling)
+        else:
+            final = outcome.final_output
+            result = final if isinstance(final, str) or final is None else json.dumps(final)
+    finally:
+        if not run.done():
+            run.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await run
+        close = getattr(api, "close", None)
+        if close is not None:
+            await close()
+
+    end: Dict[str, Any] = {
+        "num_turns": state["turns"],
+        "usage": usage.totals,
+        "model_usage": usage.per_model,
+        "stop_reason": state["stop_reason"],
+        "terminal_reason": "completed" if result is not None else "max_turns",
+    }
+    if result is not None:
+        end["result"] = result
+    yield end

@@ -48,6 +48,7 @@ was asked for.
 | `model` | the model requested | from the CLI | from options |
 | `reasoning_effort` | the effort sent, if any | — | from options |
 | `permissionMode`, `cwd` | Claude Code's | from the CLI | — |
+| `source` | `"configured"` when the host reports what it set up, not what the SDK read back | — | — (`openai-sdk`: `"configured"`) |
 
 Goes to `tool_audit.json` `session`. It is the evidence of what the model was
 shown, and the contract test of Milestone 3 reads it.
@@ -76,8 +77,8 @@ The host calls the `PreToolUse` hook it finds in `options["hooks"]` before it
 executes any tool. The hook records the call in `tool_audit.json` `calls`
 (tool, input, id, decision, reason, time) and may deny it. A denied call is
 not executed, and its reason goes back to the model as the tool's result.
-`claude-sdk` gets this from the SDK. Our OpenAI loop calls the hook itself,
-and the new hosts must do the same.
+`claude-sdk` gets this from the SDK. Our OpenAI loop calls the hook itself;
+`openai-sdk` calls it inside our `Skill` tool, with the call's id from the SDK.
 
 ### 4. Other events
 

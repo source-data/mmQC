@@ -645,6 +645,210 @@ def test_an_openai_session_needs_a_model(checklist, content, tmp_path, scripted_
         asyncio.run(run_session(layout, provider="openai"))
 
 
+# --- the OpenAI Agents SDK host (`openai-sdk`) ------------------------------
+
+
+def _sdk_json(value):
+    """A request as the API would receive it: SDK objects dumped, omitted
+    parameters dropped."""
+    from openai import Omit, NotGiven
+
+    if isinstance(value, (Omit, NotGiven)):
+        return None
+    if hasattr(value, "model_dump"):
+        return value.model_dump(exclude_none=True)
+    if isinstance(value, dict):
+        return {k: _sdk_json(v) for k, v in value.items()
+                if not isinstance(v, (Omit, NotGiven)) and v is not None}
+    if isinstance(value, (list, tuple)):
+        return [_sdk_json(v) for v in value]
+    return value
+
+
+class _ScriptedSDKOpenAI(_ScriptedOpenAI):
+    """`AsyncOpenAI` for the Agents SDK: the same replay, with each turn as
+    the `Response` object the SDK reads."""
+
+    def __init__(self, *turns):
+        from openai.types.responses import Response
+
+        super().__init__(*(Response.model_validate(_sdk_turn(t)) for t in turns))
+        api = self
+
+        class _Responses:
+            async def create(self, **request):
+                api.requests.append(_sdk_json(request))
+                return api.turns.pop(0)
+
+        self.responses = _Responses()
+
+
+def _sdk_turn(turn):
+    """A `_turn` with the fields a `Response` requires."""
+    output = []
+    for item in turn["output"]:
+        item = dict(item)
+        if item["type"] in ("function_call", "message"):
+            item["status"] = "completed"
+        if item["type"] == "message":
+            item["id"] = f"msg-{turn['id']}"
+            item["content"] = [{**part, "annotations": []} for part in item["content"]]
+        output.append(item)
+    usage = turn["usage"]
+    return {
+        **turn,
+        "output": output,
+        "created_at": 0, "object": "response", "parallel_tool_calls": True,
+        "tool_choice": "auto", "tools": [],
+        "usage": {**usage, "total_tokens": usage["input_tokens"] + usage["output_tokens"],
+                  "input_tokens_details": {"cache_write_tokens": 0, **usage["input_tokens_details"]},
+                  "output_tokens_details": {"reasoning_tokens": 0}},
+    }
+
+
+@pytest.fixture
+def scripted_sdk(monkeypatch):
+    pytest.importorskip("agents")
+    import mmqc_harness.hosts.openai_sdk as openai_sdk
+
+    made = []
+
+    def install(*turns):
+        api = _ScriptedSDKOpenAI(*turns)
+
+        def make():
+            made.append(api)
+            return api
+
+        monkeypatch.setattr(openai_sdk, "_make_api", make)
+        return api
+
+    install.made = made
+    return install
+
+
+def test_an_openai_sdk_session_discovers_skills_and_answers(checklist, content, tmp_path, scripted_sdk):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    api = scripted_sdk(
+        _turn(1, calls=["do-toy"]),
+        _turn(2, calls=["check-a", "extra"]),
+        _turn(3, content=json.dumps({"verdict": "fail"})),
+    )
+    options = {**session_options(layout), "model": "gpt-test"}
+    prediction, trace, audit = asyncio.run(run_session(layout, options=options, provider="openai-sdk"))
+
+    assert prediction == {"verdict": "fail"}
+    assert trace.invoked == ["do-toy", "check-a", "extra"]
+    assert api.closed, "one client per session, closed at its end"
+
+    first = api.requests[0]
+    assert first["model"] == "gpt-test"
+    assert first["store"] is False, "unpublished figures are not stored at OpenAI"
+    assert "reasoning.encrypted_content" in first["include"]
+    assert [t["name"] for t in first["tools"]] == ["Skill"]
+    system, opening = first["instructions"], first["input"][0]["content"]
+    assert "check-a, described unambiguously." in system
+    assert "Look very closely." not in system, "a skill's body is sent only when it is invoked"
+    assert "extra" not in system, "only the assembled closure is offered"
+    assert opening[1]["type"] == "input_text" and opening[2]["type"] == "input_image"
+
+    third = api.requests[2]["input"]
+    reasoning = [m for m in third if m.get("type") == "reasoning"]
+    assert reasoning and reasoning[0]["encrypted_content"] == "opaque", \
+        "each turn's reasoning travels back with the conversation"
+    answers = {m["call_id"]: m["output"] for m in third if m.get("type") == "function_call_output"}
+    assert "Look very closely." in answers["call-2-0"]
+    assert answers["call-2-1"].startswith("No skill named 'extra'")
+
+    assert audit.session_info["tools"] == ["Skill"]
+    assert audit.session_info["skills"] == ["check-a", "do-toy", "shared"]
+    assert audit.session_info["source"] == "configured", "not read back from the SDK, and says so"
+    assert audit.usage["num_turns"] == 3
+    assert audit.usage["usage"]["input_tokens"] == 300
+    assert audit.usage["usage"]["cache_read_input_tokens"] == 120
+    assert audit.usage["model_usage"]["gpt-test-2026"]["output_tokens"] == 30
+    assert "total_cost_usd" not in audit.usage, "an unreported cost must not look like a free run"
+    assert [t["model"] for t in audit.turns] == ["gpt-test-2026"] * 3, \
+        "the model that answered, not the one requested"
+    assert [t["usage"]["input_tokens"] for t in audit.turns] == [100] * 3
+
+
+def test_an_openai_sdk_tool_call_denied_by_the_operator_runs_nothing(
+    checklist, content, tmp_path, scripted_sdk
+):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    api = scripted_sdk(_turn(1, calls=["check-a"]), _turn(2, content=json.dumps({"verdict": "pass"})))
+    options = {**session_options(layout), "model": "gpt-test"}
+    _, trace, audit = asyncio.run(run_session(
+        layout, options=options, provider="openai-sdk",
+        approver=lambda name, tool_input: (False, "not today")))
+
+    answer = [m for m in api.requests[1]["input"] if m.get("type") == "function_call_output"][0]["output"]
+    assert answer == "Denied: not today"
+    assert [e["decision"] for e in audit.entries] == ["deny"]
+    assert [e["tool_use_id"] for e in audit.entries] == ["call-1-0"], "the hook sees the model's call id"
+
+
+def test_an_openai_sdk_session_that_never_answers_is_refused(checklist, content, tmp_path, scripted_sdk):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    api = scripted_sdk(*(_turn(n, calls=["shared"]) for n in range(3)))
+    options = {**session_options(layout), "model": "gpt-test", "max_turns": 2}
+    with pytest.raises(ValueError, match="no structured result"):
+        asyncio.run(run_session(layout, options=options, provider="openai-sdk"))
+    assert len(api.requests) == 2
+    assert api.closed
+    audit = json.loads((layout.artifacts_root / "intermediates" / "tool_audit.json").read_text())
+    assert audit["usage"]["terminal_reason"] == "max_turns"
+    assert len(audit["turns"]) == 2, "the turns taken are kept"
+
+
+def test_an_openai_sdk_session_sends_the_reasoning_effort_it_is_given(
+    checklist, content, tmp_path, scripted_sdk
+):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    answer = json.dumps({"verdict": "pass"})
+    options = {**session_options(layout), "model": "gpt-test"}
+    plain = scripted_sdk(_turn(1, content=answer))
+    asyncio.run(run_session(layout, options=options, provider="openai-sdk"))
+    high = scripted_sdk(_turn(2, content=answer))
+    _, _, audit = asyncio.run(run_session(
+        layout, options={**options, "reasoning_effort": "high"}, provider="openai-sdk"))
+
+    assert "effort" not in (plain.requests[0].get("reasoning") or {}), "no effort given: the model's own default"
+    assert high.requests[0]["reasoning"]["effort"] == "high"
+    assert audit.session_info["reasoning_effort"] == "high"
+    assert len(scripted_sdk.made) == 2, "a client per session, each in its own event loop"
+
+
+def test_an_openai_sdk_session_is_not_traced(checklist, content, tmp_path, scripted_sdk):
+    from agents import add_trace_processor
+    from agents.tracing.processor_interface import TracingProcessor
+
+    seen = []
+
+    class _Seen(TracingProcessor):
+        def on_trace_start(self, trace): seen.append(trace)
+        def on_trace_end(self, trace): pass
+        def on_span_start(self, span): seen.append(span)
+        def on_span_end(self, span): pass
+        def shutdown(self): pass
+        def force_flush(self): pass
+
+    add_trace_processor(_Seen())
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    scripted_sdk(_turn(1, calls=["do-toy"]), _turn(2, content=json.dumps({"verdict": "pass"})))
+    options = {**session_options(layout), "model": "gpt-test"}
+    asyncio.run(run_session(layout, options=options, provider="openai-sdk"))
+    assert seen == [], "a session would otherwise be exported to OpenAI's trace store"
+
+
+def test_an_openai_sdk_session_needs_a_model(checklist, content, tmp_path, scripted_sdk):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    scripted_sdk()
+    with pytest.raises(ValueError, match="needs `model`"):
+        asyncio.run(run_session(layout, provider="openai-sdk"))
+
+
 # --- a figure as the model receives it --------------------------------------
 
 
@@ -1161,6 +1365,7 @@ def test_each_provider_is_a_registered_host():
     from mmqc_harness import PROVIDERS
     from mmqc_harness.hosts import HOSTS
 
-    assert PROVIDERS == ("openai", "claude-sdk")
+    assert PROVIDERS == ("openai", "claude-sdk", "openai-sdk")
     assert HOSTS["claude-sdk"].network and not HOSTS["openai"].network
+    assert not HOSTS["openai-sdk"].network, "no network grant until Milestone 5"
     assert HOSTS["claude-sdk"].check_before_sending is not None

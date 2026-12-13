@@ -249,6 +249,13 @@ recorded but not validated; what this milestone checks is the trace.
   together, so each vendor's skill mechanism is used where the SDK has one
   without a shell; on OpenAI it has none, so the function is ours. Key tier
   for the smoke runs: still open.
+- **Step 5 (2026-12-13):** `openai-sdk` host built
+  (`hosts/openai_sdk.py`), with step 8's tests for it (fake `AsyncOpenAI`
+  under the real SDK: discovery, denial with the call id, turn ceiling,
+  effort, no tracing, a client per session). The model that answered is
+  read from the API response, which the SDK's `ModelResponse` drops. Init
+  record marked `source: configured`. `fig-checklist` names `gpt-6.1-sol`
+  for `openai-sdk` too. No live run yet (step 9).
 
 ---
 

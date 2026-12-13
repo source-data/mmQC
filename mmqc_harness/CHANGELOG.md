@@ -11,6 +11,8 @@ All notable changes to this project will be documented here.
 - `PROVIDER_OPENAI` and `PROVIDER_CLAUDE_SDK` are removed from `session`; the names are the strings `"openai"` and `"claude-sdk"`.
 
 ### Added
+- `provider="openai-sdk"`: a session on the OpenAI Agents SDK (`pip install "mmqc-harness[openai-sdk]"`), `mmqc_harness.hosts.openai_sdk.openai_sdk_client`. A plain `Agent` with our `Skill` function tool (the same tool, description and catalogue as `provider="openai"`); the SDK's sandbox "harness mode" is not used. Every tool call goes through the `PreToolUse` hooks before the skill is returned, and a denial is the tool's output. `store=False` with encrypted reasoning carried back; tracing off; one API client per session, closed at its end. Records turns with the model that answered and their tokens; cost is left out. The answer is the model's final text, validated by `run_session`; no structured output yet (Milestone 2). No network grant.
+- The audit's session info keeps the init record's `source`: `"configured"` when a host reports what it set up because its SDK cannot report what the session got.
 - `mmqc_harness.hosts`; `docs/session-records.md`, what every host must yield.
 - Optional extras for the runtimes being built, each pinned exactly like `claude`: `openai-sdk` (`openai-agents==0.27.0`, the OpenAI Agents SDK), `google-sdk` (`google-adk[mcp]==2.16.1`, Google's Agent Development Kit with its MCP client) and `pubmed-server` (`mcp==2.3.0`, the MCP Python SDK, and `httpx`, for our own PubMed MCP server on NCBI E-utilities, not yet written). Nothing uses them yet. All extras resolve together.
 

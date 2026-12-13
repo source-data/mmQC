@@ -341,7 +341,7 @@ def load_model_defaults(checklist_dir: Path) -> ModelDefaults:
     ):
         raise ValueError(
             f"{path}: key 'models' must map a provider name to a model name, "
-            "e.g. `openai: gpt-5-mini`"
+            "e.g. `openai-sdk: gpt-6.1-sol`"
         )
 
     session = document.get("session") or {}

@@ -296,7 +296,10 @@ def _extract_session_info(message: Any) -> Optional[Dict[str, Any]]:
     return {
         key: get(source, key)
         for key in (
-            "tools", "skills", "model", "reasoning_effort", "permissionMode", "cwd"
+            "tools", "skills", "model", "reasoning_effort", "permissionMode", "cwd",
+            # "configured" when the host reports what it set up because its
+            # SDK cannot report what the session got.
+            "source",
         )
         if get(source, key) is not None
     }

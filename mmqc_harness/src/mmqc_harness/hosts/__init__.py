@@ -61,6 +61,12 @@ def _claude_sdk_check(inputs: Sequence[Mapping[str, Any]]) -> None:
     check_document_ceiling(inputs)
 
 
+def _openai_sdk() -> SessionClient:
+    from mmqc_harness.hosts.openai_sdk import openai_sdk_client
+
+    return openai_sdk_client
+
+
 def _openai_loop() -> SessionClient:
     from mmqc_harness.openai_session import openai_client
 
@@ -79,6 +85,11 @@ HOSTS: Dict[str, Host] = {
             check_before_sending=_claude_sdk_check,
             network=True,
             requires='pip install "mmqc-harness[claude]"',
+        ),
+        Host(
+            name="openai-sdk",
+            load_client=_openai_sdk,
+            requires='pip install "mmqc-harness[openai-sdk]"',
         ),
     )
 }
