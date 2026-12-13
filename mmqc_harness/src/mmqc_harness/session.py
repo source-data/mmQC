@@ -157,16 +157,24 @@ class SkillTraceRecorder:
     session whose trace matters most.
     """
 
-    def __init__(self, path: Path, versions: Mapping[str, str]):
+    def __init__(
+        self,
+        path: Path,
+        versions: Mapping[str, str],
+        skill_tools: Sequence[str] = (SKILL_TOOL,),
+    ):
+        """``skill_tools``: the names of the tools that load a skill on this
+        host (``Skill``; ``load_skill`` for ADK's ``SkillToolset``)."""
         self.path = Path(path)
         self._versions = dict(versions)
+        self._skill_tools = frozenset(skill_tools)
         self.entries: List[Dict[str, Any]] = []
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._flush()
 
     def record(self, tool_name: str, tool_input: Any, tool_use_id: Any) -> None:
-        """Record one tool call if it is a ``Skill`` invocation."""
-        if tool_name != SKILL_TOOL:
+        """Record one tool call if it loads a skill."""
+        if tool_name not in self._skill_tools:
             return
         name = None
         if isinstance(tool_input, Mapping):
@@ -440,7 +448,8 @@ async def run_session(
     host = get_host(provider)
     intermediates = layout.artifacts_root / INTERMEDIATES_DIRNAME
     recorder = SkillTraceRecorder(
-        trace_path or intermediates / SKILL_TRACE_FILENAME, versions or {}
+        trace_path or intermediates / SKILL_TRACE_FILENAME, versions or {},
+        skill_tools=host.skill_tools,
     )
     audit = audit_log or ToolAuditLog(intermediates / TOOL_AUDIT_FILENAME)
     # Before anything is sent, so a session that fails still records what

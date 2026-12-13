@@ -849,6 +849,170 @@ def test_an_openai_sdk_session_needs_a_model(checklist, content, tmp_path, scrip
         asyncio.run(run_session(layout, provider="openai-sdk"))
 
 
+# --- Google's ADK host (`google-sdk`) ----------------------------------------
+
+
+def _gemini_turn(index, *, calls=(), content=None, model="gemini-test-2026"):
+    """One model response: `load_skill` calls, or a final text."""
+    from google.adk.models.llm_response import LlmResponse
+    from google.genai import types
+
+    parts = [types.Part(function_call=types.FunctionCall(
+                id=f"call-{index}-{n}", name="load_skill", args={"skill_name": name}))
+             for n, name in enumerate(calls)]
+    if content is not None:
+        parts.append(types.Part(text=content))
+    return LlmResponse(
+        content=types.Content(role="model", parts=parts),
+        model_version=model,
+        finish_reason=types.FinishReason.STOP,
+        usage_metadata=types.GenerateContentResponseUsageMetadata(
+            prompt_token_count=100, candidates_token_count=10,
+            thoughts_token_count=5, cached_content_token_count=40),
+    )
+
+
+@pytest.fixture
+def scripted_gemini(monkeypatch):
+    """Stands in for ADK's `Gemini` model: replays one response per call and
+    keeps each request, under the real runner and `SkillToolset`."""
+    pytest.importorskip("google.adk")
+    from google.adk.models.base_llm import BaseLlm
+
+    import mmqc_harness.hosts.google_sdk as google_sdk
+
+    class _Scripted(BaseLlm):
+        turns: list = []
+        requests: list = []
+
+        async def generate_content_async(self, llm_request, stream=False):
+            self.requests.append(llm_request.model_copy(deep=True))
+            yield self.turns.pop(0)
+
+    def install(*turns):
+        model = _Scripted(model="gemini-test", turns=list(turns), requests=[])
+        monkeypatch.setattr(google_sdk, "_make_model", lambda name: model)
+        return model
+
+    return install
+
+
+def _declared(request):
+    return sorted(d.name for t in (request.config.tools or []) for d in (t.function_declarations or []))
+
+
+def _function_responses(request):
+    return {p.function_response.id: p.function_response.response
+            for c in request.contents for p in (c.parts or []) if p.function_response}
+
+
+def test_a_google_sdk_session_loads_skills_with_adk_and_answers(checklist, content, tmp_path, scripted_gemini):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    model = scripted_gemini(
+        _gemini_turn(1, calls=["do-toy"]),
+        _gemini_turn(2, calls=["check-a", "extra"]),
+        _gemini_turn(3, content=json.dumps({"verdict": "fail"})),
+    )
+    options = {**session_options(layout), "model": "gemini-test"}
+    prediction, trace, audit = asyncio.run(run_session(layout, options=options, provider="google-sdk"))
+
+    assert prediction == {"verdict": "fail"}
+    assert trace.invoked == ["do-toy", "check-a", "extra"], "load_skill calls are the trace"
+
+    first = model.requests[0]
+    assert _declared(first) == ["load_skill", "load_skill_resource"], "no run_skill_script"
+    system = "".join(p.text or "" for p in first.config.system_instruction.parts) \
+        if hasattr(first.config.system_instruction, "parts") else str(first.config.system_instruction)
+    assert layout.orientation_sha256 and "check-a, described unambiguously." in system, \
+        "the catalogue is in the instruction (eager discovery)"
+    assert "Look very closely." not in system, "a skill's body is sent only when it is loaded"
+    assert "extra" not in system, "only the assembled closure is offered"
+    opening = first.contents[0].parts
+    assert opening[1].text and opening[2].inline_data.mime_type == "image/png"
+
+    third = _function_responses(model.requests[2])
+    assert "Look very closely." in json.dumps(third["call-2-0"])
+    assert "extra" in json.dumps(third["call-2-1"]) and "Look" not in json.dumps(third["call-2-1"])
+
+    assert audit.session_info["tools"] == ["load_skill", "load_skill_resource"]
+    assert audit.session_info["skills"] == ["check-a", "do-toy", "shared"]
+    assert audit.session_info["source"] == "configured"
+    assert audit.usage["num_turns"] == 3
+    assert audit.usage["usage"]["input_tokens"] == 300
+    assert audit.usage["usage"]["output_tokens"] == 45, "answer and thinking tokens"
+    assert audit.usage["usage"]["reasoning_tokens"] == 15
+    assert audit.usage["usage"]["cache_read_input_tokens"] == 120
+    assert "total_cost_usd" not in audit.usage, "an unreported cost must not look like a free run"
+    assert [t["model"] for t in audit.turns] == ["gemini-test-2026"] * 3, \
+        "the model that answered, not the one requested"
+    assert [e["tool_use_id"] for e in audit.entries] == ["call-1-0", "call-2-0", "call-2-1"]
+
+
+def test_a_google_sdk_tool_call_denied_by_the_operator_runs_nothing(
+    checklist, content, tmp_path, scripted_gemini
+):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    model = scripted_gemini(_gemini_turn(1, calls=["check-a"]),
+                            _gemini_turn(2, content=json.dumps({"verdict": "pass"})))
+    options = {**session_options(layout), "model": "gemini-test"}
+    _, _, audit = asyncio.run(run_session(
+        layout, options=options, provider="google-sdk",
+        approver=lambda name, tool_input: (False, "not today")))
+
+    assert _function_responses(model.requests[1])["call-1-0"] == {"error": "Denied: not today"}
+    assert [e["decision"] for e in audit.entries] == ["deny"]
+
+
+def test_a_google_sdk_session_that_never_answers_is_refused(checklist, content, tmp_path, scripted_gemini):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    model = scripted_gemini(*(_gemini_turn(n, calls=["shared"]) for n in range(4)))
+    options = {**session_options(layout), "model": "gemini-test", "max_turns": 2}
+    with pytest.raises(ValueError, match="no structured result"):
+        asyncio.run(run_session(layout, options=options, provider="google-sdk"))
+    assert len(model.requests) == 2
+    audit = json.loads((layout.artifacts_root / "intermediates" / "tool_audit.json").read_text())
+    assert audit["usage"]["terminal_reason"] == "max_turns"
+    assert len(audit["turns"]) == 2, "the turns taken are kept"
+    assert audit["events"] and "limit of `2`" in audit["events"][0]["data"], "ADK's report, as an event"
+
+
+def test_a_google_sdk_session_sends_the_thinking_level_it_is_given(
+    checklist, content, tmp_path, scripted_gemini
+):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    answer = json.dumps({"verdict": "pass"})
+    options = {**session_options(layout), "model": "gemini-test"}
+    plain = scripted_gemini(_gemini_turn(1, content=answer))
+    asyncio.run(run_session(layout, options=options, provider="google-sdk"))
+    low = scripted_gemini(_gemini_turn(2, content=answer))
+    _, _, audit = asyncio.run(run_session(
+        layout, options={**options, "reasoning_effort": "low"}, provider="google-sdk"))
+
+    assert plain.requests[0].config.thinking_config is None, "no level given: the model's own default"
+    assert str(low.requests[0].config.thinking_config.thinking_level).lower().endswith("low")
+    assert audit.session_info["reasoning_effort"] == "low"
+
+
+def test_a_google_sdk_orientation_is_sent_literally(checklist, content, tmp_path, scripted_gemini):
+    orientation = tmp_path / "braces.md"
+    orientation.write_text("Answer as {verdict: ...}; keep {name} as written.\n", encoding="utf-8")
+    model = scripted_gemini(_gemini_turn(1, content=json.dumps({"verdict": "pass"})))
+    with runtime_session(checklist, "do-toy", content, root=tmp_path / "rt",
+                         orientation=orientation) as layout:
+        options = {**session_options(layout), "model": "gemini-test"}
+        asyncio.run(run_session(layout, options=options, provider="google-sdk"))
+    system = model.requests[0].config.system_instruction
+    text = "".join(p.text or "" for p in system.parts) if hasattr(system, "parts") else str(system)
+    assert "{verdict: ...}; keep {name} as written." in text, "ADK substitutes braces in `instruction`"
+
+
+def test_a_google_sdk_session_needs_a_model(checklist, content, tmp_path, scripted_gemini):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    scripted_gemini()
+    with pytest.raises(ValueError, match="needs `model`"):
+        asyncio.run(run_session(layout, provider="google-sdk"))
+
+
 # --- a figure as the model receives it --------------------------------------
 
 
@@ -1365,7 +1529,9 @@ def test_each_provider_is_a_registered_host():
     from mmqc_harness import PROVIDERS
     from mmqc_harness.hosts import HOSTS
 
-    assert PROVIDERS == ("openai", "claude-sdk", "openai-sdk")
+    assert PROVIDERS == ("openai", "claude-sdk", "openai-sdk", "google-sdk")
     assert HOSTS["claude-sdk"].network and not HOSTS["openai"].network
     assert not HOSTS["openai-sdk"].network, "no network grant until Milestone 5"
+    assert not HOSTS["google-sdk"].network
+    assert HOSTS["google-sdk"].skill_tools == ("load_skill",)
     assert HOSTS["claude-sdk"].check_before_sending is not None

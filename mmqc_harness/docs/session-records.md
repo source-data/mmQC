@@ -68,7 +68,8 @@ One record per model response that has `content` and a `model`, without
 | `error` | an error the SDK attached to the turn |
 
 Goes to `tool_audit.json` `turns`. Every tool-call block also goes to the
-skill trace if its name is `Skill`. The trace takes the skill's name from the
+skill trace if its name is one of the host's `skill_tools` (`Skill`;
+`load_skill` on `google-sdk`). The trace takes the skill's name from the
 input's `name`, `skill`, `skill_name` or `command` key, in that order.
 
 ### 3. Each tool call, before it runs

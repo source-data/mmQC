@@ -256,6 +256,18 @@ recorded but not validated; what this milestone checks is the trace.
   read from the API response, which the SDK's `ModelResponse` drops. Init
   record marked `source: configured`. `fig-checklist` names `gpt-6.1-sol`
   for `openai-sdk` too. No live run yet (step 9).
+- **Step 7 (2026-12-13):** `google-sdk` host built (`hosts/google_sdk.py`),
+  with its tests (a scripted `BaseLlm` under the real runner and
+  `SkillToolset`: loading skills, denial, call ceiling, thinking level, the
+  orientation sent literally). Choices made in building it, open to review:
+  eager discovery (the catalogue in the instruction, as on the other hosts;
+  ADK's default is lazy, which adds `list_skills` and a turn); `output_tokens`
+  includes thinking tokens, as OpenAI's does; ADK's error reports (the call
+  ceiling, API errors) recorded as events, not turns. Hosts declare the tool
+  names that load a skill (`skill_tools`), so the trace records `load_skill`.
+  Not yet decided: `fig-checklist` names no `google-sdk` model, so a run
+  needs `--model`; our orientation says `Skill` is the only tool, which is
+  not true on `google-sdk`. No live run yet (step 9).
 
 ---
 

@@ -14,7 +14,7 @@ A checklist is a set of **skills**: Markdown instructions that call each other b
 pip install mmqc-harness
 ```
 
-This brings [`mmqc-utils`](../mmqc_utils) (the figure and document conversions) and the `openai` client, for `provider="openai"`. Every session names its provider; there is no default. `provider="openai-sdk"` runs the same session on the OpenAI Agents SDK (`pip install "mmqc-harness[openai-sdk]"`, same `OPENAI_API_KEY`); it replaces `provider="openai"` once both are compared. The Claude Agent SDK, which ran mmQC's recorded experiments, is an extra pinned exactly (`pip install "mmqc-harness[claude]"`, then `run_session(..., provider="claude-sdk")`): a silently updated agent runtime would make results incomparable.
+This brings [`mmqc-utils`](../mmqc_utils) (the figure and document conversions) and the `openai` client, for `provider="openai"`. Every session names its provider; there is no default. `provider="openai-sdk"` runs the same session on the OpenAI Agents SDK (`pip install "mmqc-harness[openai-sdk]"`, same `OPENAI_API_KEY`); it replaces `provider="openai"` once both are compared. `provider="google-sdk"` runs it on Google's ADK (`pip install "mmqc-harness[google-sdk]"`, `GEMINI_API_KEY`), with skills through ADK's own `SkillToolset`. The Claude Agent SDK, which ran mmQC's recorded experiments, is an extra pinned exactly (`pip install "mmqc-harness[claude]"`, then `run_session(..., provider="claude-sdk")`): a silently updated agent runtime would make results incomparable.
 
 You also need:
 

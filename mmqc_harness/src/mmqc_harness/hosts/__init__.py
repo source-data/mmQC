@@ -40,6 +40,9 @@ class Host:
             session that is granted the network on a host that cannot carry
             it is refused rather than run without it.
         requires: The install that brings the host's SDK, for error messages.
+        skill_tools: The names of the tools that load a skill, which the
+            skill trace records: ``Skill`` unless the host uses its SDK's own
+            mechanism under other names.
     """
 
     name: str
@@ -47,6 +50,7 @@ class Host:
     check_before_sending: Optional[Callable[[Sequence[Mapping[str, Any]]], None]] = None
     network: bool = False
     requires: str = ""
+    skill_tools: Tuple[str, ...] = ("Skill",)
 
 
 def _claude_sdk() -> SessionClient:
@@ -65,6 +69,12 @@ def _openai_sdk() -> SessionClient:
     from mmqc_harness.hosts.openai_sdk import openai_sdk_client
 
     return openai_sdk_client
+
+
+def _google_sdk() -> SessionClient:
+    from mmqc_harness.hosts.google_sdk import google_sdk_client
+
+    return google_sdk_client
 
 
 def _openai_loop() -> SessionClient:
@@ -90,6 +100,14 @@ HOSTS: Dict[str, Host] = {
             name="openai-sdk",
             load_client=_openai_sdk,
             requires='pip install "mmqc-harness[openai-sdk]"',
+        ),
+        Host(
+            name="google-sdk",
+            load_client=_google_sdk,
+            requires='pip install "mmqc-harness[google-sdk]"',
+            # ADK's SkillToolset (gate 1B): the model loads a skill with
+            # load_skill(skill_name).
+            skill_tools=("load_skill",),
         ),
     )
 }
