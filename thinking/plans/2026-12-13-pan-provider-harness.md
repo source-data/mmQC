@@ -236,6 +236,8 @@ recorded but not validated; what this milestone checks is the trace.
   `mmqc_harness/docs/explorations/openai-sdk-skill.md` and
   `google-sdk-skill.md`. Gates 1A and 1B await Thomas. Correction to step 5:
   our OpenAI loop has no price table; it records tokens and leaves cost out.
+- **`fig-checklist`'s OpenAI model (2026-12-13, Thomas):** `gpt-6.1-sol`,
+  replacing the withdrawn `gpt-5-mini` in `model-defaults.yaml`.
 
 ---
 

@@ -86,7 +86,7 @@ skills, defaults = validate_skills(checklist), load_model_defaults(checklist)
 
 with runtime_session(checklist, "do-fig-checklist-pm", content, parent=runtime_dir) as layout:
     options = effective_session_options(layout, skills, defaults=defaults.session)
-    options["model"] = defaults.model_for("openai")                # gpt-5-mini
+    options["model"] = defaults.model_for("openai")                # gpt-6.1-sol
     answer, trace, audit = asyncio.run(run_session(layout, options=options, provider="openai"))
 ```
 
