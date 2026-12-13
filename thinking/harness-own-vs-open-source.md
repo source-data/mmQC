@@ -464,6 +464,9 @@ OpenAI's EU projects require; the search provider's terms.
 
 ## Plan: infrastructure and pre-explorations
 
+Schedule for phase 1 (`Skill`, our PubMed server and structured output on
+the three SDKs): [plans/2026-12-13-pan-provider-harness.md](plans/2026-12-13-pan-provider-harness.md).
+
 No measurements at this stage. The aim is a robust host, and small
 explorations that show how each SDK behaves before code depends on it.
 Each exploration: one figure or one public preprint, our contract, a look
