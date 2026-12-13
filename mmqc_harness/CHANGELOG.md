@@ -5,6 +5,13 @@ All notable changes to this project will be documented here.
 ## [Unreleased]
 
 ### Added
+- Optional extras for the runtimes being built, each pinned exactly like `claude`: `openai-sdk` (`openai-agents==0.27.0`, the OpenAI Agents SDK), `google-sdk` (`google-adk[mcp]==2.16.1`, Google's Agent Development Kit with its MCP client) and `pubmed` (`mcp==2.3.0`, `httpx`, for our PubMed MCP server). Nothing uses them yet. All extras resolve together.
+
+## [0.1.0] - 2026-12-13
+
+Tagged `mmqc-harness-v0.1.0`: the last state with our OpenAI Responses loop (`provider="openai"`, the default) and today's interface, pinned by dagskill.
+
+### Added
 - `web=` on `assemble_runtime` and `runtime_session`: network access for a `claude-sdk` session, one switch for all of it. `True` grants every capability in `runtime.AGENTIC_NETWORK_CAPABILITIES`: Claude Code's `WebSearch` and `WebFetch` (added to `tools` and `allowed_tools`, dropped from `disallowed_tools`) and Anthropic's PubMed MCP server (`runtime.AGENTIC_MCP_SERVERS`, passed as `mcp_servers`, allowed by `mcp__pubmed`). A collection of names grants a subset; `False`, the default, none, so sessions and their cache keys are as before. Unknown names are refused. Needs `orientation=` (the default `CLAUDE.md` says `Skill` is the only tool); `run_session` refuses it on any other provider before anything is sent. `RuntimeLayout.web` (the granted names); the audit records them under `web`, and `session_cache_key` adds them when granted.
 - `model-defaults.yaml` may not set `tools` or `mcp_servers` either: `load_model_defaults` refuses them like the other permission keys, and `effective_session_options` ignores them with a warning.
 - `orientation=` on `assemble_runtime` and `runtime_session`: a file copied verbatim as the runtime's `CLAUDE.md`, in place of the harness's mmQC template, for applications whose sessions do something else. A missing file, a directory or a symbolic link is refused. Without it, the runtime is as before.
