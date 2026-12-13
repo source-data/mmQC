@@ -1,0 +1,116 @@
+# What a session records
+
+What `run_session` records today, written down so that each host (`claude-sdk`,
+`openai-sdk`, `google-sdk`) is built to fill it. Taken from `session.py` and
+`openai_session.py` at tag `mmqc-harness-v0.1.0`; the pan-provider plan's
+Milestone 0, step 4.
+
+A host's run function yields records; `run_session` reads them with the
+`_extract_*` functions and writes three files under the runtime's artifacts
+directory. A host may yield its SDK's own objects or plain dicts, as the
+extractors accept both.
+
+## The three files
+
+| File | Written by | When |
+|---|---|---|
+| `intermediates/skill_trace.json` | `SkillTraceRecorder` | at each `Skill` call, flushed at once, so a failed session still leaves its trace |
+| `intermediates/tool_audit.json` | `ToolAuditLog` | before anything is sent (inputs, orientation, instruction, web), then at each record and each tool call |
+| `prediction.json` | `run_session` | after the session, then validated against the entry point's schema |
+
+## Before anything is sent
+
+Written by `run_session` itself, from the runtime, the same on every host.
+
+| Field in `tool_audit.json` | Content |
+|---|---|
+| `inputs` | a fingerprint of each image or document sent: kind, part index, source, media type, bytes, SHA-256, and dimensions for images |
+| `orientation` | source and SHA-256 of the runtime's `CLAUDE.md` |
+| `instruction` | source and SHA-256 of the opening instruction |
+| `web` | the network capabilities granted (empty: none) |
+
+Checks before sending stay per host. Today there are two: the Claude CLI's
+document ceiling (`MAX_DOCUMENT_BYTES`), and the refusal of `web=` on any
+provider but `claude-sdk`, which Milestone 5 replaces with a grant per host.
+
+## What the host must yield
+
+### 1. The start of the session
+
+One record with `subtype: "init"`, the tools and skills the session actually
+got, read back from the runtime where it reports them, not copied from what
+was asked for.
+
+| Key | Content | `claude-sdk` | our OpenAI loop |
+|---|---|---|---|
+| `tools` | tool names the model is offered | from the CLI | `["Skill"]`, set by us |
+| `skills` | skill names in the catalogue | from the CLI | from `.claude/skills` |
+| `model` | the model requested | from the CLI | from options |
+| `reasoning_effort` | the effort sent, if any | — | from options |
+| `permissionMode`, `cwd` | Claude Code's | from the CLI | — |
+
+Goes to `tool_audit.json` `session`. It is the evidence of what the model was
+shown, and the contract test of Milestone 3 reads it.
+
+### 2. Each turn
+
+One record per model response that has `content` and a `model`, without
+`subtype`.
+
+| Key | Content |
+|---|---|
+| `model` | the model that answered this turn (may differ from the one requested: Claude Code falls back on some refusals) |
+| `content` | blocks; each tool call a block with `name`, `input`, `id` |
+| `stop_reason` | why the turn ended |
+| `usage` | this turn's tokens, where the SDK reports them |
+| `parent_tool_use_id`, `message_id` | where the SDK has them (subagents) |
+| `error` | an error the SDK attached to the turn |
+
+Goes to `tool_audit.json` `turns`. Every tool-call block also goes to the
+skill trace if its name is `Skill`. The trace takes the skill's name from the
+input's `name`, `skill`, `skill_name` or `command` key, in that order.
+
+### 3. Each tool call, before it runs
+
+The host calls the `PreToolUse` hook it finds in `options["hooks"]` before it
+executes any tool. The hook records the call in `tool_audit.json` `calls`
+(tool, input, id, decision, reason, time) and may deny it. A denied call is
+not executed, and its reason goes back to the model as the tool's result.
+`claude-sdk` gets this from the SDK. Our OpenAI loop calls the hook itself,
+and the new hosts must do the same.
+
+### 4. Other events
+
+Records with a `subtype` other than `init` and `data`, without a cost: kept
+in `events`, cut to 500 characters. Only `claude-sdk` sends them today.
+
+### 5. The end of the session
+
+One record with the final answer and the totals.
+
+| Key | Content | `claude-sdk` | our OpenAI loop |
+|---|---|---|---|
+| `result` | the final answer, as a JSON string | yes | yes |
+| `num_turns` | turns taken | yes | yes |
+| `usage` | total tokens | yes | yes |
+| `model_usage` | tokens per model that answered | yes | yes |
+| `stop_reason` | of the last turn | yes | yes |
+| `terminal_reason` | why the session ended (`completed`, `max_turns`, …) | yes | yes |
+| `total_cost_usd` | cost | from the CLI | not reported (left out, never zero) |
+| `duration_ms` | wall time | yes | — |
+
+Goes to `tool_audit.json` `usage`. A session that ends without `result`, or
+with a `result` that is not JSON, raises; a JSON answer that fails the schema
+raises after it is written, so it can be inspected.
+
+## Open for the new hosts
+
+- **Cost.** Neither the Agents SDK nor ADK reports a price. As in our OpenAI
+  loop, cost is left out rather than set to zero, until a price table is
+  decided.
+- **The final answer** before Milestone 2: a new host ends with the model's
+  final text, recorded, not validated. Milestone 2 decides how each SDK's
+  structured output becomes `result`.
+- **Init read back.** Where an SDK cannot report the tools and skills a
+  session got, the host reports what it configured and says so in the
+  record, so a reader can tell the two apart.

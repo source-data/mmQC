@@ -144,6 +144,22 @@ of what a session must record.
   already pushed. On the merged tree: 92 harness tests, 976 mmQC tests
   pass. The three ImageMagick tests in the harness need `MAGICK_HOME` set
   (Homebrew: `/opt/homebrew`), on every branch.
+- **Step 2 (2026-12-13):** extras `openai-sdk` (`openai-agents==0.27.0`),
+  `google-sdk` (`google-adk[mcp]==2.16.1`: ADK's MCP client needs its own
+  extra) and `pubmed` (`mcp==2.3.0`, `httpx>=0.28.0`). All extras resolve
+  together, and the SDKs and both MCP clients import. `uv.lock` is
+  gitignored in this repository, so the exact pins are what reproduces a
+  runtime. `mcp` 2.x renames `FastMCP` to `MCPServer` (Milestone 4).
+- **Step 3 (2026-12-13):** the smoke figure is Figure 1 of
+  `10.1038_s44318-026-00715-1` (published; the example script's figure),
+  run through `fig-checklist`. The PubMed fixture is
+  `mmqc_harness/tests/fixtures/pubmed-lookup/`: entry point
+  `do-citation-lookup` (PMID and year of one citation, `found` false when
+  nothing matches) and `cases.json`, one real citation (AlphaFold, Nature
+  2021, PMID 34265844, checked against PubMed) and one invented. The
+  fixture's `SKILL.md` awaits Thomas's review.
+- **Step 4 (2026-12-13):** written down in
+  [`mmqc_harness/docs/session-records.md`](../../mmqc_harness/docs/session-records.md).
 
 ---
 

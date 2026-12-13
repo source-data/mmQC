@@ -1,0 +1,23 @@
+{
+  "_note": "Inputs and expected answers for smoke runs of the pubmed-lookup fixture. The first citation was checked against PubMed on 2026-12-13 (citation match: PMID 34265844). The second is invented on purpose: no record should match it.",
+  "cases": [
+    {
+      "id": "alphafold-2021",
+      "citation": "Jumper J, Evans R, Pritzel A, et al. Highly accurate protein structure prediction with AlphaFold. Nature. 2021;596(7873):583-589.",
+      "expected": {
+        "found": true,
+        "pmid": "34265844",
+        "publication_year": 2021
+      }
+    },
+    {
+      "id": "invented",
+      "citation": "Quillfeather A, Brannock T. Lunar tides set the circadian period of cultured hepatocytes. J Imaginary Cell Biol. 2019;12(3):101-109.",
+      "expected": {
+        "found": false,
+        "pmid": null,
+        "publication_year": null
+      }
+    }
+  ]
+}

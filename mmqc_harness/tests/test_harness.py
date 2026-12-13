@@ -1104,3 +1104,30 @@ def test_langfuse_credentials_fall_back_to_the_nearest_dotenv(tmp_path, monkeypa
         "LANGFUSE_BASE_URL": "https://file",
     }
     assert "LANGFUSE_PUBLIC_KEY" not in __import__("os").environ, ".env is read, not loaded"
+
+
+# --- The PubMed lookup fixture (smoke material, pan-provider Milestone 0) ---
+
+PUBMED_FIXTURE = Path(__file__).parent / "fixtures" / "pubmed-lookup"
+
+
+def test_the_pubmed_fixture_is_a_production_checklist():
+    from mmqc_harness.publication import production_entry_point
+    from mmqc_harness.skills import validate_skills
+
+    assert set(validate_skills(PUBMED_FIXTURE)) == {"do-citation-lookup"}
+    assert production_entry_point(PUBMED_FIXTURE) == "do-citation-lookup"
+
+
+def test_the_pubmed_fixture_schema_accepts_its_expected_answers_only():
+    from mmqc_harness.session import validate_against_schema
+
+    envelope = json.loads((PUBMED_FIXTURE / "do-citation-lookup" / "schema.json").read_text())
+    schema = envelope["format"]["schema"]
+    cases = json.loads((PUBMED_FIXTURE / "cases.json").read_text())["cases"]
+    for case in cases:
+        validate_against_schema(case["expected"], schema)
+    with pytest.raises(ValueError):
+        validate_against_schema({"found": True, "pmid": "PMID:34265844", "publication_year": 2021}, schema)
+    with pytest.raises(ValueError):
+        validate_against_schema({"found": True, "pmid": "34265844"}, schema)

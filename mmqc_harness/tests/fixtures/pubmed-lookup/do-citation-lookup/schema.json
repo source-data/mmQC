@@ -1,0 +1,36 @@
+{
+  "format": {
+    "type": "json_schema",
+    "name": "do-citation-lookup",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "found": {
+          "type": "boolean",
+          "description": "Whether a PubMed record matches the citation."
+        },
+        "pmid": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9]+$",
+          "description": "The matching record's PMID, or null."
+        },
+        "publication_year": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "The year of publication PubMed records, or null."
+        }
+      },
+      "required": [
+        "found",
+        "pmid",
+        "publication_year"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
