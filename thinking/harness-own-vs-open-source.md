@@ -38,7 +38,10 @@ it) and [harness-web-access.md](harness-web-access.md) (on branch
 2. **Each vendor's general agent SDK, not its coding CLI:**
    - **Anthropic:** the Claude Agent SDK (Claude Code's harness), as today;
      on Amazon Bedrock in the EU when ready.
-   - **OpenAI:** the OpenAI Agents SDK; GPT on OpenAI's EU data residency.
+   - **OpenAI:** the OpenAI Agents SDK, as a plain `Agent` with our `Skill`
+     tool (our current mechanism inside the SDK); GPT on OpenAI's EU data
+     residency. Its sandbox "harness mode" is an exploration, not the
+     default (below).
    - **Google:** the Agent Development Kit (ADK); Gemini on Vertex AI in the
      EU when ready. Antigravity CLI stays a candidate for later (below).
 3. **What stays fixed is the runtime confinement,** not the loop.
@@ -161,8 +164,8 @@ Claude Agent SDK, which the harness already runs).
 |---|---|---|---|
 | What it is | Claude Code's harness as a library (it runs the CLI binary) | OpenAI's open-source agent framework; since 2026-04-15 a "model-native harness" mode with sandbox agents | Google's open-source agent framework, "can work with almost any generative AI model" |
 | Languages | Python, TypeScript | Python (harness mode first), TypeScript | Python, TypeScript, Go, Java, Kotlin |
-| Tuned to the vendor's models | it is the vendor's harness | stated (harness mode) | not stated |
-| How a skill reaches the model | the `Skill` tool; the body follows "Launching skill" as a text block | sandbox `skills` capability: skills mounted under `.agents`, name, description and path listed in the instructions; the model calls `load_skill`, then reads `SKILL.md` in the sandbox | `SkillToolset`: a default system instruction and a "Load Skill" tool that returns the instructions, plus tools for a skill's files (Python v1.25.0+) |
+| Tuned to the vendor's models | it is the vendor's harness | stated for harness mode, the optional sandbox layer | not stated |
+| How a skill reaches the model | the `Skill` tool; the body follows "Launching skill" as a text block | our choice: our `Skill` function tool on a plain `Agent` (default); or, in harness mode, the sandbox `skills` capability (skills mounted under `.agents`, listed in the instructions; the model calls `load_skill`, then reads `SKILL.md`) | `SkillToolset`: a default system instruction and a "Load Skill" tool that returns the instructions, plus tools for a skill's files (Python v1.25.0+) |
 | Structured output | `output_format` (JSON Schema, draft-07); enforced by a `StructuredOutput` tool the SDK adds, retried on mismatch | `output_type` on the agent, strict JSON schema by default; tools run first, the typed answer is the final output | `output_schema` on the agent; in Python "the tools stay available ... and the schema applies only to the final response" |
 | MCP | stdio, HTTP, SSE, in-process SDK servers | stdio, Streamable HTTP, SSE (deprecated), hosted MCP; `tool_filter` | `McpToolset`: stdio, SSE, Streamable HTTP; `tool_filter` |
 | EU platform | Amazon Bedrock (or Vertex AI) | OpenAI EU data residency, through a custom client `base_url` or `OPENAI_BASE_URL` | Vertex AI: `GOOGLE_GENAI_USE_ENTERPRISE=TRUE` (formerly `..._VERTEXAI`), `GOOGLE_CLOUD_LOCATION` |
@@ -199,7 +202,25 @@ Claude Agent SDK, which the harness already runs).
 - **MCP:** `MCPServerStdio`, `MCPServerStreamableHttp`, `MCPServerSse`
   (deprecated by the MCP project) and `HostedMCPTool` (run by the Responses
   API); static or dynamic `tool_filter`; per-tool approval.
-- **Harness mode (`SandboxAgent`):** shell, `apply_patch` and Codex-like
+- **Two levels.** The core is a plain `Agent` with function tools, the
+  SDK's quickstart usage. Our `Skill(name)` becomes one of its function
+  tools and returns the skill's body as the tool output, as in our own loop
+  today; the SDK runs the loop, enforces `output_type`, connects the MCP
+  servers and carries OpenAI's reasoning state between turns. Both the SDK
+  and our loop drive the Responses API. **This is the default for the
+  OpenAI host (Thomas, 2026-12-13).** Reasons: our mechanism dispatched all
+  eleven checks in every OpenAI session of exp-12; it follows OpenAI's
+  Model Spec (the system instructions delegate authority to what `Skill`
+  returns, skill-invocation.md §5); and with no sandbox, confinement stays
+  as it is today: one tool, no shell, nothing sent to a third-party
+  workspace.
+- **Harness mode (`SandboxAgent`),** an optional layer added on 2026-04-15,
+  is where OpenAI's tuning claim applies. It is an exploration: run once,
+  locally, to see what the model does with skills as files and whether the
+  sandbox can be made read-only and offline; adopted later only if a
+  comparison gives a reason (most likely for long reviews, where reading
+  files and managing context over many turns matter). What it offers:
+  shell, `apply_patch` and Codex-like
   filesystem tools in a sandbox: our own, local (`UnixLocalSandboxClient`)
   or hosted (Blaxel, Cloudflare, Daytona, E2B, Modal, Runloop, Vercel).
   Skills are a sandbox capability. Not stated: whether `output_type` and
@@ -285,9 +306,9 @@ comparison with the Agents SDK.
 ### Confinement as capabilities
 
 Today confinement means removing tools from Claude Code until only `Skill`
-remains. That does not carry over: OpenAI's harness mode reads skills
-through file tools in a sandbox; ADK loads them through its own tool. So the
-invariant is stated as capabilities:
+remains. That does not carry over to every SDK: ADK loads skills through
+its own tool, and OpenAI's harness mode, if ever adopted, reads them through
+file tools in a sandbox. So the invariant is stated as capabilities:
 
 - **reads** only within the runtime (the skill closure and the inputs);
 - **no writes** outside a scratch directory, if any;
@@ -299,9 +320,9 @@ invariant is stated as capabilities:
 
 | Capability | Claude Agent SDK | OpenAI Agents SDK | ADK |
 |---|---|---|---|
-| Tools | allowlist (`tools`, `allowed_tools`, `disallowed_tools`), `dontAsk` | the agent's tool list; in harness mode the sandbox's tools | the agent's tool list |
-| Files | no file tools | read-only sandbox (to check) | no file tools beyond `SkillToolset`'s |
-| Network | none unless `web=` | no sandbox network (to check); MCP and hosted search when granted | MCP when granted |
+| Tools | allowlist (`tools`, `allowed_tools`, `disallowed_tools`), `dontAsk` | the agent's tool list: `Skill`, plus granted servers (harness mode: the sandbox's tools) | the agent's tool list |
+| Files | no file tools | no file tools (harness mode: read-only sandbox, to check) | no file tools beyond `SkillToolset`'s |
+| Network | none unless `web=` | MCP and hosted search when granted (harness mode: sandbox network, to check) | MCP when granted |
 | Settings | isolated `CLAUDE_CONFIG_DIR`, project settings only | tracing disabled | to check |
 
 ### The trace in each SDK
@@ -309,7 +330,8 @@ invariant is stated as capabilities:
 Dispatch stays a count of tool calls, but each SDK has its own call:
 
 - Claude: a `Skill` tool call;
-- OpenAI harness mode: a `load_skill` call, then reads of `SKILL.md`;
+- OpenAI: a `Skill` function call, as in our loop today (harness mode: a
+  `load_skill` call, then reads of `SKILL.md`);
 - ADK: a "Load Skill" call.
 
 What dispatch means therefore differs per vendor. Since separating harness
@@ -452,10 +474,11 @@ at the trace; findings recorded, not scored.
 1. **Claude Agent SDK:** already hosted. On Bedrock EU when an account is
    ready: structured output, MCP and skills (expected to work, since they
    run on our side).
-2. **OpenAI Agents SDK:** our JSON Schema contracts as `output_type`; a
-   plain `Agent` with our tools and MCP, then `SandboxAgent` with the skills
-   capability (what it needs is explained under Open questions); images and
-   PDFs in the opening message; tracing off; the EU endpoint.
+2. **OpenAI Agents SDK:** a plain `Agent` with our `Skill` tool and MCP;
+   our JSON Schema contracts as `output_type`; images and PDFs in the
+   opening message; tracing off; the EU endpoint. Separately, harness mode
+   once, on a local sandbox: what the model does with skills as files, and
+   whether the sandbox can be read-only and offline.
 3. **Google ADK:** start with a current Gemini model on the AI Studio test
    key (public material only) to build the host; `output_schema` with tools;
    `SkillToolset` with our skills; `McpToolset`; images and PDFs. Then Neon,
@@ -478,7 +501,8 @@ at the trace; findings recorded, not scored.
    become available.
 
 **Comparisons, later,** once the hosts are stable: our OpenAI loop against
-the Agents SDK; our PubMed server against Anthropic's; fetch tools head to
+the Agents SDK; the Agents SDK with our `Skill` tool against harness mode;
+our PubMed server against Anthropic's; fetch tools head to
 head; the three systems side by side; Neon on Antigravity CLI against Neon
 on ADK. They inform choices but are not robust enough to decide the
 infrastructure.
@@ -533,17 +557,17 @@ calls a skill.
 - **The Google search product** for our web server, and where it processes
   queries.
 - **Neon on Vertex AI in EU regions.**
-- **The OpenAI harness mode's sandbox.** In harness mode (`SandboxAgent`)
-  the model does not get the skill text through a tool: it gets a shell and
-  file tools, and reads the skills as files in a workspace, the sandbox.
-  Two things follow. Where the sandbox runs: on our machine
+- **OpenAI's harness mode, if ever adopted** (no longer blocking: the
+  OpenAI host uses a plain `Agent` with our `Skill` tool). In harness mode
+  (`SandboxAgent`) the model gets a shell and file tools and reads the
+  skills as files in a workspace, the sandbox. Two things would need
+  answers. Where the sandbox runs: on our machine
   (`UnixLocalSandboxClient`), or with a hosted provider (E2B, Modal,
   Daytona and others), which would send manuscript content to a third
   party, outside the EU constraint. And whether it can be confined: with a
   shell, the model could write files or reach the network (for example
   `curl`) unless the sandbox is read-only and offline, which the docs do
-  not say is possible. If it cannot be confined, the alternative is a plain
-  `Agent` with a skill tool of our own, which leaves OpenAI's harness mode.
+  not say is possible.
 - **What a query may contain** (later).
 
 ## Sources
