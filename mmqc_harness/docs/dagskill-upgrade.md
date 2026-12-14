@@ -2,7 +2,7 @@
 
 *For dagskill's maintainers and its coding agent. mmQC, December 2026. dagskill pins mmQC `656e042` (`mmqc-harness[claude]`, branch `harness-web-access`). Tag `mmqc-harness-v0.1.0` (`ca94c9c28`) is that commit merged into `agentic` with one runner fix, and it stays available. The release after 0.1.0 is the one to move to; its number is set when it is tagged.*
 
-The harness now runs a session on three hosts (Claude Code, the OpenAI Agents SDK, Google's ADK), has a PubMed server of its own, and names its public interface. This note lists what dagskill has to change, what is still private, what switching PubMed servers changes for an experiment, and what dagskill can now do.
+The harness now runs a session on three hosts (Claude Code, the OpenAI Agents SDK, Google's ADK), has a PubMed server of its own, and names its public interface. dagskill's next experiments use this release; dagskill changes to fit it, not the other way round. This note lists what dagskill has to change, what is still private, what switching PubMed servers changes for an experiment, and what dagskill can now do.
 
 ## 1. What breaks, and the change
 
@@ -15,12 +15,12 @@ The harness now runs a session on three hosts (Claude Code, the OpenAI Agents SD
 
 `provider=` is required on every `run_session`, with no default; dagskill already passes it.
 
-## 2. Still private
+## 2. Private names to stop using
 
-These still exist, unchanged, but are not in `mmqc_harness.__all__`, so a release can change them without notice:
+dagskill also imports names that are not in `mmqc_harness.__all__`. They stay private, and a release can change them without notice:
 
-- `mmqc_harness.session.ToolAuditLog` and `make_pretooluse_hook` (`tests/test_web.py`). The same behaviour is public through `run_session(..., approver=, client=fake)`: a refused call is in the audit's `calls` with its reason.
-- `mmqc_harness.runtime.AGENTIC_FORBIDDEN_TOOLS`, `AGENTIC_MAX_BUFFER_BYTES`, `AGENTIC_PERMISSION_MODE` and `AGENTIC_SETTING_SOURCES` (`dialogue/runtime.py`, which builds its own Claude Code profile from the harness's). Whether to make these public is an open question for the release gate (6A). Until it is decided, pin the release.
+- `mmqc_harness.session.ToolAuditLog` and `make_pretooluse_hook` (`tests/test_web.py`). Test through `run_session(..., approver=, client=fake)` instead: a refused call is in the audit's `calls` with its reason.
+- `mmqc_harness.runtime.AGENTIC_FORBIDDEN_TOOLS`, `AGENTIC_MAX_BUFFER_BYTES`, `AGENTIC_PERMISSION_MODE` and `AGENTIC_SETTING_SOURCES` (`dialogue/runtime.py`). They describe the harness's sealed session, not dagskill's dialogue: copy the values the dialogue runtime needs into dagskill and own them there.
 
 `mmqc_harness.render.render_anthropic` is documented in the guide's reference, so it is public.
 
@@ -58,6 +58,6 @@ These still exist, unchanged, but are not in `mmqc_harness.__all__`, so a releas
 
 ## 6. Suggested order
 
-1. Move the pin to the new release's tag. Rename the provider, replace `_claude_sdk_client`, set the extras, and write `"pubmed-anthropic"` where Anthropic's server is meant. Run dagskill's tests.
+1. Move the pin to the new release's tag. Rename the provider, replace `_claude_sdk_client`, set the extras, write `"pubmed-anthropic"` where Anthropic's server is meant, and move off the private names (section 2). Run dagskill's tests.
 2. Run one smoke session per host dagskill will use, as mmQC did (`docs/explorations/smoke-matrix.md`).
 3. Decide, experiment by experiment, whether to move to our PubMed server; a new arm is the place to start.

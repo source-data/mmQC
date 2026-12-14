@@ -885,8 +885,12 @@ a release dagskill can move to.
   `session._claude_sdk_client` (now `session_client("claude-sdk")`), and
   `web=("pubmed",)` meaning Anthropic's server (now `"pubmed-anthropic"`).
   Still private, used by dagskill: `ToolAuditLog`, `make_pretooluse_hook`
-  (tests) and four `runtime.AGENTIC_*` constants (its dialogue runtime):
-  **whether to export these is a question for gate 6A.** Found:
+  (tests) and four `runtime.AGENTIC_*` constants (its dialogue runtime).
+  **Decided (Thomas, 2026-12-14): they stay private.** "It is ok that
+  things are broken for dagskill and dagskill will have to be updated. The
+  new harness should be the one used by dagskill on next experiments." The
+  note tells dagskill to test through `run_session(approver=, client=)` and
+  to copy the constants into its dialogue runtime. Found:
   dagskill's `web.pubmed_ids` reads the year from a `publication_date`
   dict and would drop our server's string date.
   - **The smoke matrix: all six sessions** (three hosts, the smoke figure
