@@ -590,6 +590,33 @@ class FigureExample(Example):
         return base_dict
 
 
+def _single_content_file(source_path: Path, suffix: str) -> Path:
+    """Return the one ``*<suffix>`` file in ``<source_path>/content/``.
+
+    Raises:
+        FileNotFoundError: If the example, content/ or the file is missing
+        ValueError: If there is more than one such file
+    """
+    if not source_path.exists():
+        raise FileNotFoundError(f"Content directory not found: {source_path}")
+    content_path = source_path / "content"
+    if not content_path.exists():
+        raise FileNotFoundError(f"Content directory not found: {content_path}")
+    files = sorted(content_path.glob(f"*{suffix}"))
+    if not files:
+        raise FileNotFoundError(
+            f"No {suffix} file found in {content_path}. "
+            f"Exactly one {suffix} file is required."
+        )
+    if len(files) > 1:
+        names = ", ".join(path.name for path in files)
+        raise ValueError(
+            f"Expected exactly one {suffix} in {content_path}, "
+            f"found {len(files)}: {names}"
+        )
+    return files[0]
+
+
 class WordExample(Example):
     """Example containing a manuscript converted to HTML for model input."""
 
@@ -605,31 +632,7 @@ class WordExample(Example):
             FileNotFoundError: If source, content directory, or .docx is missing
             ValueError: If multiple .docx files are present or conversion fails
         """
-        if not self.source_path.exists():
-            raise FileNotFoundError(
-                f"Content directory not found: {self.source_path}"
-            )
-
-        content_path = self.source_path / "content"
-        if not content_path.exists():
-            raise FileNotFoundError(
-                f"Content directory not found: {content_path}"
-            )
-
-        word_files = sorted(content_path.glob("*.docx"))
-        if not word_files:
-            raise FileNotFoundError(
-                f"No .docx file found in {content_path}. "
-                "Exactly one .docx file is required."
-            )
-        if len(word_files) > 1:
-            names = ", ".join(path.name for path in word_files)
-            raise ValueError(
-                f"Expected exactly one .docx in {content_path}, "
-                f"found {len(word_files)}: {names}"
-            )
-
-        word_file_path = word_files[0]
+        word_file_path = _single_content_file(self.source_path, ".docx")
         self.word_file_path = word_file_path
 
         try:
@@ -696,9 +699,69 @@ class WordExample(Example):
         return {}
 
 
+class PdfExample(Example):
+    """A manuscript PDF; its extracted text is the model input."""
+
+    def __init__(self, relative_source_path: str):
+        super().__init__(relative_source_path)
+        self.content: Optional[str] = None
+        self.pdf_file_path: Optional[Path] = None
+
+    def load_from_source(self) -> None:
+        """Load the text of exactly one .pdf in content/ (pypdf, via document_to_html).
+
+        Raises:
+            FileNotFoundError: If source, content directory, or .pdf is missing
+            ValueError: If multiple .pdf files are present or conversion fails
+        """
+        pdf_file_path = _single_content_file(self.source_path, ".pdf")
+        self.pdf_file_path = pdf_file_path
+        try:
+            self.content = document_to_html(pdf_file_path)
+        except DocumentConversionError as e:
+            raise ValueError(
+                f"Error converting PDF {pdf_file_path}: {e}"
+            ) from e
+        self.doc_id = self.source_path.name
+
+    def get_content_hash(self) -> str:
+        """Hash of the extracted text, for caching."""
+        self._ensure_loaded()
+        if self._content_hash is None:
+            self._content_hash = hashlib.sha256(
+                (self.content or "").encode("utf-8")
+            ).hexdigest()
+        return self._content_hash
+
+    def prepare_model_input(
+        self, prompt: str, model_config: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        """Prepare the example's content for model input."""
+        self._ensure_loaded()
+        return {
+            "content": [
+                {
+                    "type": "input_text",
+                    "text": f"{prompt}\n\nContent:\n{self.content}"
+                }
+            ]
+        }
+
+    def input_parts(self) -> List[Dict[str, Any]]:
+        """The PDF's extracted text, sent as a part."""
+        self._ensure_loaded()
+        return [{"kind": "text", "text": self.content}]
+
+    def supporting_files(self) -> Dict[str, Any]:
+        """Nothing: the text was already sent; a session cannot read the PDF."""
+        self._ensure_loaded()
+        return {}
+
+
 # Register example types
 EXAMPLE_TYPES["figure"] = FigureExample
 EXAMPLE_TYPES["word"] = WordExample
+EXAMPLE_TYPES["pdf"] = PdfExample
 
 
 class ExampleFactory:

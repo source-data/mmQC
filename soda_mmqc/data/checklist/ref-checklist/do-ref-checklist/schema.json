@@ -1,0 +1,28 @@
+{
+  "format": {
+    "type": "json_schema",
+    "name": "do-ref-checklist",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "outputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "reference": {
+                "type": "string",
+                "description": "One entry of the document's reference list, copied as printed, in printed order."
+              }
+            },
+            "required": ["reference"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["outputs"],
+      "additionalProperties": false
+    },
+    "strict": true
+  }
+}
