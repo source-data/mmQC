@@ -349,6 +349,10 @@ On top of it, the `mmqc-skills` command and its functions:
 | `effective_session_options` | `(layout, skills, *, defaults=None) -> dict`: plus the checklist's session defaults |
 | `run_session` | `async (layout, *, client=None, options=None, trace_path=None, versions=None, audit_log=None, approver=None, provider, pubmed=None) -> (answer, trace, audit)`. `client` replaces the SDK, for tests; `versions` labels the trace; `approver` asks a human before each tool call (interactive use only); `pubmed` is the run's PubMed server |
 | `server_skills` | `(server) -> list of dicts`: the built-in skills a granted server brings (name, source, version, SHA-256, text) |
+| `session_client` | `(provider) -> client`: the function that runs a session on `provider`, for wrapping (`run_session(..., client=)`) |
+| `PROVIDERS` | the provider names: `("claude-sdk", "openai-sdk", "google-sdk")` |
+| `AnswerFailure` | a `ValueError` raised when a session ends without a valid answer: `outcome` (`no_answer`, `invalid_answer`) and `reason` |
+| `Grant`, `grant_for` | what a session may use (skills, MCP servers, vendor tools, schema, PubMed's date limit and built-in skills); `grant_for(layout)` derives it, as `run_session` does |
 | `validate_skills` | `(checklist_dir) -> {name: {version: Skill}}`, or `ValueError` naming every problem |
 | `call_closure` | `(entry, selected) -> set of names` |
 | `checklist_pins` | `(checklist_dir) -> {name: version}`, or `None` without a manifest |

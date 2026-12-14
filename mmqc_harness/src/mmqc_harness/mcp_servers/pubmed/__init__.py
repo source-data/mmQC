@@ -15,5 +15,5 @@ from .eutils import Cache, EUtils, EUtilsError
 from .server import LIMIT_HEADER, SESSION_HEADER, Settings, build_server, main
 from .tools import Call, ToolFailure
 
-__all__ = ["Cache", "Call", "DateLimit", "EUtils", "EUtilsError", "LIMIT_HEADER", "SESSION_HEADER", "Settings",
-           "ToolFailure", "build_server", "main"]
+__all__ = ["Cache", "Call", "DateLimit", "EUtils", "EUtilsError", "LIMIT_HEADER", "PubMedServer", "SESSION_HEADER",
+           "Settings", "ToolFailure", "build_server", "main", "pubmed_server"]
