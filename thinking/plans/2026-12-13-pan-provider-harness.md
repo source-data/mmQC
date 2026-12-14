@@ -371,6 +371,25 @@ failure reports. Our OpenAI loop removed.
   tests cover each host's answer, no answer and invalid answer. Note for
   step 7: `render_openai` stays, since `openai-sdk` builds its request
   content with it.
+- **Step 6 (2026-12-14):** smoke runs, `fig-checklist` on the smoke figure,
+  at `955138f9d`:
+  - `openai-sdk`, `gpt-6.1-sol`: **valid answer**; 24 turns, 197 s, every
+    check, `classify-panels` after each; 393k input (367k cached), 7.2k
+    output.
+  - `google-sdk`, `gemini-3.8-flash`: **valid answer**; 14 turns, 120 s,
+    every check, `classify-panels` once; 125k input (100k cached), 18.1k
+    output (9.3k thinking).
+  - `claude-sdk`, `claude-sonnet-5-5`: not run. The Anthropic API refused
+    the first call: the account's usage limit is reached until 2027-01-01.
+    The error was raised as an API error, as designed.
+- **Step 7, gate 2B (2026-12-14):** `openai-sdk` passed its smoke run, the
+  condition decided on 2026-12-13; our OpenAI loop removed
+  (`openai_session.py`, the `openai` provider, `openai_client`). Its
+  `Skill` tool helpers moved into `hosts/openai_sdk.py`. `render_openai`
+  stays (the plan said to delete it, but `openai-sdk` uses it). The base
+  install no longer brings `openai`. `fig-checklist`'s `openai` model entry
+  removed (`fig-checklist-exp11` keeps its own, as a record). Tag
+  `mmqc-harness-v0.1.0` keeps the loop.
 
 ---
 

@@ -81,18 +81,9 @@ def _google_sdk() -> SessionClient:
     return google_sdk_client
 
 
-def _openai_loop() -> SessionClient:
-    from mmqc_harness.openai_session import openai_client
-
-    return openai_client
-
-
 HOSTS: Dict[str, Host] = {
     host.name: host
     for host in (
-        # Our own loop on the OpenAI Responses API, kept until the
-        # `openai-sdk` host replaces it (pan-provider plan, gate 2B).
-        Host(name="openai", load_client=_openai_loop),
         Host(
             name="claude-sdk",
             load_client=_claude_sdk,

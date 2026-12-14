@@ -1,10 +1,11 @@
 """Run a structured checklist on one example, in a sealed agent session.
 
-Install: ``pip install mmqc-harness`` (it brings ``mmqc-utils`` and the
-OpenAI client). Every session names its runtime, ``provider=``; there is no
-default. ``provider="openai"`` runs on the OpenAI API and needs
-``OPENAI_API_KEY``; ``pip install "mmqc-harness[claude]"`` adds the pinned
-Claude Agent SDK, for ``provider="claude-sdk"``.
+Install: ``pip install mmqc-harness`` (it brings ``mmqc-utils``), with the
+extra of each runtime used. Every session names its runtime, ``provider=``;
+there is no default: ``"claude-sdk"`` (``[claude]``, the Claude Agent SDK,
+``ANTHROPIC_API_KEY``), ``"openai-sdk"`` (``[openai-sdk]``, the OpenAI
+Agents SDK, ``OPENAI_API_KEY``) or ``"google-sdk"`` (``[google-sdk]``,
+Google's ADK, ``GEMINI_API_KEY``). See :mod:`.hosts`.
 
 A checklist is a directory of versioned skills (``<skill>/vN/SKILL.md``) that
 call each other in their prose. One of them, the entry point, owns a
@@ -22,8 +23,8 @@ The modules: :mod:`.content` (a figure as the model receives it),
 :mod:`.skills` (reading skills, the call graph),
 :mod:`.pinning` (versions, model defaults), :mod:`.runtime` (assembly and the
 session's permission profile), :mod:`.session` (running and auditing a
-session), :mod:`.openai_session` (the OpenAI runtime), :mod:`.render`
-(content parts for a provider).
+session), :mod:`.hosts` (the runtimes), :mod:`.render` (content parts for a
+provider).
 """
 
 from mmqc_harness.content import figure_image_part, figure_parts
@@ -40,7 +41,6 @@ from mmqc_harness.runtime import (
     effective_session_options,
     session_options,
 )
-from mmqc_harness.openai_session import openai_client
 from mmqc_harness.session import (
     PROVIDERS,
     AnswerFailure,
@@ -64,7 +64,6 @@ __all__ = [
     "figure_image_part",
     "figure_parts",
     "load_model_defaults",
-    "openai_client",
     "run_session",
     "runtime_session",
     "session_client",

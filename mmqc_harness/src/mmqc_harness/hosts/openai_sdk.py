@@ -3,10 +3,10 @@
 A plain ``Agent`` with one function tool, ``Skill`` (pan-provider plan, gate
 1A). The Agents SDK gives a plain agent no skill mechanism of its own -- its
 skills come only with the sandbox "harness mode", which is not used -- so the
-tool is ours, the same one our Responses loop offers
-(:mod:`mmqc_harness.openai_session`): the same description, the same
-free-form ``name``, the same catalogue after the orientation. The SDK runs
-the loop.
+tool is ours: the one our former Responses loop offered (``openai_session``,
+removed at gate 2B; tag ``mmqc-harness-v0.1.0``), with the same description,
+the same free-form ``name`` and the same catalogue after the orientation.
+The SDK runs the loop.
 
 What the host adds to the SDK:
 
@@ -35,20 +35,10 @@ import contextlib
 import json
 import logging
 from pathlib import Path
-from typing import Any, AsyncIterator, Dict, Mapping, Optional, Sequence
+from typing import Any, AsyncIterator, Dict, List, Mapping, Optional, Sequence
 
-from mmqc_harness.openai_session import (
-    OPENAI_MAX_TURNS,
-    _invoke_skill,
-    _is_strict_compatible,
-    _load_skills,
-    _parse_arguments,
-    _responses_content,
-    _skill_tool_schema,
-    _system_prompt,
-    _Usage,
-)
-from mmqc_harness.skills import SKILL_TOOL
+from mmqc_harness.render import render_openai
+from mmqc_harness.skills import SKILL_FILENAME, SKILL_TOOL
 
 __all__ = ["openai_sdk_client", "OPENAI_SDK_PROVIDER"]
 
@@ -57,10 +47,188 @@ logger = logging.getLogger(__name__)
 #: The provider's name, as `model-defaults.yaml` keys it.
 OPENAI_SDK_PROVIDER = "openai-sdk"
 
+#: Turn ceiling when the options name none. A session that has not answered
+#: in this many turns is looping, and looping silently is the expensive
+#: failure.
+OPENAI_MAX_TURNS = 40
+
+#: Where the assembled skills and the standing instructions sit in a runtime.
+#: Mirrors `runtime.AGENTIC_SKILLS_SUBDIR` / `AGENTIC_ORIENTATION_FILENAME`;
+#: not imported, to keep this module free of the assembly code.
+_SKILLS_SUBDIR = Path(".claude") / "skills"
 _ORIENTATION_FILENAME = "CLAUDE.md"
 
 #: Marks the end of the run in the record queue.
 _DONE = object()
+
+
+def _skill_tool_schema() -> Dict[str, Any]:
+    """The one tool the model may call.
+
+    ``name`` is free-form rather than an enum of the assembled skills: with an
+    enum the model would pick a valid skill by construction, and the trace
+    would record our constraint rather than its choice. A wrong name must be
+    *possible* for a right one to be evidence.
+    """
+    return {
+        "type": "function",
+        "name": SKILL_TOOL,
+        "description": (
+            "Invoke a skill by name and receive its instructions. Use "
+            "this whenever the instructions you are following mention "
+            "another skill."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "The skill to invoke.",
+                }
+            },
+            "required": ["name"],
+            "additionalProperties": False,
+        },
+        "strict": True,
+    }
+
+
+def _load_skills(
+    root: Path, allowed: Optional[Sequence[str]]
+) -> Dict[str, Dict[str, str]]:
+    """The runtime's skills, by name: description and body.
+
+    ``allowed`` is the options' ``skills`` pool. A skill outside it is not
+    offered, exactly as the SDK refuses one outside its allowlist.
+    """
+    from mmqc_harness.session import load_skill_file
+
+    skills: Dict[str, Dict[str, str]] = {}
+    for path in sorted((root / _SKILLS_SUBDIR).glob(f"*/{SKILL_FILENAME}")):
+        name = path.parent.name
+        if allowed is not None and name not in allowed:
+            continue
+        skills[name] = load_skill_file(path)
+    return skills
+
+
+def _system_prompt(orientation: str, skills: Mapping[str, Mapping[str, str]]) -> str:
+    """The standing instructions, then the catalogue of skills.
+
+    The catalogue carries every skill's description and **no** information
+    about which ones the entry point needs: discovering that is what is
+    measured.
+    """
+    catalogue = "\n".join(
+        f"- `{name}`: {skill['description']}"
+        for name, skill in sorted(skills.items())
+    )
+    return (
+        f"{orientation.strip()}\n\n"
+        "## Skills available to you\n\n"
+        f"Invoke any of these with the `{SKILL_TOOL}` tool. Calling one "
+        "returns its full instructions.\n\n"
+        f"{catalogue}\n"
+    )
+
+
+def _is_strict_compatible(schema: Any) -> bool:
+    """Whether OpenAI's strict structured output can take ``schema`` as is.
+
+    Strict mode needs every object closed (``additionalProperties: false``)
+    and every property required. A schema that is not is still sent, without
+    ``strict``: the answer is then guided rather than guaranteed, and
+    ``run_session`` validates it either way.
+    """
+    if isinstance(schema, Mapping):
+        if schema.get("type") == "object" or "properties" in schema:
+            properties = set((schema.get("properties") or {}).keys())
+            if schema.get("additionalProperties") is not False:
+                return False
+            if set(schema.get("required") or []) != properties:
+                return False
+        return all(_is_strict_compatible(value) for value in schema.values())
+    if isinstance(schema, list):
+        return all(_is_strict_compatible(value) for value in schema)
+    return True
+
+
+def _responses_content(parts: Sequence[Mapping[str, Any]], root: Path) -> List[Dict[str, Any]]:
+    """The opening message's parts as Responses API input content."""
+    content: List[Dict[str, Any]] = []
+    for block in render_openai(parts, root):
+        if block["type"] == "text":
+            content.append({"type": "input_text", "text": block["text"]})
+        elif block["type"] == "image_url":
+            content.append({"type": "input_image", "image_url": block["image_url"]["url"]})
+        elif block["type"] == "file":
+            content.append({"type": "input_file", **block["file"]})
+        else:
+            raise ValueError(f"no Responses API input for a {block['type']!r} part")
+    return content
+
+
+def _get(obj: Any, key: str, default: Any = None) -> Any:
+    if obj is None:
+        return default
+    if isinstance(obj, Mapping):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
+
+
+class _Usage:
+    """Token usage summed over a session's API calls, per model."""
+
+    def __init__(self) -> None:
+        self.totals: Dict[str, int] = {}
+        self.per_model: Dict[str, Dict[str, int]] = {}
+
+    def add(self, model: str, usage: Any) -> Optional[Dict[str, int]]:
+        """Count one API call's usage; return its counts (None if it had none)."""
+        if usage is None:
+            return None
+        counts = {
+            "input_tokens": _get(usage, "input_tokens", 0) or 0,
+            "output_tokens": _get(usage, "output_tokens", 0) or 0,
+            "cache_read_input_tokens": _get(
+                _get(usage, "input_tokens_details"), "cached_tokens", 0
+            ) or 0,
+            "cache_creation_input_tokens": _get(
+                _get(usage, "input_tokens_details"), "cache_write_tokens", 0
+            ) or 0,
+            "reasoning_tokens": _get(
+                _get(usage, "output_tokens_details"), "reasoning_tokens", 0
+            ) or 0,
+        }
+        bucket = self.per_model.setdefault(model, {})
+        for key, value in counts.items():
+            self.totals[key] = self.totals.get(key, 0) + int(value)
+            bucket[key] = bucket.get(key, 0) + int(value)
+        return {key: int(value) for key, value in counts.items()}
+
+
+def _parse_arguments(raw: Optional[str]) -> Dict[str, Any]:
+    try:
+        parsed = json.loads(raw or "{}")
+    except json.JSONDecodeError:
+        return {"_unparsed": raw}
+    return parsed if isinstance(parsed, dict) else {"_value": parsed}
+
+
+def _invoke_skill(arguments: Mapping[str, Any], skills: Mapping[str, Mapping[str, str]]) -> str:
+    """A skill's instructions, or why there are none.
+
+    A wrong name is answered rather than raised: the session should learn it
+    and continue, and the attempt is worth having in the trace.
+    """
+    wanted = str(arguments.get("name", "")).lstrip("/")
+    if wanted not in skills:
+        return (
+            f"No skill named {wanted!r}. Available: "
+            f"{', '.join(sorted(skills))}"
+        )
+    return skills[wanted]["body"]
+
 
 
 def _make_api():

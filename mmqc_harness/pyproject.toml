@@ -20,9 +20,9 @@ classifiers = [
 ]
 license = "Apache-2.0"
 dependencies = [
-    # The default runtime: sessions on the OpenAI Responses API, with
-    # structured output (`text.format` json_schema) and function tools.
-    "openai>=1.68.0",
+    # No runtime by default: each comes with its extra (`claude`,
+    # `openai-sdk`, `google-sdk`). Our own OpenAI Responses loop, the former
+    # default, was removed at gate 2B (tag mmqc-harness-v0.1.0 keeps it).
     "jsonschema>=4.0.0",
     # The figure conversion (convert_to_bounded_jpeg) production and the
     # benchmark share.
@@ -41,12 +41,12 @@ langfuse = ["langfuse>=4.0.0", "python-dotenv>=1.0.0"]
 # would make scores non-comparable between runs. It bundles the Claude Code
 # CLI that each session runs.
 claude = ["claude-agent-sdk==0.2.165"]
-# The OpenAI Agents SDK runtime (`provider="openai-sdk"`, being built): a
-# plain `Agent` with our `Skill` function tool. Pinned exactly, for the same
-# reason as the Claude Agent SDK.
+# The OpenAI Agents SDK runtime (`provider="openai-sdk"`): a plain `Agent`
+# with our `Skill` function tool. Pinned exactly, for the same reason as the
+# Claude Agent SDK. It brings the `openai` client.
 openai-sdk = ["openai-agents==0.27.0"]
-# Google's Agent Development Kit runtime (`provider="google-sdk"`, being
-# built). Pinned exactly, for the same reason. ADK's own `mcp` extra brings
+# Google's Agent Development Kit runtime (`provider="google-sdk"`). Pinned
+# exactly, for the same reason. ADK's own `mcp` extra brings
 # its MCP client (the Agents SDK has it without an extra).
 google-sdk = ["google-adk[mcp]==2.16.1"]
 # Our PubMed MCP server on NCBI E-utilities (being built). The MCP SDK is

@@ -3903,7 +3903,8 @@ class TestTheRealChecklistIsPinned:
 
     def test_the_real_model_defaults_load(self):
         defaults = load_model_defaults(FIG_CHECKLIST_DIR)
-        assert defaults.model_for("openai")
+        for provider in ("claude-sdk", "openai-sdk", "google-sdk"):
+            assert defaults.model_for(provider), provider
 
     def test_the_dag_edges_match_the_prose(self):
         """Gate 6B's property, as a test: every rendered edge is a call
@@ -4144,14 +4145,14 @@ class TestASessionNeedsNoFilesystem:
         assert report[0]["status"] == "ok"
         assert SHARED_SKILL in (report[0].get("hops") or {}).get("observed", [])
 
-    @pytest.mark.parametrize("provider", ["claude-sdk", "openai"])
+    @pytest.mark.parametrize("provider", ["claude-sdk", "openai-sdk"])
     def test_the_session_is_told_its_provider(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str
     ):
         """`run_session` reads `provider` as well as the client.
 
         The CLI's document ceiling and the web grant depend on it; without
-        it a claude-sdk session would be judged as the default, openai.
+        it a claude-sdk session would be judged as another provider.
         """
         seen = {}
 

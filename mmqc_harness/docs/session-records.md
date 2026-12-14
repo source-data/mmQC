@@ -3,7 +3,8 @@
 What `run_session` records today, written down so that each host (`claude-sdk`,
 `openai-sdk`, `google-sdk`) is built to fill it. Taken from `session.py` and
 `openai_session.py` at tag `mmqc-harness-v0.1.0`; the pan-provider plan's
-Milestone 0, step 4.
+Milestone 0, step 4. The "our OpenAI loop" columns describe that loop, the
+model for `openai-sdk`; it was removed at gate 2B.
 
 A host's run function yields records; `run_session` reads them with the
 `_extract_*` functions and writes three files under the runtime's artifacts

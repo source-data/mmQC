@@ -15,7 +15,8 @@ From the mmQC repository, on one of the benchmark's figures:
         --provider claude-sdk --mock
 
 --provider is required: claude-sdk runs on the Claude Agent SDK
-(ANTHROPIC_API_KEY), openai on the OpenAI API (OPENAI_API_KEY). Without
+(ANTHROPIC_API_KEY), openai-sdk on the OpenAI Agents SDK (OPENAI_API_KEY),
+google-sdk on Google's ADK (GEMINI_API_KEY). Without
 --mock the session is real.
 
 In general:
@@ -25,13 +26,13 @@ In general:
 
     # Run it on a figure (needs OPENAI_API_KEY, and ImageMagick):
     python run_figure_checklist.py --checklist-dir skills/fig-checklist \\
-        --figure figure-3.tif --caption-file figure-3.txt --provider openai \\
+        --figure figure-3.tif --caption-file figure-3.txt --provider openai-sdk \\
         --out answer.json
 
     # The same path with no model call and no API key: a stand-in session
     # returns an empty, schema-valid answer.
     python run_figure_checklist.py --checklist-dir skills/fig-checklist \\
-        --figure figure-3.tif --caption "Figure 3. ..." --provider openai --mock
+        --figure figure-3.tif --caption "Figure 3. ..." --provider openai-sdk --mock
 
 Steps, each a call an application makes:
 

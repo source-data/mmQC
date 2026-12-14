@@ -5,6 +5,7 @@ All notable changes to this project will be documented here.
 ## [Unreleased]
 
 ### Changed (breaking)
+- **Our OpenAI loop is removed** (pan-provider gate 2B, once `openai-sdk` passed its smoke run with a validated answer): `provider="openai"`, `mmqc_harness.openai_session` and `openai_client` are gone; `provider="openai-sdk"` replaces them. Tag `mmqc-harness-v0.1.0` keeps the loop, for reproducing exp-12 and dagskill's `openai-models` runs. `render_openai` stays (`openai-sdk` uses it). The base install no longer brings the `openai` client: every runtime comes with its extra (`openai-sdk` brings it).
 - **No default provider.** `run_session(..., provider=)` and `session_client(provider)` require it; a missing or unknown one is a `ValueError` that lists `PROVIDERS`. `DEFAULT_PROVIDER` is removed. The example script's `--provider` is required.
 - The runtimes are hosts in `mmqc_harness.hosts`, a registry by name (`HOSTS`, `get_host`) that replaces the `if` in `session_client`. Each carries its run function, its checks before sending, and whether it can carry a network grant.
 - The Claude Agent SDK client moved to `mmqc_harness.hosts.claude_sdk.claude_sdk_client` (was `session._claude_sdk_client`), unchanged in what it sends; its document ceiling with it, `hosts.claude_sdk.MAX_DOCUMENT_BYTES` (was `session.MAX_DOCUMENT_BYTES`).

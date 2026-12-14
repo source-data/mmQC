@@ -14,11 +14,11 @@ A checklist is a set of **skills**: Markdown instructions that call each other b
 pip install mmqc-harness
 ```
 
-This brings [`mmqc-utils`](../mmqc_utils) (the figure and document conversions) and the `openai` client, for `provider="openai"`. Every session names its provider; there is no default. `provider="openai-sdk"` runs the same session on the OpenAI Agents SDK (`pip install "mmqc-harness[openai-sdk]"`, same `OPENAI_API_KEY`); it replaces `provider="openai"` once both are compared. `provider="google-sdk"` runs it on Google's ADK (`pip install "mmqc-harness[google-sdk]"`, `GEMINI_API_KEY`), with skills through ADK's own `SkillToolset`. The Claude Agent SDK, which ran mmQC's recorded experiments, is an extra pinned exactly (`pip install "mmqc-harness[claude]"`, then `run_session(..., provider="claude-sdk")`): a silently updated agent runtime would make results incomparable.
+This brings [`mmqc-utils`](../mmqc_utils) (the figure and document conversions). Each runtime comes with its extra. Every session names its provider; there is no default. `provider="openai-sdk"` runs the session on the OpenAI Agents SDK (`pip install "mmqc-harness[openai-sdk]"`, `OPENAI_API_KEY`); it replaced our own loop on the OpenAI Responses API, `provider="openai"`, which tag `mmqc-harness-v0.1.0` keeps. `provider="google-sdk" runs it on Google's ADK (`pip install "mmqc-harness[google-sdk]"`, `GEMINI_API_KEY`), with skills through ADK's own `SkillToolset`. The Claude Agent SDK, which ran mmQC's recorded experiments, is an extra pinned exactly (`pip install "mmqc-harness[claude]"`, then `run_session(..., provider="claude-sdk")`): a silently updated agent runtime would make results incomparable.
 
 You also need:
 
-- **`OPENAI_API_KEY`** in the environment, for `provider="openai"` (`ANTHROPIC_API_KEY` for `provider="claude-sdk"`);
+- **the provider's key** in the environment: `OPENAI_API_KEY` for `provider="openai-sdk"`, `ANTHROPIC_API_KEY` for `provider="claude-sdk"`, `GEMINI_API_KEY` for `provider="google-sdk"`;
 - **ImageMagick**, for converting figures. On macOS with Homebrew set `MAGICK_HOME=/opt/homebrew/opt/imagemagick`; on Debian or Ubuntu install `libmagickwand-dev`;
 - **the `langfuse` package and credentials,** to pull checklists from Langfuse: `pip install "mmqc-harness[langfuse]"`, plus `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL`.
 
@@ -76,10 +76,11 @@ content = ExampleContent(
     label="figure-3",
 )
 
-with runtime_session(checklist, "do-fig-checklist-pm", content, parent=Path("/var/tmp/mmqc")) as layout:
+with runtime_session(checklist, "do-fig-checklist-pm", content, parent=Path("/var/tmp/mmqc"),
+                     provider="openai-sdk") as layout:
     options = effective_session_options(layout, skills, defaults=defaults.session)
-    options["model"] = defaults.model_for("openai")
-    answer, trace, audit = asyncio.run(run_session(layout, options=options, provider="openai"))
+    options["model"] = defaults.model_for("openai-sdk")
+    answer, trace, audit = asyncio.run(run_session(layout, options=options, provider="openai-sdk"))
 ```
 
 **The content.**

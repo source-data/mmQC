@@ -139,8 +139,8 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "Which agent runtime to drive; required for a live run, with no "
-            "default. claude-sdk needs ANTHROPIC_API_KEY, openai needs "
-            "OPENAI_API_KEY. API_PROVIDER in .env does not affect this"
+            "default. claude-sdk needs ANTHROPIC_API_KEY, openai-sdk "
+            "OPENAI_API_KEY, google-sdk GEMINI_API_KEY. API_PROVIDER in .env does not affect this"
         ),
     )
     run.add_argument(

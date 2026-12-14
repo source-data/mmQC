@@ -105,7 +105,7 @@ ExampleContent(
 
 `runtime_session(...)` does the same as a context manager, and removes the runtime on exit, including after an error. `keep=True` keeps it for inspection.
 
-**3. Decide the session's options.** `session_options(layout)` is the permission profile (section 4). `effective_session_options(layout, skills, defaults=…)` adds the checklist's defaults, such as `max_turns` (or, for OpenAI, `reasoning_effort`: `low`, `medium`, `high`) from `model-defaults.yaml`. Set `options["model"]` yourself, usually `load_model_defaults(checklist).model_for("openai")`. `run_session(..., provider=...)` names the runtime, always: there is no default, and a missing or unknown provider is a `ValueError` that lists the choices (`PROVIDERS`). `"openai"` is our loop on the OpenAI Responses API (`mmqc_harness.openai_session`); `"claude-sdk"` the Claude Agent SDK (needs the `claude` extra). Each is a host in `mmqc_harness.hosts`. `provider` is required even when you pass a `client`: the [document ceiling](#documents) and the web grant ([section 4](#4-containment-what-a-session-can-do)) read it.
+**3. Decide the session's options.** `session_options(layout)` is the permission profile (section 4). `effective_session_options(layout, skills, defaults=…)` adds the checklist's defaults, such as `max_turns` (or, for OpenAI, `reasoning_effort`: `low`, `medium`, `high`) from `model-defaults.yaml`. Set `options["model"]` yourself, usually `load_model_defaults(checklist).model_for(provider)`. `run_session(..., provider=...)` names the runtime, always: there is no default, and a missing or unknown provider is a `ValueError` that lists the choices (`PROVIDERS`). `"claude-sdk"` is the Claude Agent SDK (the `claude` extra), `"openai-sdk"` the OpenAI Agents SDK (`openai-sdk`), `"google-sdk"` Google's ADK (`google-sdk`). Each is a host in `mmqc_harness.hosts`. Our own loop on the OpenAI Responses API (`"openai"`) was removed at gate 2B; tag `mmqc-harness-v0.1.0` keeps it. `provider` is required even when you pass a `client`: the [document ceiling](#documents) and the web grant ([section 4](#4-containment-what-a-session-can-do)) read it.
 
 **4. Run it.** `run_session(layout, options=options, provider=...)` is a coroutine:
 1. It records a fingerprint of every image it will send, before sending anything.
@@ -337,7 +337,7 @@ A `client` needs only `get_prompt(name, label=...)`, returning an object with `p
 
 | variable | used by |
 |---|---|
-| `OPENAI_API_KEY` | sessions with `provider="openai"` |
+| `OPENAI_API_KEY` | sessions with `provider="openai-sdk"` |
 | `ANTHROPIC_API_KEY` | sessions with `provider="claude-sdk"` |
 | `MAGICK_HOME` | figure conversion, when ImageMagick is not on the library path (macOS + Homebrew: `/opt/homebrew/opt/imagemagick`) |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` (or `LANGFUSE_HOST`) | `mmqc-skills pull` and `status`, and publishing |
@@ -346,4 +346,4 @@ The harness library reads no `.env` file and configures no logging handlers. The
 
 ### Versions
 
-The OpenAI runtime has a floor (`openai>=1.68`); its behaviour is the harness's own loop, so a change to it is a harness release. The Claude Agent SDK (the `claude` extra) is pinned exactly. A new SDK can change how a session behaves, so bumping it is a release of the harness, and mmQC re-benchmarks under the new pin before production adopts it.
+Every runtime's SDK is pinned exactly in its extra: the Claude Agent SDK (`claude`), the OpenAI Agents SDK (`openai-sdk`) and ADK (`google-sdk`). A new SDK can change how a session behaves, so bumping it is a release of the harness, and mmQC re-benchmarks under the new pin before production adopts it.

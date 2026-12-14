@@ -17,12 +17,12 @@ Today soda-curation runs figure QC as eleven independent model calls per figure,
 ## 1. Install
 
 ```bash
-pip install "mmqc-harness[langfuse]"      # brings mmqc-utils and the openai client
+pip install "mmqc-harness[langfuse,openai-sdk]"   # mmqc-utils, the OpenAI Agents SDK
 ```
 
 - **Dependency versions.** `mmqc-harness` needs `mmqc-utils>=0.3.5`; soda-curation locks 0.3.3, so update the lock.
 - **Docker** (`Dockerfile.cpu`, `python:3.12-slim-bookworm`):
-  - **No bundled CLI.** The `openai` provider calls the API directly; run the example in section 4 with a real key. Only `provider="claude-sdk"` (the `claude` extra) needs the Claude Code CLI the Agent SDK bundles.
+  - **No bundled CLI.** The `openai-sdk` provider calls the API directly; run the example in section 4 with a real key. Only `provider="claude-sdk"` (the `claude` extra) needs the Claude Code CLI the Agent SDK bundles.
   - **ImageMagick** is already installed, with the EPS/PDF policy relaxed. On Debian, Wand finds it without `MAGICK_HOME`.
   - **A writable runtime directory, off any bind mount:** the system temp directory is fine. Each session creates and deletes one there.
 - **Environment:**
@@ -84,10 +84,11 @@ from mmqc_harness import effective_session_options, load_model_defaults, run_ses
 checklist = Path("/app/data/skills/fig-checklist")
 skills, defaults = validate_skills(checklist), load_model_defaults(checklist)
 
-with runtime_session(checklist, "do-fig-checklist-pm", content, parent=runtime_dir) as layout:
+with runtime_session(checklist, "do-fig-checklist-pm", content, parent=runtime_dir,
+                     provider="openai-sdk") as layout:
     options = effective_session_options(layout, skills, defaults=defaults.session)
-    options["model"] = defaults.model_for("openai")                # gpt-6.1-sol
-    answer, trace, audit = asyncio.run(run_session(layout, options=options, provider="openai"))
+    options["model"] = defaults.model_for("openai-sdk")            # gpt-6.1-sol
+    answer, trace, audit = asyncio.run(run_session(layout, options=options, provider="openai-sdk"))
 ```
 
 - **Concurrency.** Run figures concurrently, since a session takes about a minute. A thread pool where each thread calls `asyncio.run(...)` is what mmQC uses. The QC pipeline is sequential today (`qc_pipeline.py:178-183`), so this is new.
