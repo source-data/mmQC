@@ -268,6 +268,33 @@ recorded but not validated; what this milestone checks is the trace.
   Not yet decided: `fig-checklist` names no `google-sdk` model, so a run
   needs `--model`; our orientation says `Skill` is the only tool, which is
   not true on `google-sdk`. No live run yet (step 9).
+- **Orientation and Google model (2026-12-14, Thomas):** the orientation is
+  provider-dependent: `Skill` for Anthropic and OpenAI (the benchmarked
+  `CLAUDE.md`, unchanged), `load_skill` and `load_skill_resource` for Google
+  (`CLAUDE-google-sdk.md`, the same text otherwise). `assemble_runtime` and
+  `runtime_session` take `provider=`; `run_session` refuses another
+  provider's default. `fig-checklist` names `gemini-3.8-flash` for
+  `google-sdk`. The Google key is paid (EUR 5); Gemini 4 Neon is parked, as
+  it costs more.
+- **Step 9 (2026-12-14):** smoke runs, one `fig-checklist` session each on
+  the smoke figure, at commit `24bacb568`:
+  - `openai-sdk`, `gpt-6.1-sol`: 24 turns, 140 s, every one of the eleven
+    checks invoked, each followed by `classify-panels` (23 `Skill` calls, as
+    the skills prescribe); 332k input tokens (309k cached), 6.6k output.
+    The answer is JSON but not the schema's shape: one key per check and a
+    `panel_classification`, no `outputs` array.
+  - `google-sdk`, `gemini-3.8-flash`: 15 turns, 155 s, every check invoked,
+    `classify-panels` once and reused (14 `load_skill` calls); 145k input
+    (98k cached), 22.8k output of which 14.0k thinking. The answer is in a
+    ```` ```json ```` fence and also not the schema's shape (one key per
+    check, underscored).
+  - Both: the model that answered is the one requested; the orientation
+    recorded matches the host (`default`, `default:CLAUDE-google-sdk.md`);
+    no denials, no ADK error events, cost left out. Neither answer
+    validates: neither host sends the schema yet, which is Milestone 2. The
+    plumbing (skills, trace, turns, tokens, audit) works on both.
+    Gate 2B's condition, a validated answer on `openai-sdk`, waits for
+    Milestone 2.
 
 ---
 
