@@ -35,7 +35,8 @@ from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import BaseModel, BeforeValidator, Field
+from mcp_types import CallToolResult, TextContent
+from pydantic import BaseModel, BeforeValidator, Field, ValidationError
 
 from . import models, tools
 from .dates import DateLimit, earlier
@@ -116,11 +117,20 @@ class Citation(BaseModel):
 PMIDS = Annotated[list[Text], Field(description="PubMed IDs, e.g. ['28993646'].")]
 
 
+def as_result(model: type[BaseModel], result: dict[str, Any]) -> dict[str, Any]:
+    """A tool's result, checked against its output schema and written out
+    once: without the fields left at their defaults (no nulls, no empty
+    lists, except the lists a result is about, which have no default). The
+    same JSON is the text the model reads and the structured content."""
+    return model.model_validate(result).model_dump(mode="json", exclude_defaults=True)
+
+
 def build_server(settings: Settings) -> MCPServer:
     server = MCPServer(name="pubmed", instructions=INSTRUCTIONS)
     recorder = Recorder(settings.record_root)
 
-    async def run(ctx: Context | None, name: str, inputs: dict[str, Any], fn) -> dict[str, Any]:
+    async def run(ctx: Context | None, name: str, inputs: dict[str, Any], fn,
+                  model: type[BaseModel]) -> CallToolResult:
         session, limit = session_of(ctx.headers if ctx is not None else None, settings)
         call = tools.Call(settings.eutils, limit)
         log: list[dict[str, Any]] = []
@@ -130,16 +140,22 @@ def build_server(settings: Settings) -> MCPServer:
                                  "input": inputs, "date_limit": str(limit) if limit else None}
         try:
             result = await tools.guarded(fn(call, **inputs))
-        except tools.ToolFailure as exc:
-            entry |= {"requests": [redacted(r) for r in log], "error": str(exc),
+            data = as_result(model, result)
+        except (tools.ToolFailure, ValidationError) as exc:
+            error = (str(exc) if isinstance(exc, tools.ToolFailure)
+                     else f"The server's result did not match its schema ({exc.error_count()} errors).")
+            entry |= {"requests": [redacted(r) for r in log], "error": error,
                       "seconds": round(time.time() - started, 3)}
+            if isinstance(exc, ValidationError):
+                entry["schema_errors"] = exc.errors(include_url=False, include_input=False)
             await recorder.write(session, entry)
-            raise ToolError(str(exc)) from exc
+            raise ToolError(error) from exc
         finally:
             REQUESTS.reset(token)
-        entry |= {"requests": [redacted(r) for r in log], "result": result, "seconds": round(time.time() - started, 3)}
+        entry |= {"requests": [redacted(r) for r in log], "result": data, "seconds": round(time.time() - started, 3)}
         await recorder.write(session, entry)
-        return result
+        return CallToolResult(content=[TextContent(type="text", text=json.dumps(data, ensure_ascii=False))],
+                              structured_content=data)
 
     @server.tool(description=(
         "Search PubMed. The query takes PubMed's syntax: AND/OR/NOT, quoted phrases, field tags such as [tiab], "
@@ -159,16 +175,18 @@ def build_server(settings: Settings) -> MCPServer:
         date_to: Annotated[str | None, Field(description="Latest date, YYYY/MM/DD (or YYYY/MM, YYYY).")] = None,
         datetype: Annotated[Literal["pdat", "edat", "mdat"],
                             Field(description="pdat (publication), edat (entry in PubMed) or mdat (modification).")] = "pdat",
-    ) -> models.SearchResult:
+    ) -> Annotated[CallToolResult, models.SearchResult]:
         return await run(ctx, "search_articles", {
             "query": query, "max_results": max_results, "retstart": retstart, "sort": sort,
-            "date_from": date_from, "date_to": date_to, "datetype": datetype}, tools.search_articles)
+            "date_from": date_from, "date_to": date_to, "datetype": datetype},
+            tools.search_articles, models.SearchResult)
 
     @server.tool(description=(
         "Full PubMed records for PMIDs: title, abstract (every section), authors with affiliations and ORCID, "
         "journal, dates, publication types, DOI, PMC ID, MeSH terms and keywords."))
-    async def get_article_metadata(pmids: PMIDS, ctx: Context) -> models.MetadataResult:
-        return await run(ctx, "get_article_metadata", {"pmids": pmids}, tools.get_article_metadata)
+    async def get_article_metadata(pmids: PMIDS, ctx: Context) -> Annotated[CallToolResult, models.MetadataResult]:
+        return await run(ctx, "get_article_metadata", {"pmids": pmids},
+                         tools.get_article_metadata, models.MetadataResult)
 
     @server.tool(description=(
         "Articles linked to PMIDs. pubmed_pubmed: PubMed's similar articles, ranked by score, with short records. "
@@ -180,25 +198,29 @@ def build_server(settings: Settings) -> MCPServer:
         link_type: Annotated[Literal["pubmed_pubmed", "pubmed_pmc", "pubmed_gene", "pubmed_protein", "pubmed_nucleotide"],
                              Field(description="Which links.")] = "pubmed_pubmed",
         max_results: Annotated[int, Field(description="Links per PMID, 1 to 100.")] = 20,
-    ) -> models.RelatedResult:
+    ) -> Annotated[CallToolResult, models.RelatedResult]:
         return await run(ctx, "find_related_articles",
                          {"pmids": pmids, "link_type": link_type, "max_results": max_results},
-                         tools.find_related_articles)
+                         tools.find_related_articles, models.RelatedResult)
 
     @server.tool(description="Convert between PMIDs, PMC IDs and DOIs.")
     async def convert_article_ids(
         ids: Annotated[list[Text], Field(description="IDs of one type, e.g. ['10.1038/s41467-017-00922-9'].")],
         ctx: Context,
         id_type: Annotated[Literal["pmid", "pmcid", "doi"], Field(description="The type of the IDs given.")] = "pmid",
-    ) -> models.ConvertResult:
-        return await run(ctx, "convert_article_ids", {"ids": ids, "id_type": id_type}, tools.convert_article_ids)
+    ) -> Annotated[CallToolResult, models.ConvertResult]:
+        return await run(ctx, "convert_article_ids", {"ids": ids, "id_type": id_type},
+                         tools.convert_article_ids, models.ConvertResult)
 
     @server.tool(description=(
         "Find the PMIDs of citations, as written in a reference list (journal, year, volume, first page, first "
         "author). Each comes back found (with a short record), not_found or ambiguous."))
-    async def lookup_article_by_citation(citations: list[Citation], ctx: Context) -> models.CitationResult:
+    async def lookup_article_by_citation(
+        citations: list[Citation], ctx: Context,
+    ) -> Annotated[CallToolResult, models.CitationResult]:
         given = [c.model_dump() if isinstance(c, BaseModel) else dict(c) for c in citations]
-        return await run(ctx, "lookup_article_by_citation", {"citations": given}, tools.lookup_article_by_citation)
+        return await run(ctx, "lookup_article_by_citation", {"citations": given},
+                         tools.lookup_article_by_citation, models.CitationResult)
 
     @server.tool(description=(
         "Full text from PubMed Central, for articles in its open-access subset: sections, figure captions and the "
@@ -206,8 +228,9 @@ def build_server(settings: Settings) -> MCPServer:
     async def get_full_text_article(
         pmc_ids: Annotated[list[Text], Field(description="PMC IDs, e.g. ['PMC5634471']; at most 10.")],
         ctx: Context,
-    ) -> models.FullTextResult:
-        return await run(ctx, "get_full_text_article", {"pmc_ids": pmc_ids}, tools.get_full_text_article)
+    ) -> Annotated[CallToolResult, models.FullTextResult]:
+        return await run(ctx, "get_full_text_article", {"pmc_ids": pmc_ids},
+                         tools.get_full_text_article, models.FullTextResult)
 
     @server.tool(description=(
         "Look up MeSH, PubMed's controlled vocabulary: headings matching a term, with their scope note, entry "
@@ -216,8 +239,9 @@ def build_server(settings: Settings) -> MCPServer:
         term: Annotated[str, Field(description="A word or phrase, e.g. 'tauopathy'.")],
         ctx: Context,
         max_results: Annotated[int, Field(description="Headings to return, 1 to 50.")] = 10,
-    ) -> models.MeshResult:
-        return await run(ctx, "lookup_mesh", {"term": term, "max_results": max_results}, tools.lookup_mesh)
+    ) -> Annotated[CallToolResult, models.MeshResult]:
+        return await run(ctx, "lookup_mesh", {"term": term, "max_results": max_results},
+                         tools.lookup_mesh, models.MeshResult)
 
     return server
 

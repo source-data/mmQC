@@ -609,12 +609,20 @@ Can start after Milestone 0, in parallel with 1 to 3.
   - Each tool declares its result in `mcp_servers/pubmed/models.py`
     (`SCHEMA_VERSION` 1). The MCP SDK publishes it as the tool's
     `outputSchema` and refuses a result that does not match.
-  - The model still reads compact JSON text, without empty fields.
+  - **Both copies identical (Thomas, 2026-12-14).** An MCP result carries
+    a text copy and a structured copy; the SDK made them differently (the
+    text from the tool's dict, the structured copy from the model with
+    every null and default). Now the server validates the result, writes
+    it out once without fields left at their defaults, and puts that same
+    JSON in both. The list a result is about (`articles`, `results`,
+    `records`, `headings`) has no default, so an empty answer keeps it. A
+    result off its schema fails the call with a readable error, recorded
+    with the schema errors.
   - Shared pieces now have one form in every tool: an author always has a
     `name`; a journal is an object; dates are YYYY/MM/DD; a citation match
     nests its article.
-  - Tests: every recorded call is validated through MCP, and every live
-    result against its model.
+  - Tests: every recorded call is validated through MCP, with its two
+    copies identical and no nulls; every live result against its model.
 - **Open, for decision: a shared `pubmed_reference` for answers** (option
   (b), Thomas less sure, 2026-12-14).
   - A JSON Schema piece shipped with `builtin-pubmed-search`: PMID, DOI,
@@ -652,7 +660,10 @@ to a session by name, on every host.
    `mcp__pubmed`; `openai-sdk` uses `MCPServerStreamableHttp` with
    `tool_filter`; `google-sdk` uses `McpToolset` with `tool_filter`. The
    trace and the audit record the calls as any tool call. The contract tests
-   of Milestone 3 cover the granted case.
+   of Milestone 3 cover the granted case. The model reads one copy of each
+   result (the server's two are identical): the OpenAI Agents SDK passes
+   the text; ADK's `McpTool` passes the whole result, both copies, so the
+   host keeps only one; what the Claude Agent SDK passes is to be checked.
 4. **The server's skill comes with the grant** (decided 2026-12-14, below).
    A `pubmed` grant stages `builtin-pubmed-search` beside the checklist's
    skills, records it, and lets checklists name it through `needs`.

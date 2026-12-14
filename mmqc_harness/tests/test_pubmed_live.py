@@ -241,6 +241,7 @@ def test_one_call_through_mcp_over_http(tmp_path):
 
     found = asyncio.run(go())
     assert not found.is_error and [a["pmid"] for a in found.structured_content["articles"]] == [EARLY]
+    assert json.loads(found.content[0].text) == found.structured_content
     record = json.loads((tmp_path / "live" / "pubmed.jsonl").read_text())
     sent = json.dumps(record["requests"])
     assert record["requests"][0]["cached"] is False

@@ -1,10 +1,13 @@
 """What each tool returns: the server's output schemas (Thomas, 2026-12-14).
 
 Every tool declares one of the `*Result` models below. The MCP SDK publishes
-it as the tool's `outputSchema` and validates every result against it, so a
-parser change that alters a result fails instead of reaching a model. The
-model reads the result as JSON text, with empty fields left out; the
-structured content is the validated result.
+it as the tool's `outputSchema`; the server validates every result against
+it, so a parser change that alters a result fails instead of reaching a
+model. The validated result is written out once, without the fields left at
+their defaults (no nulls, no empty lists), and that same JSON is both the
+text the model reads and the structured content (Thomas, 2026-12-14: "make
+both copies identical"). The list a result is about (`articles`, `results`,
+`records`, `headings`) has no default, so an empty answer still says so.
 
 Shared pieces have one name and one form in every tool: an `Author` always
 has a `name` ("Christopher MA"); a `Journal` is always an object; dates are
@@ -110,7 +113,7 @@ class SearchResult(_Model):
     count: int = Field(description="Every record the query matches, not only this page.")
     retstart: int
     returned: int
-    articles: list[ShortRecord] = []
+    articles: list[ShortRecord]
     query_translation: str | None = None
     warnings: list[str] = []
     withheld: str | None = None
@@ -118,7 +121,7 @@ class SearchResult(_Model):
 
 
 class MetadataResult(_Model):
-    articles: list[Article] = []
+    articles: list[Article]
     not_found: list[str] = []
     withheld: list[Withheld] = []
     left_out_under_the_limit: list[str] = []
@@ -134,7 +137,7 @@ class RelatedSet(_Model):
 
 class RelatedResult(_Model):
     link_type: str
-    results: list[RelatedSet] = []
+    results: list[RelatedSet]
     withheld: list[Withheld] = []
     date_limit: str | None = None
 
@@ -147,7 +150,7 @@ class IdRecord(_Model):
 
 
 class ConvertResult(_Model):
-    records: list[IdRecord] = []
+    records: list[IdRecord]
     not_found: list[str] = []
     withheld: list[Withheld] = []
     date_limit: str | None = None
@@ -161,7 +164,7 @@ class CitationMatch(_Model):
 
 
 class CitationResult(_Model):
-    results: list[CitationMatch] = []
+    results: list[CitationMatch]
     date_limit: str | None = None
 
 
@@ -198,7 +201,7 @@ class FullText(_Model):
 
 
 class FullTextResult(_Model):
-    articles: list[FullText] = []
+    articles: list[FullText]
     not_found: list[str] = []
     withheld: list[Withheld] = []
     date_limit: str | None = None
@@ -215,7 +218,7 @@ class MeshHeading(_Model):
 
 
 class MeshResult(_Model):
-    headings: list[MeshHeading] = []
+    headings: list[MeshHeading]
     query_translation: str | None = None
     withheld: str | None = None
     date_limit: str | None = None

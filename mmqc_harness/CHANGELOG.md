@@ -30,7 +30,7 @@ All notable changes to this project will be documented here.
   - **Skill:** `builtin-pubmed-search` v1, shipped beside the server.
   - **Sort:** searches default to publication date, most recent first (Anthropic's server defaults to relevance, which PubMed orders differently from one identical request to the next).
   - **Scrubbing:** the key and email are replaced in every NCBI answer as it arrives; the PMC ID Converter echoes them.
-  - **Output schemas:** every tool declares its result (`models`, `SCHEMA_VERSION` 1), checked by the MCP SDK on every call. Authors, journals and dates have one form in every tool; a citation match nests its article.
+  - **Output schemas:** every tool declares its result (`models`, `SCHEMA_VERSION` 1), checked on every call (a mismatch fails the call, with the schema errors in the record). The text and the structured content of each result are the same compact JSON. Authors, journals and dates have one form in every tool; a citation match nests its article.
   - **Not yet granted** to sessions.
 - The audit's session info keeps the init record's `source`: `"configured"` when a host reports what it set up because its SDK cannot report what the session got.
 - `mmqc_harness.hosts`; `docs/session-records.md`, what every host must yield.

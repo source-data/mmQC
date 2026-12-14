@@ -439,11 +439,53 @@ def test_every_tool_declares_its_result_and_every_recorded_result_validates():
     for tool in asyncio.run(server.list_tools()):
         schema = tool.output_schema
         assert schema and schema.get("additionalProperties") is False and schema["properties"], tool.name
+    def empties(value, top=True):
+        """Paths to nulls and empty lists, below the result's own keys."""
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if item is None or (item == [] and not top):
+                    yield key
+                yield from empties(item, top=False)
+        elif isinstance(value, list):
+            for item in value:
+                yield from empties(item, top=False)
+
     for name, result in asyncio.run(go()):
         assert not result.is_error, (name, result.content[0].text[:300])
         assert result.structured_content, name
-        # What the model reads is the compact result: no null fields.
-        assert '": null' not in result.content[0].text, name
+        # The two copies are one: the text the model reads is the structured content.
+        assert len(result.content) == 1 and json.loads(result.content[0].text) == result.structured_content, name
+        # Compact: no nulls anywhere, no empty lists inside records.
+        assert not list(empties(result.structured_content)), (name, list(empties(result.structured_content)))
+
+
+def test_an_empty_answer_keeps_the_list_it_is_about():
+    from mmqc_harness.mcp_servers.pubmed import models
+    from mmqc_harness.mcp_servers.pubmed.server import as_result
+
+    data = as_result(models.SearchResult, {"count": 0, "retstart": 0, "returned": 0, "articles": [],
+                                           "query_translation": None, "warnings": []})
+    assert data == {"count": 0, "retstart": 0, "returned": 0, "articles": []}
+
+
+def test_a_result_off_its_schema_fails_the_call_and_is_recorded(tmp_path, monkeypatch):
+    from mcp import Client
+
+    from mmqc_harness.mcp_servers.pubmed import tools
+
+    async def off_schema(call, **inputs):
+        return {"count": 1, "retstart": 0, "returned": 1, "articles": [], "unexpected": True}
+
+    monkeypatch.setattr(tools, "search_articles", off_schema)
+
+    async def go():
+        async with Client(build_server(Settings(eutils=offline(), record_root=tmp_path))) as client:
+            return await client.call_tool("search_articles", {"query": LSD1})
+
+    result = asyncio.run(go())
+    assert result.is_error and "did not match its schema" in result.content[0].text
+    entry = json.loads((tmp_path / "default" / "pubmed.jsonl").read_text())
+    assert "result" not in entry and entry["schema_errors"][0]["loc"] == ["unexpected"]
 
 
 def test_a_result_that_does_not_match_its_model_is_refused():
