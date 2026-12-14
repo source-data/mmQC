@@ -866,6 +866,18 @@ a release dagskill can move to.
     same three articles, two of them the figure's own paper and its
     preprint: no date limit. A false "refusing to widen it: pubmed" warning
     in `effective_session_options` fixed.
+- **Step 3, documentation (2026-12-14):** the guide (each host's tools,
+  refusal and network; where each host runs; `needs: [pubmed]` as the one
+  widening need; the PubMed default orientation; the audit's keys; measured
+  session times; `GEMINI_API_KEY`), the README and its overview figure
+  (three hosts; the figure redrawn from `draw_harness_overview.py`),
+  `skill-invocation.md` (a new section 4 on ADK's `SkillToolset`, from its
+  source; section 2 now the `openai-sdk` host, whose tool is our old loop's;
+  the comparison table in three columns; built-in skills), the CHANGELOG
+  (PubMed default orientation, the `needs` fix, documentation), and the
+  soda-curation brief (provider choice, pinning a release, session time and
+  tokens on `openai-sdk`, `AnswerFailure`, PubMed not used by
+  `fig-checklist`).
   - **The smoke matrix: all six sessions** (three hosts, the smoke figure
     and the PubMed fixture), fresh, on the final code.
   - **Cost: tokens only** on `openai-sdk` and `google-sdk`. No price table

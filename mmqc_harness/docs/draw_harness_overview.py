@@ -94,7 +94,7 @@ text(rx_ + 14, ry_ + 36, "created per figure under parent, sealed, deleted after
 rows = [(".claude/skills/", "the entry point's closure, one version each"),
         ("CLAUDE.md", "one tool, nothing to open"),
         ("input/", "staged content; never gold or contracts"),
-        ("agent-home/", "the transcript stays inside")]
+        ("agent-home/", "Claude Code's transcript stays inside")]
 for i, (name, what) in enumerate(rows):
     y = ry_ + 60 + i * 19
     text(rx_ + 16, y, name, 11, INK, mono=True)
@@ -102,9 +102,9 @@ for i, (name, what) in enumerate(rows):
 # session inside the runtime
 sx, sy, sw, sh = rx_ + 14, ry_ + 146, rw_ - 28, 120
 rect(sx, sy, sw, sh, fill="#ffffff", stroke=ORANGE, rx=8, width=1)
-text(sx + 12, sy + 20, "Claude agent session", 12, INK, "bold")
+text(sx + 12, sy + 20, "agent session: claude-sdk, openai-sdk or google-sdk", 12, INK, "bold")
 text(sx + 12, sy + 38, "dispatched with the entry point; it calls the other skills itself")
-text(sx + 12, sy + 56, "tools: Skill only — no shell, files, network or subagents")
+text(sx + 12, sy + 56, "tools: the skill tool only — no shell, files, network or subagents")
 text(sx + 12, sy + 74, "content arrives in the request: caption, then the figure")
 text(sx + 12, sy + 92, "answer constrained to the entry point's schema")
 text(sx + 12, sy + 108, "model and turn limit from model-defaults.yaml")
@@ -115,7 +115,7 @@ rect(ox, oy, 198, 196, fill=TEAL_BG, stroke=TEAL, rx=8, opacity=0.6)
 text(ox + 12, oy + 20, "run_session returns", 11, INK, "bold")
 outs = [("answer", "valid per the schema;"), ("", "one row per panel"),
         ("trace", "skills invoked, in order"),
-        ("audit", "tool calls, cost, tokens;"), ("", "SHA-256 of each image")]
+        ("audit", "tool calls, tokens, cost;"), ("", "SHA-256 of each image")]
 y = oy + 44
 for name, what in outs:
     if name:

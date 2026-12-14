@@ -1,6 +1,6 @@
 # Integrating mmqc-harness into soda-curation
 
-*For soda-curation's developers. State of soda-curation as of tag `3.8.2`; line numbers refer to it.*
+*For soda-curation's developers. State of soda-curation as of tag `3.8.2`, whose line numbers are used here, and of mmqc-harness as of December 2026, with its three providers.*
 
 ## What changes, in one paragraph
 
@@ -8,7 +8,7 @@ Today soda-curation runs figure QC as eleven independent model calls per figure,
 
 | | today (3.8.2) | with the harness |
 |---|---|---|
-| model calls per figure | 11, sequential | 1 session (25–30 turns) |
+| model calls per figure | 11, sequential | 1 session (about 25 turns) |
 | instructions | 11 prompts, `checklists/fig-checklist/*` | 13 skills, `skills/fig-checklist/*`, one release |
 | figure sent | JPEG encoded twice (bug, below) | JPEG encoded once, as benchmarked |
 | answer | 11 lists of panels | one list of panels, each check's fields under its name |
@@ -20,7 +20,8 @@ Today soda-curation runs figure QC as eleven independent model calls per figure,
 pip install "mmqc-harness[langfuse,openai-sdk]"   # mmqc-utils, the OpenAI Agents SDK
 ```
 
-- **Dependency versions.** `mmqc-harness` needs `mmqc-utils>=0.3.5`; soda-curation locks 0.3.3, so update the lock.
+- **Dependency versions.** `mmqc-harness` needs `mmqc-utils>=0.3.5`; soda-curation locks 0.3.3, so update the lock. Pin `mmqc-harness` itself to a release, and move to a new one when mmQC says it is benchmarked: each release pins its agent SDKs exactly, and a new SDK can change answers.
+- **The provider.** This brief uses `openai-sdk` (the OpenAI Agents SDK). The same checklist runs on `google-sdk` (Gemini through Google's ADK: the `google-sdk` extra, `GEMINI_API_KEY`) or `claude-sdk` (the `claude` extra, `ANTHROPIC_API_KEY`) by changing `provider=` in the two calls of section 4; the checklist's `model-defaults.yaml` names a model for each. Every call names its provider: there is no default.
 - **Docker** (`Dockerfile.cpu`, `python:3.12-slim-bookworm`):
   - **No bundled CLI.** The `openai-sdk` provider calls the API directly; run the example in section 4 with a real key. Only `provider="claude-sdk"` (the `claude` extra) needs the Claude Code CLI the Agent SDK bundles.
   - **ImageMagick** is already installed, with the EPS/PDF policy relaxed. On Debian, Wand finds it without `MAGICK_HOME`.
@@ -28,6 +29,7 @@ pip install "mmqc-harness[langfuse,openai-sdk]"   # mmqc-utils, the OpenAI Agent
 - **Environment:**
   - `OPENAI_API_KEY` for the sessions;
   - the existing `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL` (or `LANGFUSE_HOST`), for pulling skills from the mmQC project.
+- **No network beyond the model's API.** `fig-checklist` sessions reach nothing else. The harness can also give a session PubMed, through an MCP server of its own; no published checklist uses it. If one does, it will need the `pubmed-server` extra, `NCBI_API_KEY` and `NCBI_EMAIL`, and one server per batch (`mmqc_harness.mcp_servers.pubmed.pubmed_server`), shared by its sessions.
 
 ## 2. Get the checklist, and keep it current
 
@@ -91,12 +93,12 @@ with runtime_session(checklist, "do-fig-checklist-pm", content, parent=runtime_d
     answer, trace, audit = asyncio.run(run_session(layout, options=options, provider="openai-sdk"))
 ```
 
-- **Concurrency.** Run figures concurrently, since a session takes about a minute. A thread pool where each thread calls `asyncio.run(...)` is what mmQC uses. The QC pipeline is sequential today (`qc_pipeline.py:178-183`), so this is new.
+- **Concurrency.** Run figures concurrently, since a session takes about three minutes on `openai-sdk` (24 turns on one figure, December 2026; about a minute on `claude-sdk`). A thread pool where each thread calls `asyncio.run(...)` is what mmQC uses. The QC pipeline is sequential today (`qc_pipeline.py:178-183`), so this is new.
 - **Failures:**
-  - `run_session` raises `ValueError` when a session ends without a valid answer. Record that figure's QC as failed; do not invent rows.
+  - `run_session` raises `AnswerFailure`, a `ValueError`, when a session ends without a valid answer; its `outcome` says which (`no_answer`, `invalid_answer`), and the audit records it. Record that figure's QC as failed; do not invent rows.
   - API errors (key, quota, network) propagate. Stop the batch on an authentication or credit error, since every other figure would fail the same way.
 - **Partial dispatch.** In a few percent of sessions the agent answers some checks without invoking them. `trace.invoked` lists the checks actually run. Decide whether to retry such a figure once, or record which checks ran.
-- **Cost:** OpenAI does not report cost; `audit.usage["usage"]` and `["model_usage"]` carry the token counts to price. (About $0.15 per figure with Sonnet 5.5 on `claude-sdk`, from `audit.usage["total_cost_usd"]`.)
+- **Cost:** OpenAI does not report cost, and the harness keeps no price table; `audit.usage["usage"]` and `["model_usage"]` carry the token counts to price (one `fig-checklist` figure on `openai-sdk`: about 393k input tokens, 367k of them cached, and 7k output). Only `claude-sdk` reports dollars (`audit.usage["total_cost_usd"]`, about $0.18 per figure with Sonnet 5.5).
 
 ## 5. Map the answer to `qc_results`
 

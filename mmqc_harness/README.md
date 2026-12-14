@@ -1,8 +1,8 @@
 # mmqc-harness
 
-Run a structured quality-control checklist on one example — a figure and its caption, a manuscript — in a sealed Claude agent session, exactly as [mmQC](https://github.com/source-data/mmQC) benchmarks it.
+Run a structured quality-control checklist on one example — a figure and its caption, a manuscript — in a sealed agent session on Claude, OpenAI or Gemini, exactly as [mmQC](https://github.com/source-data/mmQC) benchmarks it.
 
-![mmQC publishes a production checklist to Langfuse; an application pulls a verified local copy with mmqc-skills; per figure, the figure is converted once, a throwaway runtime holds the closure of skills and a sealed agent session with only the Skill tool, and run_session returns the validated answer, the skill trace and an audit with cost and image fingerprints; the runtime is then deleted](docs/harness-overview.svg)
+![mmQC publishes a production checklist to Langfuse; an application pulls a verified local copy with mmqc-skills; per figure, the figure is converted once, a throwaway runtime holds the closure of skills and a sealed agent session on claude-sdk, openai-sdk or google-sdk with only its skill tool, and run_session returns the validated answer, the skill trace and an audit with tokens, cost and image fingerprints; the runtime is then deleted](docs/harness-overview.svg)
 
 **Documentation:** this README is the quick start. The [guide](docs/guide.md) explains concepts, the life of a session, containment, results, publishing, and the API. [Integrating into soda-curation](docs/soda-curation-integration.md) is the brief for the production application. [`examples/run_figure_checklist.py`](examples/run_figure_checklist.py) runs the whole path on one figure, with `--mock` for a run without a model.
 
@@ -14,11 +14,19 @@ A checklist is a set of **skills**: Markdown instructions that call each other b
 pip install mmqc-harness
 ```
 
-This brings [`mmqc-utils`](../mmqc_utils) (the figure and document conversions). Each runtime comes with its extra. Every session names its provider; there is no default. `provider="openai-sdk"` runs the session on the OpenAI Agents SDK (`pip install "mmqc-harness[openai-sdk]"`, `OPENAI_API_KEY`); it replaced our own loop on the OpenAI Responses API, `provider="openai"`, which tag `mmqc-harness-v0.1.0` keeps. `provider="google-sdk" runs it on Google's ADK (`pip install "mmqc-harness[google-sdk]"`, `GEMINI_API_KEY`), with skills through ADK's own `SkillToolset`. The Claude Agent SDK, which ran mmQC's recorded experiments, is an extra pinned exactly (`pip install "mmqc-harness[claude]"`, then `run_session(..., provider="claude-sdk")`): a silently updated agent runtime would make results incomparable.
+This brings [`mmqc-utils`](../mmqc_utils) (the figure and document conversions). Every session names its provider; there is no default. Each provider is a host with its own extra, its SDK pinned exactly, because a silently updated agent runtime would make results incomparable:
+
+| `provider=` | runs the session on | install | key |
+|---|---|---|---|
+| `"claude-sdk"` | the Claude Agent SDK (Claude Code), which ran mmQC's recorded experiments | `mmqc-harness[claude]` | `ANTHROPIC_API_KEY` |
+| `"openai-sdk"` | the OpenAI Agents SDK, with our `Skill` tool | `mmqc-harness[openai-sdk]` | `OPENAI_API_KEY` |
+| `"google-sdk"` | Google's ADK, with skills through ADK's own `SkillToolset` | `mmqc-harness[google-sdk]` | `GEMINI_API_KEY` |
+
+`openai-sdk` replaced our own loop on the OpenAI Responses API, `provider="openai"`, which tag `mmqc-harness-v0.1.0` keeps. Our PubMed server is the `pubmed-server` extra.
 
 You also need:
 
-- **the provider's key** in the environment: `OPENAI_API_KEY` for `provider="openai-sdk"`, `ANTHROPIC_API_KEY` for `provider="claude-sdk"`, `GEMINI_API_KEY` for `provider="google-sdk"`;
+- **the provider's key** in the environment (table above);
 - **ImageMagick**, for converting figures. On macOS with Homebrew set `MAGICK_HOME=/opt/homebrew/opt/imagemagick`; on Debian or Ubuntu install `libmagickwand-dev`;
 - **the `langfuse` package and credentials,** to pull checklists from Langfuse: `pip install "mmqc-harness[langfuse]"`, plus `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL`.
 
@@ -95,30 +103,26 @@ with runtime_session(checklist, "do-fig-checklist-pm", content, parent=Path("/va
 **The answer.** `run_session` returns:
 - `answer`, already validated against the entry point's schema;
 - `trace.invoked`, the skills the session called, in order;
-- `audit`, which records the session's tool calls, its cost and token usage (`audit.usage`), and a **fingerprint of every image and document sent** (`audit.inputs`: kind, media type, size, SHA-256, and dimensions for an image).
+- `audit`, which records the session's tool calls, its token usage and, on `claude-sdk`, its cost (`audit.usage`), and a **fingerprint of every image and document sent** (`audit.inputs`: kind, media type, size, SHA-256, and dimensions for an image).
 
 `run_session` raises `ValueError` when the session ends without an answer, or with one that is not JSON or does not satisfy the schema. The audit is also written to `tool_audit.json` in the runtime; copy it out before the runtime is removed if you keep it.
 
-**One session per figure.** Each takes 25–30 turns, about a minute with Sonnet 5.5 (measured on `claude-sdk`). Run figures concurrently: sessions share nothing.
+**One session per figure.** On `fig-checklist` a session takes about a minute on `claude-sdk` with Sonnet 5.5, and about three on `openai-sdk` with GPT-6.1 Sol or `google-sdk` with Gemini 3.8 Flash (one figure each, December 2026). Run figures concurrently: sessions share nothing.
 
 ## What a session can do
 
-One thing: invoke a skill. It has the `Skill` tool and nothing else:
-- no shell, file, network or subagent tools;
-- `permission_mode` `dontAsk`;
-- only the project's settings;
-- its transcript is kept inside the runtime.
+One thing: load a skill. It has the provider's skill tool and nothing else: `Skill` on `claude-sdk` and `openai-sdk`, ADK's `load_skill` and `load_skill_resource` on `google-sdk`. No shell, file, network or subagent tools; every tool call is audited and can be refused before it runs. On `claude-sdk` the profile also sets `permission_mode` `dontAsk`, reads only the project's settings, and keeps the CLI's transcript inside the runtime; the other two hosts run in your process and keep no transcript.
 
-The content arrives in the request, and the answer is the structured output. `session_options(layout)` returns the exact profile, and the permission profile is not configurable.
+The content arrives in the request, and the answer is the structured output. `session_options(layout)` returns the exact profile, and the permission profile is not configurable. The [guide](docs/guide.md#4-containment-what-a-session-can-do) lists each host's tools and how it refuses a call.
 
-**Its standing instructions** are the runtime's `CLAUDE.md`. By default it is the harness's template, written for mmQC's checks; pass `provider=` to `runtime_session` so it names that provider's skill tools (`Skill`, or `load_skill` and `load_skill_resource` on `google-sdk`). An application whose sessions do something else passes its own file: `runtime_session(..., orientation=Path("review.md"))`, or the same argument to `assemble_runtime`.
+**Its standing instructions** are the runtime's `CLAUDE.md`. By default it is the harness's template, written for mmQC's checks; pass `provider=` to `runtime_session` so it names that provider's skill tools (`Skill`, or `load_skill` and `load_skill_resource` on `google-sdk`). A session whose only network grant is our PubMed server gets the template's PubMed variant, which names PubMed's tools and loads `builtin-pubmed-search` first. An application whose sessions do something else passes its own file: `runtime_session(..., orientation=Path("review.md"))`, or the same argument to `assemble_runtime`.
 - The file is copied verbatim. A missing file, a directory or a symbolic link is refused.
-- Its source (a path, `"default"`, or `"default:CLAUDE-google-sdk.md"`) and SHA-256 are on the layout (`layout.orientation_source`, `layout.orientation_sha256`), in `tool_audit.json` under `orientation`, and in `session_cache_key`.
+- Its source (a path, `"default"`, or `"default:<file>"` for another template) and SHA-256 are on the layout (`layout.orientation_source`, `layout.orientation_sha256`), in `tool_audit.json` under `orientation`, and in `session_cache_key`.
 - It changes what the session is told, not what it may do: the permission profile is the same.
 
 **Its opening instruction** comes before the content in the request. By default it is mmQC's: "Apply the `<entry>` check to the example below, and answer with the structured output you were given a schema for." Pass `instruction="..."` to `runtime_session` or `assemble_runtime` to word the task your own way. It is sent verbatim, and an empty one is refused. Name the entry point in it if the session should start there, because nothing else in the request does. Its source (`"default"` or `"caller"`) and SHA-256 are recorded like the orientation's: on the layout, under `instruction` in `tool_audit.json`, and in the cache key.
 
-**Network access** is off unless the caller grants it, with one switch: `runtime_session(..., orientation=Path("review.md"), web=True)` gives a `claude-sdk` session Claude Code's `WebSearch` and `WebFetch` and Anthropic's PubMed MCP server (`"pubmed-anthropic"`); `web=("pubmed",)` grants our own PubMed server, on every provider; `web=False` (the default) means no network at all. Nothing else in the profile changes. The grant needs your own orientation, since the default one says `Skill` is the only tool; it is refused on a provider that cannot carry it; the granted names are recorded under `web` in `tool_audit.json` and in the cache key. See the [guide](docs/guide.md#4-containment-what-a-session-can-do) for what `WebFetch` returns and what leaves the process.
+**Network access** is off unless the caller grants it, with one switch: `runtime_session(..., orientation=Path("review.md"), web=True)` gives a `claude-sdk` session Claude Code's `WebSearch` and `WebFetch` and Anthropic's PubMed MCP server (`"pubmed-anthropic"`); `web=("pubmed",)` grants our own PubMed server, on every provider; `web=False` (the default) means no network at all. Nothing else in the profile changes. The grant needs your own orientation, since the default one says the skill tool is the only tool, except our PubMed server alone, which has a default of its own; it is refused on a provider that cannot carry it; the granted names are recorded under `web` in `tool_audit.json` and in the cache key. See the [guide](docs/guide.md#4-containment-what-a-session-can-do) for what `WebFetch` returns and what leaves the process.
 
 Checklist defaults (`model-defaults.yaml`) may set the model and session knobs such as `max_turns`, nothing else.
 

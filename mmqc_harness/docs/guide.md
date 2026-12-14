@@ -35,7 +35,7 @@ Before you do anything else, invoke the `classify-panels` skill with the `Skill`
 - `name` is the skill's identity, not its directory, so moving a directory changes nothing.
 - `description` is what the agent sees before it opens the skill, so it is how the agent decides to use it.
 - `requires` lists the skills this one calls. **The prose must call each of them with the `Skill` tool, and call no other.** Validation reads the prose and refuses a skill whose declared and written calls disagree. The prose is what runs; the front matter is what the harness can check.
-- `produces` and `needs` are optional. `needs` may request a capability, but it can only narrow the session's permissions, never widen them (see [section 4](#4-containment-what-a-session-can-do)).
+- `produces` and `needs` are optional. `needs` may request a capability, but it cannot widen the session's permissions, with one exception: `needs: [pubmed]` grants our PubMed server, which comes with a built-in skill of its own (see [section 4](#4-containment-what-a-session-can-do)).
 
 ### Checklists
 
@@ -98,19 +98,19 @@ ExampleContent(
 - builds the runtime in a staging directory under `parent`, then renames it into place, so a failed assembly leaves nothing behind. The runtime holds:
   - `.claude/skills/<name>/SKILL.md`, flattened from the version folders, each with its `schema.json` if it has one;
   - `input/`, the content staged from `source_root`, minus `exclude`, plus `inputs.json` naming the supporting files;
-  - `CLAUDE.md`, the session's standing instructions. By default the harness's template, written for mmQC's checks: one tool, nothing to open, follow the skill you were dispatched with. The template depends on `provider=`, because it names the tools that load a skill: `Skill` (`CLAUDE.md`, the default when no provider is given) or, on `google-sdk`, ADK's `load_skill` and `load_skill_resource` (`CLAUDE-google-sdk.md`, source `"default:CLAUDE-google-sdk.md"`). `run_session` refuses a runtime whose default orientation was assembled for another provider. `orientation=Path(...)` copies the caller's file instead, verbatim; a missing file, a directory or a symbolic link is refused. Its source and SHA-256 are on the layout, in the audit (`orientation` in `tool_audit.json`) and in the cache key;
+  - `CLAUDE.md`, the session's standing instructions. By default the harness's template, written for mmQC's checks: one tool, nothing to open, follow the skill you were dispatched with. The template depends on `provider=`, because it names the tools that load a skill: `Skill` (`CLAUDE.md`, the default when no provider is given) or, on `google-sdk`, ADK's `load_skill` and `load_skill_resource` (`CLAUDE-google-sdk.md`, source `"default:CLAUDE-google-sdk.md"`). When our PubMed server is the session's only network grant, the template has a PubMed variant (`CLAUDE-pubmed.md`, `CLAUDE-google-sdk-pubmed.md`): it names PubMed's tools, and its first step loads `builtin-pubmed-search`. `run_session` refuses a runtime whose default orientation was assembled for another provider. `orientation=Path(...)` copies the caller's file instead, verbatim; a missing file, a directory or a symbolic link is refused. Its source and SHA-256 are on the layout, in the audit (`orientation` in `tool_audit.json`) and in the cache key;
   - `agent-home/`, where the SDK keeps its transcript, so it never lands in your home directory;
   - `artifacts/`, where the answer and the sidecars are written;
 - **refuses a runtime that leaks:** any `benchmark.json`, `eval-manifest.json`, `checks/` folder or symbolic link, wherever it sits.
 
 `runtime_session(...)` does the same as a context manager, and removes the runtime on exit, including after an error. `keep=True` keeps it for inspection.
 
-**3. Decide the session's options.** `session_options(layout)` is the permission profile (section 4). `effective_session_options(layout, skills, defaults=…)` adds the checklist's defaults, such as `max_turns` (or, for OpenAI, `reasoning_effort`: `low`, `medium`, `high`) from `model-defaults.yaml`. Set `options["model"]` yourself, usually `load_model_defaults(checklist).model_for(provider)`. `run_session(..., provider=...)` names the runtime, always: there is no default, and a missing or unknown provider is a `ValueError` that lists the choices (`PROVIDERS`). `"claude-sdk"` is the Claude Agent SDK (the `claude` extra), `"openai-sdk"` the OpenAI Agents SDK (`openai-sdk`), `"google-sdk"` Google's ADK (`google-sdk`). Each is a host in `mmqc_harness.hosts`. Our own loop on the OpenAI Responses API (`"openai"`) was removed at gate 2B; tag `mmqc-harness-v0.1.0` keeps it. `provider` is required even when you pass a `client`: the [document ceiling](#documents) and the web grant ([section 4](#4-containment-what-a-session-can-do)) read it.
+**3. Decide the session's options.** `session_options(layout)` is the permission profile (section 4). `effective_session_options(layout, skills, defaults=…)` adds the checklist's defaults, such as `max_turns` and `reasoning_effort` (`low`, `medium`, `high`: OpenAI's reasoning effort on `openai-sdk`, Gemini's thinking level on `google-sdk`) from `model-defaults.yaml`. Set `options["model"]` yourself, usually `load_model_defaults(checklist).model_for(provider)`. `run_session(..., provider=...)` names the runtime, always: there is no default, and a missing or unknown provider is a `ValueError` that lists the choices (`PROVIDERS`). `"claude-sdk"` is the Claude Agent SDK (the `claude` extra), `"openai-sdk"` the OpenAI Agents SDK (`openai-sdk`), `"google-sdk"` Google's ADK (`google-sdk`). Each is a host in `mmqc_harness.hosts`. Our own loop on the OpenAI Responses API (`"openai"`) was removed at gate 2B; tag `mmqc-harness-v0.1.0` keeps it. `provider` is required even when you pass a `client`: the [document ceiling](#documents) and the web grant ([section 4](#4-containment-what-a-session-can-do)) read it.
 
 **4. Run it.** `run_session(layout, options=options, provider=...)` is a coroutine:
 1. It records a fingerprint of every image it will send, before sending anything.
 2. It sends one message: an instruction naming the entry point ("Apply the `do-fig-checklist-pm` check to the example below, and answer with the structured output you were given a schema for"), then the content parts. `assemble_runtime(..., instruction="...")` replaces that sentence with the caller's own, sent verbatim; its source and SHA-256 are on the layout, in the audit (`instruction`) and in the cache key.
-3. It follows the session, recording every `Skill` call in the trace and every tool call, turn, event and token in the audit.
+3. It follows the session, recording every skill loaded (`Skill`, or `load_skill` on `google-sdk`) in the trace and every tool call, turn, event and token in the audit.
 4. It parses the final structured result, writes it to `artifacts/prediction.json`, and validates it against the entry point's schema.
 
 The instruction names only the entry point. Which skills run, and in what order, is the agent's doing, prompted by the skills' prose. That is the property mmQC's experiments measure, which is why the harness never preselects.
@@ -160,7 +160,7 @@ A manuscript is sent either as text or as the PDF itself.
 
 ### Supporting files
 
-Files a check might want but usually does not need (source-data spreadsheets, for instance) go in `files` and are listed in `input/inputs.json`. Today no session can open them: the only tool is `Skill`. File access will come with the first checklist that needs it.
+Files a check might want but usually does not need (source-data spreadsheets, for instance) go in `files` and are listed in `input/inputs.json`. Today no session can open them: no host offers a tool that reads a file. File access will come with the first checklist that needs it.
 
 ---
 
@@ -173,10 +173,12 @@ A session **observes one example and answers**. It changes nothing, fetches noth
 | | tools the model is offered | refusing a call before it runs | network it can carry |
 |---|---|---|---|
 | `claude-sdk` | `Skill`, and the CLI's `StructuredOutput` for the answer; plus the granted vendor tools and MCP servers. The profile below is the translation, and the host refuses options that do not match the grant | the `PreToolUse` hook, for every tool (no matcher): a denial is the hook's `permissionDecision: "deny"` | `WebSearch`, `WebFetch`, Anthropic's PubMed server |
-| `openai-sdk` | `Skill`, our function tool on a plain `Agent`; no hosted tool (the answer's schema is the agent's `output_type`, not a tool) | inside our `Skill` tool, before the skill is returned: a denial is the tool's output, `Denied: …` | none yet (Milestone 4) |
-| `google-sdk` | `load_skill` and `load_skill_resource`, from ADK's `SkillToolset` (`run_skill_script` filtered out); no Google-hosted tool (the schema is Gemini's `response_json_schema`, not a tool) | ADK's `before_tool_callback`, for every tool: a denial replaces the tool's result, `{"error": "Denied: …"}` | none yet (Milestone 4) |
+| `openai-sdk` | `Skill`, our function tool on a plain `Agent`; no hosted tool (the answer's schema is the agent's `output_type`, not a tool); plus our PubMed server's tools when granted | inside our `Skill` tool, and inside a wrapper around each MCP tool, before it runs: a denial is the tool's output, `Denied: …` | our PubMed server |
+| `google-sdk` | `load_skill` and `load_skill_resource`, from ADK's `SkillToolset` (`run_skill_script` filtered out); no Google-hosted tool (the schema is Gemini's `response_json_schema`, not a tool); plus our PubMed server's tools when granted | ADK's `before_tool_callback`, for every tool: a denial replaces the tool's result, `{"error": "Denied: …"}` | our PubMed server |
 
-On every provider the refusal goes through the same approver (`run_session(..., approver=)`), and the call is in the audit's `calls` with its decision. A tool for which a provider offers no way to refuse a call before it runs is not offered. The contract tests in `tests/test_harness.py` hold each provider to this table.
+On every provider the refusal goes through the same approver (`run_session(..., approver=)`), and the call is in the audit's `calls` with its decision. A tool for which a provider offers no way to refuse a call before it runs is not offered. The contract tests in `tests/test_harness.py` and `tests/test_pubmed_hosts.py` hold each provider to this table.
+
+**Where each host runs.** `claude-sdk` runs the Claude Code CLI as a subprocess with the runtime as its working directory; its transcript stays in `agent-home/`. `openai-sdk` and `google-sdk` run inside the caller's process and call their APIs directly: there is no CLI and no transcript on disk, and the model has no tool that touches the filesystem, so what it can reach is exactly the tools in the table. Their sessions are stateless on the provider's side (`store=False` on OpenAI; ADK's in-memory session on Google).
 
 The `claude-sdk` profile:
 
@@ -192,7 +194,7 @@ The `claude-sdk` profile:
 | `env.CLAUDE_CONFIG_DIR` | `<runtime>/agent-home` | the transcript stays inside the runtime |
 | `output_format` | the entry point's schema | the answer is constrained, not requested |
 
-The profile is **not configurable**. A checklist's `model-defaults.yaml` may set the model and session knobs such as `max_turns`, but a key that touches permissions is refused with a warning. A skill's `needs` can only narrow the profile. Widening it is a deliberate change to `runtime.py`, reviewed like one. The one exception is the caller's network grant, below.
+The profile is **not configurable**. A checklist's `model-defaults.yaml` may set the model and session knobs such as `max_turns`, but a key that touches permissions is refused with a warning. A skill's `needs` cannot widen the profile: `effective_session_options` logs any need that nothing grants. Widening it is a deliberate change to `runtime.py`, reviewed like one. The exceptions are the caller's network grant and `needs: [pubmed]`, below.
 
 **The network, when the caller grants it.** `web=` on `runtime_session` and `assemble_runtime` is the one switch for everything that reaches the network:
 
@@ -217,16 +219,16 @@ On `claude-sdk`, the web tools are added to `tools` and `allowed_tools` and drop
       ...  # await run_session(layout, provider=..., pubmed=pubmed)
   ```
 
-  A session granted `pubmed` and given no server starts and stops one of its own (a single session needs no extra code). The key and the contact email come from `NCBI_API_KEY` and `NCBI_EMAIL` in the environment.
+  A session granted `pubmed` and given no server starts and stops one of its own (a single session needs no extra code). mmQC's runner starts one when the first session granted PubMed needs it, shares it between its workers and stops it at the end of the run. The key and the contact email come from `NCBI_API_KEY` and `NCBI_EMAIL` in the environment.
 - **The date limit.** `assemble_runtime(..., date_limit="2019/08/22")`: no record that entered PubMed after that date reaches the session; the server holds it, every tool says so in its result. It is refused without a `pubmed` grant, and it is in the audit's grant and in the cache key.
 - **The headers.** The host sends `Mmqc-Session` (the runtime's name) and `Mmqc-Date-Limit` with every request; the model never sees or sets them.
 - **The built-in skill.** A `pubmed` grant stages `builtin-pubmed-search` beside the checklist's skills, so the model finds it in its catalogue. The audit's grant lists it under `builtin_skills` with its source (`server:pubmed`), version and SHA-256, and it is in the cache key. `server_skills=False` leaves it out. Checklist skills may not start with `builtin-`, and a skill whose text names `builtin-pubmed-search` must declare `needs: [pubmed]`. `server_skills("pubmed")` gives the names, versions and texts (dagskill shows them to its skill-writing agent, to name, not to rewrite).
 - **The skill first, once.** With the skill staged, the session's first PubMed call made before the skill is loaded is refused, the refusal naming the skill and the tool that loads it (`Skill`, or `load_skill` on `google-sdk`). Every later call runs, loaded or not: one reminder, not a wall. The refusal is in the audit, `builtin_skill_first: "once"` in its grant, and the switch in the cache key; `builtin_skill_first=False` on `assemble_runtime` turns it off. A caller's own `approver` is still asked first.
 - **The record.** The server's record of the session's calls, with every request it sent to NCBI, is copied to `artifacts/intermediates/pubmed.jsonl`.
 - **One copy of each result.** The server's result carries the same compact JSON as text and as structured content; each host passes the model one of them (ADK would pass both: the host keeps the text).
-- **The session decides when to search.** The tools come with their descriptions; the orientation should say what the network is for, and must not say, as the default `CLAUDE.md` does, that `Skill` is the only tool. So any network grant without `orientation=` is refused.
+- **The session decides when to search.** The tools come with their descriptions; the orientation should say what the network is for, and must not say, as the default `CLAUDE.md` does, that `Skill` is the only tool. So a network grant without `orientation=` is refused, except our PubMed server alone, which gets the PubMed default orientation (section 2). Without a date limit, a search can find the manuscript under review itself: a search built from a figure's legend found the figure's own paper and its preprint in the smoke runs (`docs/explorations/smoke-matrix.md`).
 - **`WebFetch` does not return the page.** The session writes a URL and a prompt; a small second model reads the page and answers the prompt, and that answer is what the session sees. Skills that need exact text should say what to ask for.
-- **Recorded, not replayable.** Every query, URL and PubMed call is in the audit's `calls` (the `PreToolUse` hook sees them); what came back is not recorded, and a run cannot be replayed. The granted names are under `web` in the audit and in the cache key.
+- **What is recorded.** Every query, URL and PubMed call is in the audit's `calls` (the `PreToolUse` hook sees them). For Claude Code's web tools and Anthropic's PubMed server, what came back is not recorded, and a session cannot be replayed. Our PubMed server records each call with its requests to NCBI (`pubmed.jsonl`), and its cache replays them (`--offline`). The granted names are under `web` in the audit and in the cache key.
 - **Refused where it cannot be carried.** `run_session` refuses a grant the provider cannot carry (`Host.servers`, `Host.vendor_tools`), before anything is sent, so name the provider even with a `client`.
 - **Egress.** With the grant, text the model writes (a query, a URL) leaves the process. Grant it only for content that may be sent to a search engine.
 
@@ -242,8 +244,11 @@ On `claude-sdk`, the web tools are added to `tools` and `allowed_tools` and drop
 - **`trace`** (`SkillTraceRecorder`): `trace.invoked` is the list of skills the session called, in order. The trace is also written to `artifacts/intermediates/skill_trace.json`. A session that answered without invoking its checks shows up here, and nowhere else.
 - **`audit`** (`ToolAuditLog`), also written to `artifacts/intermediates/tool_audit.json`:
   - `web`: the network capabilities the session was granted (empty for none);
+  - `grant`: everything the session was given (skills, MCP servers, vendor tools, schema; with PubMed, its date limit, built-in skills and the once-per-session reminder), and what was `dropped`;
+  - `orientation` and `instruction`: the source and SHA-256 of each;
+  - `outcome`: `answer`, `no_answer` or `invalid_answer`, with the reason;
   - `inputs`: the fingerprint of every image and document sent (`kind`, `part`, `source`, `media_type`, `bytes`, `sha256`, and `dimensions` for an image);
-  - `usage`: cost in dollars, turns, duration and token counts, from the SDK;
+  - `usage`: turns and token counts, from the SDK; cost in dollars on `claude-sdk` only (the other SDKs report none, and the harness keeps no price table);
   - `session`: what the SDK reported at start-up, including the tool set it actually granted;
   - `turns`: the model that wrote each message;
   - `events`: other system messages, truncated;
@@ -253,7 +258,8 @@ On `claude-sdk`, the web tools are added to `tools` and `allowed_tools` and drop
 
 **Failures.** `run_session` raises `ValueError` when:
 - `provider` is missing or unknown;
-- the layout grants the web and the provider is not `claude-sdk` (checked before anything is sent);
+- the layout grants what the provider cannot carry, such as Claude Code's web tools or Anthropic's PubMed server off `claude-sdk` (checked before anything is sent);
+- the layout carries another provider's default orientation;
 - a `claude-sdk` session carries a document, and its documents and images together are over `MAX_DOCUMENT_BYTES` (checked before anything is sent; see [Documents](#documents));
 - the session ends without an answer;
 - the answer is not JSON, which is how a model declining to answer within the schema shows up;
@@ -266,7 +272,8 @@ Errors from the SDK itself, such as a bad API key, no credit or a lost connectio
 ## 6. Running many examples
 
 - **One session per example.** Sessions share nothing: each has its own runtime, its own SDK process and its own answer.
-- **Run them concurrently.** A `fig-checklist` session takes 25–30 turns, about a minute with Sonnet 5.5, and costs about $0.15 (Claude; OpenAI does not report cost, so `audit.usage` carries token counts only). mmQC runs 38 at a time in a thread pool, each thread running its session's event loop with `asyncio.run`.
+- **Run them concurrently.** A `fig-checklist` session, measured on one figure in December 2026 (`docs/explorations/smoke-matrix.md`): `claude-sdk` with Sonnet 5.5, 28 turns, about a minute, $0.18; `openai-sdk` with GPT-6.1 Sol, 24 turns, about three minutes, 393k input tokens (367k cached); `google-sdk` with Gemini 3.8 Flash, 14 turns, about three minutes, 136k input tokens. Only `claude-sdk` reports cost. mmQC runs 38 at a time in a thread pool, each thread running its session's event loop with `asyncio.run`.
+- **One PubMed server per run**, when the checklist uses PubMed (section 4).
 - **Expect some partial dispatch.** In a few percent of sessions the agent answers some checks without invoking them. `trace.invoked` shows it. Decide per application whether to retry such a session.
 - **Caching.** `runtime.session_cache_key(layout, model=…, options=…)` keys a session by everything that can change its answer: content, skill set, model, options, schema, the runtime's `CLAUDE.md` and the opening instruction. Never by its trace.
 
@@ -416,9 +423,10 @@ The API key and the contact email are never recorded or cached. NCBI's answers c
 |---|---|
 | `OPENAI_API_KEY` | sessions with `provider="openai-sdk"` |
 | `ANTHROPIC_API_KEY` | sessions with `provider="claude-sdk"` |
+| `GEMINI_API_KEY` | sessions with `provider="google-sdk"` |
 | `MAGICK_HOME` | figure conversion, when ImageMagick is not on the library path (macOS + Homebrew: `/opt/homebrew/opt/imagemagick`) |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` (or `LANGFUSE_HOST`) | `mmqc-skills pull` and `status`, and publishing |
-| `NCBI_API_KEY`, `NCBI_EMAIL` | `mmqc-pubmed-server`: NCBI's API key (10 requests a second instead of 3) and the contact email NCBI asks for |
+| `NCBI_API_KEY`, `NCBI_EMAIL` | our PubMed server, in a session or as `mmqc-pubmed-server`: NCBI's API key (10 requests a second instead of 3) and the contact email NCBI asks for |
 | `MMQC_PUBMED_LIVE=1` | runs the PubMed server's live tests (`tests/test_pubmed_live.py`) against NCBI |
 
 The harness library reads no `.env` file and configures no logging handlers. The `mmqc-skills` command does, for the Langfuse credentials only: any not set in the environment is taken from the nearest `.env` from the working directory upwards; the environment wins. It logs under `mmqc_harness`.
