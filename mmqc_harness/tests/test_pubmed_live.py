@@ -22,7 +22,7 @@ pytest.importorskip("mcp")
 if os.environ.get("MMQC_PUBMED_LIVE") != "1":
     pytest.skip("live NCBI tests: set MMQC_PUBMED_LIVE=1", allow_module_level=True)
 
-from mmqc_harness.mcp_servers.pubmed import Call, DateLimit, EUtils, Settings, ToolFailure, build_server, tools  # noqa: E402
+from mmqc_harness.mcp_servers.pubmed import Call, DateLimit, EUtils, Settings, ToolFailure, build_server, models, tools  # noqa: E402
 from mmqc_harness.mcp_servers.pubmed.dates import parse_date  # noqa: E402
 
 LIMIT = DateLimit.parse("2019/08/22")
@@ -34,15 +34,25 @@ EARLY_PMC, LATE_PMC = "PMC5634471", "PMC7682552"
 DNA_PMID, DNA_DOI = "13054692", "10.1038/171737a0"
 
 
+#: Each tool's declared result, which every live result is validated against.
+RESULTS = {"search_articles": models.SearchResult, "get_article_metadata": models.MetadataResult,
+           "find_related_articles": models.RelatedResult, "convert_article_ids": models.ConvertResult,
+           "lookup_article_by_citation": models.CitationResult, "get_full_text_article": models.FullTextResult,
+           "lookup_mesh": models.MeshResult}
+
+
 def live(name, limit=None, **kwargs):
-    """One tool, on a fresh client (no cache) with the key and email from the environment."""
+    """One tool, on a fresh client (no cache) with the key and email from the
+    environment; its result validated against the tool's declared model."""
     async def go():
         client = EUtils.from_environment()
         try:
             return await tools.guarded(getattr(tools, name)(Call(client, limit), **kwargs))
         finally:
             await client.aclose()
-    return asyncio.run(go())
+    out = asyncio.run(go())
+    RESULTS[name].model_validate(out)
+    return out
 
 
 def within(records, limit=LIMIT):
@@ -155,7 +165,7 @@ def test_citations_found_withheld_and_not_found():
          "key": "missing"},
     ]
     free = live("lookup_article_by_citation", citations=citations)
-    assert [(r["key"], r["status"], r.get("pmid")) for r in free["results"]] == [
+    assert [(r["key"], r["status"], (r.get("article") or {}).get("pmid")) for r in free["results"]] == [
         ("early", "found", EARLY), ("late", "found", LATE), ("dna", "found", DNA_PMID),
         ("missing", "not_found", None)]
     held = live("lookup_article_by_citation", LIMIT, citations=citations)

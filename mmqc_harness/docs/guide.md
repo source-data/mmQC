@@ -361,6 +361,8 @@ mmqc-pubmed-server --transport streamable-http --port 8791 --cache-dir cache/pub
 
 The names and parameters are those of Anthropic's PubMed server where the function is the same; `lookup_mesh` is ours. One default differs: searches sort by publication date, most recent first, where Anthropic's sort by relevance. PubMed's relevance order changes from one identical request to the next; its date order does not. Full text comes only from PMC's open-access subset and author manuscripts; other articles come back with `available: false`.
 
+**Results.** Each tool declares its result (`mmqc_harness.mcp_servers.pubmed.models`, `SCHEMA_VERSION` 1): the MCP SDK publishes it as the tool's `outputSchema` and checks every result against it, refusing a result that does not match. The model reads the result as JSON text without empty fields. Shared pieces have one form in every tool: an author always has a `name` ("Christopher MA"), a journal is an object, dates are YYYY/MM/DD, and `entry_date` is when the record entered PubMed. A citation match nests its article under `article`.
+
 **Sessions.** One server serves every session of a run. A session names itself, and its date limit, in two HTTP headers its host sends: `Mmqc-Session` (a relative path) and `Mmqc-Date-Limit` (YYYY/MM/DD). The model never sees or sets them. The server's `--date-limit` is a ceiling a session cannot lift. Over stdio, `--session` and `--date-limit` give both.
 
 **Records.** Each call is appended to `<record dir>/<session>/pubmed.jsonl`. A record holds:

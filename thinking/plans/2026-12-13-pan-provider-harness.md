@@ -598,6 +598,34 @@ Can start after Milestone 0, in parallel with 1 to 3.
       covers this, and it fails without the scrub.
     - The recordings were re-recorded and checked clean.
     - Committed files never held the key.
+- **Author names in the skill (Thomas, 2026-12-14),** checked live:
+  - the full first name is best (`Smith Jim[LASTAU]`);
+  - two initials for someone with a middle initial (`Smith JC[LASTAU]`), which
+    also find papers from before 2002;
+  - a single initial floods common names (Smith J: 10,259 records, against
+    41 for Smith Jim);
+  - never the first name first, which PubMed searches in every field.
+- **Output schemas (Thomas, 2026-12-14):** done.
+  - Each tool declares its result in `mcp_servers/pubmed/models.py`
+    (`SCHEMA_VERSION` 1). The MCP SDK publishes it as the tool's
+    `outputSchema` and refuses a result that does not match.
+  - The model still reads compact JSON text, without empty fields.
+  - Shared pieces now have one form in every tool: an author always has a
+    `name`; a journal is an object; dates are YYYY/MM/DD; a citation match
+    nests its article.
+  - Tests: every recorded call is validated through MCP, and every live
+    result against its model.
+- **Open, for decision: a shared `pubmed_reference` for answers** (option
+  (b), Thomas less sure, 2026-12-14).
+  - A JSON Schema piece shipped with `builtin-pubmed-search`: PMID, DOI,
+    title, first author, year, and the query that found the article.
+  - A checklist's `schema.json` could reference it wherever an answer cites
+    literature.
+  - The harness could then check each cited PMID against the session's
+    PubMed records, which would catch invented references.
+  - Against it: answer schemas belong to the checklist, and Data4Rev reads
+    them.
+  - Not planned; to decide if a checklist needs cited literature.
 
 ---
 

@@ -137,7 +137,7 @@ def test_citations_found_withheld_and_not_found():
         ("lsd1-2017", "found"), ("lsd1-2020", "found"), ("missing", "not_found")]
     assert [(r["key"], r["status"]) for r in held["results"]] == [
         ("lsd1-2017", "found"), ("lsd1-2020", "withheld"), ("missing", "not_found")]
-    assert held["results"][0]["pmid"] == EARLY and "title" in held["results"][0]
+    assert held["results"][0]["article"]["pmid"] == EARLY and "title" in held["results"][0]["article"]
 
 
 def test_full_text_with_licence_and_sections():
@@ -208,9 +208,9 @@ def test_the_parser_keeps_every_abstract_section_and_markup_free_titles():
     assert a["title"] == "A tau study"
     assert a["abstract"] == "BACKGROUND: Why.\n\nRESULTS: What."
     assert a["publication_date"] == "2019 Jul-Aug" and a["entry_date"] == "2019/07/02"
-    assert a["authors"][0] == {"last_name": "Doe", "fore_name": "Jane", "orcid": "0000-0002-1825-0097",
-                               "equal_contribution": True}
-    assert a["authors"][1] == {"collective_name": "The Consortium"}
+    assert a["authors"][0] == {"name": "Doe Jane", "last_name": "Doe", "fore_name": "Jane",
+                               "orcid": "0000-0002-1825-0097", "equal_contribution": True}
+    assert a["authors"][1] == {"name": "The Consortium", "collective_name": "The Consortium"}
     assert a["doi"] == "10.1/x" and "pmcid" not in a  # a reference's PMC ID is not the article's
 
 
@@ -415,5 +415,52 @@ def test_numbers_are_accepted_where_text_is_expected():
             return cited, records
 
     cited, records = asyncio.run(go())
-    assert not cited.is_error and cited.structured_content["results"][0]["pmid"] == EARLY
+    assert not cited.is_error and cited.structured_content["results"][0]["article"]["pmid"] == EARLY
     assert not records.is_error and [a["pmid"] for a in records.structured_content["articles"]] == [EARLY, LATE]
+
+
+# --- output schemas -------------------------------------------------------------------
+
+def test_every_tool_declares_its_result_and_every_recorded_result_validates():
+    """Each recorded call through MCP: the SDK validates the result against the
+    tool's declared model, and fails the call if it does not match."""
+    from mcp import Client
+
+    from fixtures.pubmed.record_fixtures import CALLS
+
+    async def go():
+        out = []
+        for name, limit, kwargs in CALLS:
+            async with Client(build_server(Settings(eutils=offline(), limit=limit))) as client:
+                out.append((name, await client.call_tool(name, kwargs)))
+        return out
+
+    server = build_server(Settings(eutils=offline()))
+    for tool in asyncio.run(server.list_tools()):
+        schema = tool.output_schema
+        assert schema and schema.get("additionalProperties") is False and schema["properties"], tool.name
+    for name, result in asyncio.run(go()):
+        assert not result.is_error, (name, result.content[0].text[:300])
+        assert result.structured_content, name
+        # What the model reads is the compact result: no null fields.
+        assert '": null' not in result.content[0].text, name
+
+
+def test_a_result_that_does_not_match_its_model_is_refused():
+    from pydantic import ValidationError
+
+    from mmqc_harness.mcp_servers.pubmed import models
+
+    with pytest.raises(ValidationError):
+        models.SearchResult.model_validate({"count": 1, "retstart": 0, "returned": 1, "unexpected": True})
+    with pytest.raises(ValidationError):
+        models.ShortRecord.model_validate({"pmid": "1", "authors": ["Christopher MA"]})
+
+
+def test_short_records_share_the_full_record_s_shapes():
+    out, _ = run("search_articles", query=LSD1, max_results=5)
+    early = next(a for a in out["articles"] if a["pmid"] == EARLY)
+    assert early["authors"][0] == {"name": "Christopher MA"}
+    assert early["journal"]["iso_abbreviation"] == "Nat Commun" and early["publication_date"] == "2017/10/09"
+    full, _ = run("get_article_metadata", pmids=[EARLY, LATE])
+    assert full["articles"][0]["authors"][0]["name"] == "Christopher MA"

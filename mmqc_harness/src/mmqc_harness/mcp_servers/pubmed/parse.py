@@ -16,6 +16,7 @@ a comment published since) and the publication types added with them.
 
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 from datetime import date
 from typing import Any
@@ -106,7 +107,9 @@ def _authors(article: ET.Element) -> list[dict[str, Any]]:
             record["affiliations"] = affiliations
         if au.get("EqualContrib") == "Y":
             record["equal_contribution"] = True
-        authors.append(record)
+        name = record.get("collective_name") or " ".join(
+            x for x in (record.get("last_name"), record.get("initials") or record.get("fore_name")) if x)
+        authors.append({"name": name, **record})
     return authors
 
 
@@ -220,6 +223,19 @@ def summary_entry_date(summary: dict[str, Any]) -> str:
     return when.split(" ")[0]
 
 
+_TEXT_DATE = re.compile(r"^(\d{4})(?: ([A-Za-z]{3})(?: (\d{1,2}))?)?$")
+
+
+def text_date(text: str) -> str:
+    """ESummary's "2017 Oct 9" as YYYY/MM/DD ("2017 Oct" as YYYY/MM); a season
+    or a range ("2019 Jul-Aug") as written."""
+    m = _TEXT_DATE.match((text or "").strip())
+    if not m or (m[2] and m[2].lower() not in _MONTHS):
+        return (text or "").strip()
+    parts = [m[1]] + ([f"{_MONTHS[m[2].lower()]:02d}"] if m[2] else []) + ([f"{int(m[3]):02d}"] if m[3] else [])
+    return "/".join(parts)
+
+
 def summary(summary: dict[str, Any], *, limited: bool, max_authors: int = 10) -> dict[str, Any]:
     """A short record from ESummary: what a search or a related-article list
     shows of each article."""
@@ -228,12 +244,17 @@ def summary(summary: dict[str, Any], *, limited: bool, max_authors: int = 10) ->
     types = list(summary.get("pubtype") or [])
     if limited:
         types = [t for t in types if t.lower() not in LATER_EVENT_TYPES]
+    journal = {k: v for k, v in {
+        "title": summary.get("fulljournalname", ""), "iso_abbreviation": summary.get("source", ""),
+        "volume": summary.get("volume", ""), "issue": summary.get("issue", ""), "pages": summary.get("pages", ""),
+    }.items() if v}
     record = {
         "pmid": str(summary.get("uid", "")),
         "title": summary.get("title", ""),
-        "authors": names[:max_authors] + ([f"... ({len(names)} authors)"] if len(names) > max_authors else []),
-        "journal": summary.get("fulljournalname") or summary.get("source", ""),
-        "publication_date": summary.get("pubdate", ""),
+        "authors": [{"name": n} for n in names[:max_authors]],
+        "author_count": len(names) if len(names) > max_authors else "",
+        "journal": journal,
+        "publication_date": text_date(summary.get("pubdate", "")),
         "entry_date": summary_entry_date(summary),
         "doi": ids.get("doi", ""),
         "pmcid": ids.get("pmc", ""),

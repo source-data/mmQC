@@ -365,7 +365,7 @@ async def lookup_article_by_citation(call: Call, citations: list[dict[str, Any]]
                         "detail": f"the match entered PubMed after this session's date limit ({call.limit})"})
         else:
             short = parse.summary(raw[value], limited=call.limit is not None) if value in raw else {"pmid": value}
-            out.append({"key": key, "status": "found", **short})
+            out.append({"key": key, "status": "found", "article": short})
     return _with_limit(call, {"results": out})
 
 

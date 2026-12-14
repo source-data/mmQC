@@ -37,7 +37,7 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, BeforeValidator, Field
 
-from . import tools
+from . import models, tools
 from .dates import DateLimit, earlier
 from .eutils import REQUESTS, Cache, EUtils, redacted
 
@@ -159,7 +159,7 @@ def build_server(settings: Settings) -> MCPServer:
         date_to: Annotated[str | None, Field(description="Latest date, YYYY/MM/DD (or YYYY/MM, YYYY).")] = None,
         datetype: Annotated[Literal["pdat", "edat", "mdat"],
                             Field(description="pdat (publication), edat (entry in PubMed) or mdat (modification).")] = "pdat",
-    ) -> dict[str, Any]:
+    ) -> models.SearchResult:
         return await run(ctx, "search_articles", {
             "query": query, "max_results": max_results, "retstart": retstart, "sort": sort,
             "date_from": date_from, "date_to": date_to, "datetype": datetype}, tools.search_articles)
@@ -167,7 +167,7 @@ def build_server(settings: Settings) -> MCPServer:
     @server.tool(description=(
         "Full PubMed records for PMIDs: title, abstract (every section), authors with affiliations and ORCID, "
         "journal, dates, publication types, DOI, PMC ID, MeSH terms and keywords."))
-    async def get_article_metadata(pmids: PMIDS, ctx: Context) -> dict[str, Any]:
+    async def get_article_metadata(pmids: PMIDS, ctx: Context) -> models.MetadataResult:
         return await run(ctx, "get_article_metadata", {"pmids": pmids}, tools.get_article_metadata)
 
     @server.tool(description=(
@@ -180,7 +180,7 @@ def build_server(settings: Settings) -> MCPServer:
         link_type: Annotated[Literal["pubmed_pubmed", "pubmed_pmc", "pubmed_gene", "pubmed_protein", "pubmed_nucleotide"],
                              Field(description="Which links.")] = "pubmed_pubmed",
         max_results: Annotated[int, Field(description="Links per PMID, 1 to 100.")] = 20,
-    ) -> dict[str, Any]:
+    ) -> models.RelatedResult:
         return await run(ctx, "find_related_articles",
                          {"pmids": pmids, "link_type": link_type, "max_results": max_results},
                          tools.find_related_articles)
@@ -190,13 +190,13 @@ def build_server(settings: Settings) -> MCPServer:
         ids: Annotated[list[Text], Field(description="IDs of one type, e.g. ['10.1038/s41467-017-00922-9'].")],
         ctx: Context,
         id_type: Annotated[Literal["pmid", "pmcid", "doi"], Field(description="The type of the IDs given.")] = "pmid",
-    ) -> dict[str, Any]:
+    ) -> models.ConvertResult:
         return await run(ctx, "convert_article_ids", {"ids": ids, "id_type": id_type}, tools.convert_article_ids)
 
     @server.tool(description=(
         "Find the PMIDs of citations, as written in a reference list (journal, year, volume, first page, first "
         "author). Each comes back found (with a short record), not_found or ambiguous."))
-    async def lookup_article_by_citation(citations: list[Citation], ctx: Context) -> dict[str, Any]:
+    async def lookup_article_by_citation(citations: list[Citation], ctx: Context) -> models.CitationResult:
         given = [c.model_dump() if isinstance(c, BaseModel) else dict(c) for c in citations]
         return await run(ctx, "lookup_article_by_citation", {"citations": given}, tools.lookup_article_by_citation)
 
@@ -206,7 +206,7 @@ def build_server(settings: Settings) -> MCPServer:
     async def get_full_text_article(
         pmc_ids: Annotated[list[Text], Field(description="PMC IDs, e.g. ['PMC5634471']; at most 10.")],
         ctx: Context,
-    ) -> dict[str, Any]:
+    ) -> models.FullTextResult:
         return await run(ctx, "get_full_text_article", {"pmc_ids": pmc_ids}, tools.get_full_text_article)
 
     @server.tool(description=(
@@ -216,7 +216,7 @@ def build_server(settings: Settings) -> MCPServer:
         term: Annotated[str, Field(description="A word or phrase, e.g. 'tauopathy'.")],
         ctx: Context,
         max_results: Annotated[int, Field(description="Headings to return, 1 to 50.")] = 10,
-    ) -> dict[str, Any]:
+    ) -> models.MeshResult:
         return await run(ctx, "lookup_mesh", {"term": term, "max_results": max_results}, tools.lookup_mesh)
 
     return server
