@@ -68,8 +68,42 @@ step loads `builtin-pubmed-search`:
   `default:CLAUDE-google-sdk-pubmed.md`; one server for the three sessions;
   each PubMed record holds one call, no error.
 
-## Not covered
+## PubMed through mmQC's runner
 
-The PubMed sessions ran through the harness, not mmQC's runner: no mmQC
-checklist grants PubMed yet, so the runner's shared server is covered by
-tests (`tests/test_run_pubmed.py`), not by a live session.
+The matrix's PubMed sessions ran through the harness, because no mmQC
+checklist granted PubMed. `smoke-pubmed-checklist` (`b391bfb41`) is one: one
+entry check, `do-pubmed-legend-search` (`needs: [pubmed]`), which searches
+PubMed in relevance order with two to four keywords from the figure legend
+and reports the query, the count and up to five articles. Three sessions on
+the smoke figure, one per host, each its own `mmqc run`:
+
+    uv run --env-file .env mmqc run smoke-pubmed-checklist \
+        --check do-pubmed-legend-search --provider <host> \
+        --example 10.1038_s44318-026-00715-1/content/1 --output <dir> --force
+
+Records: `smoke-matrix/runner-pubmed-<host>/` (prediction, audit, trace,
+skill set, `pubmed.jsonl`).
+
+| Host | Turns | Wall | Query | Tokens in / out | Cost |
+|---|---|---|---|---|---|
+| `claude-sdk` | 7 | 12 s | `CtpC CtpG cadmium Mycobacterium tuberculosis` | 37.2k (23.0k read) / 0.6k | $0.05 |
+| `openai-sdk` | 4 | 20 s | `CtpC[TIAB] AND CtpG[TIAB] AND cadmium[TIAB]` | 29.7k (21.2k) / 0.3k | tokens only |
+| `google-sdk` | 3 | 39 s | `CtpC AND CtpG AND cadmium AND "M. tuberculosis"` | 38.3k (21.9k) / 2.4k (2.1k thinking) | tokens only |
+
+- Three valid answers. The runner granted PubMed from `needs`, started its
+  server (one per command here), and kept each example's `pubmed.jsonl`.
+  Each host loaded `builtin-pubmed-search` first, made one search
+  (`sort: relevance`, `max_results: 5`) and no retry; the reminder never
+  fired. Orientations: `default:CLAUDE-pubmed.md`, and
+  `default:CLAUDE-google-sdk-pubmed.md` on `google-sdk`.
+- Three different queries, the same three articles in the same order
+  (count 3): 42360134 (Infect Immun 2026, `10.1128/iai.00307-26`), 41688792
+  and 40196583. **41688792 is the figure's own paper**
+  (`10.1038/s44318-026-00715-1`) and 40196583 its bioRxiv preprint: with no
+  date limit, a search from a legend finds the manuscript itself. A real
+  check needs the example's date limit, an open item.
+- The run logged "Skill `needs` requested capabilities the permission profile
+  does not grant; refusing to widen it: pubmed" while granting it:
+  `effective_session_options` compared `needs` with the tool allowlist only,
+  from before gate 5A. Fixed: a need granted at assembly (`layout.web`)
+  counts as granted; a need nothing grants is still reported.

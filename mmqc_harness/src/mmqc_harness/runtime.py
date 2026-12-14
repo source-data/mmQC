@@ -1106,6 +1106,10 @@ def effective_session_options(
     containment boundary by editing frontmatter. Anything requested that the
     profile does not already grant is dropped and logged, and granting it is
     a new human gate.
+
+    The one exception is decided at gate 5A: a need in ``GRANTABLE_NEEDS``
+    (our PubMed server) is granted at assembly and recorded in
+    ``layout.web``, so it counts as granted here.
     """
     options = session_options(layout)
     for key, value in (defaults or {}).items():
@@ -1124,7 +1128,7 @@ def effective_session_options(
             requested.update(skill.needs)
     granted = {
         rule.split("(")[0] for rule in options["allowed_tools"]
-    }
+    } | set(layout.web)
     refused = sorted(requested - granted)
     if refused:
         logger.warning(

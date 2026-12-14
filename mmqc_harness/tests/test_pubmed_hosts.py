@@ -432,3 +432,28 @@ def test_the_pubmed_default_follows_the_host_at_run_time(checklist, content, tmp
     with pytest.raises(ValueError, match="provider='google-sdk'"):
         asyncio.run(run_session(layout, client=client, provider="google-sdk", pubmed=FakePubMedServer(tmp_path)))
     asyncio.run(run_session(layout, client=client, provider="openai-sdk", pubmed=FakePubMedServer(tmp_path)))
+
+
+def test_a_need_granted_at_assembly_is_not_reported_refused(content, tmp_path, caplog):
+    """`needs: [pubmed]` is granted by the assembly (gate 5A); the old
+    allowlist check called it refused while the session had it."""
+    import logging
+
+    from mmqc_harness.runtime import effective_session_options
+    from mmqc_harness.skills import load_skills
+
+    checklist = _needs_pubmed(tmp_path)
+    layout = assemble_runtime(checklist, "do-lit", content, root=tmp_path / "rt", provider="claude-sdk")
+    skills = load_skills(checklist)
+    with caplog.at_level(logging.WARNING):
+        effective_session_options(layout, skills)
+    assert "refusing to widen" not in caplog.text
+
+    # A need nothing grants is still reported.
+    skill = checklist / "do-lit" / "v1" / "SKILL.md"
+    skill.write_text(skill.read_text().replace("needs: [pubmed]", "needs: [pubmed, Bash]"), encoding="utf-8")
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        effective_session_options(layout, load_skills(checklist))
+    assert "refusing to widen it: Bash" in caplog.text
+

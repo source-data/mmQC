@@ -1,0 +1,170 @@
+{
+  "session": {
+    "tools": [
+      "convert_article_ids",
+      "find_related_articles",
+      "get_article_metadata",
+      "get_full_text_article",
+      "load_skill",
+      "load_skill_resource",
+      "lookup_article_by_citation",
+      "lookup_mesh",
+      "search_articles"
+    ],
+    "skills": [
+      "builtin-pubmed-search",
+      "do-pubmed-legend-search"
+    ],
+    "model": "gemini-3.8-flash",
+    "cwd": "/private/var/folders/96/p4_g4fsx0fdd80t9ly5mhdrc0000gq/T/soda-mmqc-agentic-l60x3k7c",
+    "source": "configured",
+    "concurrency": 1
+  },
+  "orientation": {
+    "source": "default:CLAUDE-google-sdk-pubmed.md",
+    "sha256": "e2092b18873e057f4e7eb8bf18029ce059ea4d5e968e6c67de33231032f87ab6"
+  },
+  "instruction": {
+    "source": "default",
+    "sha256": "56f5f40716ac3faacd638652dbdbd32bdfe4aa5b3a1bc61ee843b394f6cf9afa"
+  },
+  "web": [
+    "pubmed"
+  ],
+  "grant": {
+    "skills": [
+      "builtin-pubmed-search",
+      "do-pubmed-legend-search"
+    ],
+    "servers": [
+      "pubmed"
+    ],
+    "vendor_tools": [],
+    "schema": true,
+    "builtin_skills": [
+      {
+        "name": "builtin-pubmed-search",
+        "source": "server:pubmed",
+        "version": "v1",
+        "sha256": "b05b8365336f7dfdf8b8398536d0d975c8529dd8d8495283983e320ffb21da34"
+      }
+    ],
+    "builtin_skill_first": "once"
+  },
+  "inputs": [
+    {
+      "kind": "image",
+      "part": 1,
+      "source": "inline",
+      "media_type": "image/jpeg",
+      "bytes": 311073,
+      "sha256": "0c1359183317415db608a238af478ea14fce4cfbc7835d7e16f608969dca0edc",
+      "dimensions": [
+        2048,
+        1552
+      ]
+    }
+  ],
+  "usage": {
+    "num_turns": 3,
+    "usage": {
+      "input_tokens": 38278,
+      "output_tokens": 2414,
+      "cache_read_input_tokens": 21940,
+      "cache_creation_input_tokens": 0,
+      "reasoning_tokens": 2063
+    },
+    "model_usage": {
+      "gemini-3.8-flash": {
+        "input_tokens": 38278,
+        "output_tokens": 2414,
+        "cache_read_input_tokens": 21940,
+        "cache_creation_input_tokens": 0,
+        "reasoning_tokens": 2063
+      }
+    },
+    "stop_reason": "STOP",
+    "terminal_reason": "completed"
+  },
+  "outcome": {
+    "outcome": "answer",
+    "reason": null,
+    "detail": null
+  },
+  "turns": [
+    {
+      "model": "gemini-3.8-flash",
+      "parent_tool_use_id": null,
+      "message_id": "27418d47-7924-42fd-8f61-7e97ba502fb8",
+      "stop_reason": "tool_calls",
+      "usage": {
+        "input_tokens": 10853,
+        "output_tokens": 91,
+        "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "reasoning_tokens": 45
+      }
+    },
+    {
+      "model": "gemini-3.8-flash",
+      "parent_tool_use_id": null,
+      "message_id": "3894ba3e-e5e2-49b0-98aa-6250fcf02e62",
+      "stop_reason": "tool_calls",
+      "usage": {
+        "input_tokens": 12942,
+        "output_tokens": 709,
+        "cache_read_input_tokens": 10922,
+        "cache_creation_input_tokens": 0,
+        "reasoning_tokens": 666
+      }
+    },
+    {
+      "model": "gemini-3.8-flash",
+      "parent_tool_use_id": null,
+      "message_id": "6c2ea4cb-b35d-478f-96ec-197c83dba5ee",
+      "stop_reason": "STOP",
+      "usage": {
+        "input_tokens": 14483,
+        "output_tokens": 1614,
+        "cache_read_input_tokens": 11018,
+        "cache_creation_input_tokens": 0,
+        "reasoning_tokens": 1352
+      }
+    }
+  ],
+  "events": [],
+  "calls": [
+    {
+      "tool": "load_skill",
+      "input": {
+        "skill_name": "builtin-pubmed-search"
+      },
+      "tool_use_id": "call_9203709941964059276",
+      "decision": "allow",
+      "reason": "",
+      "timestamp": "2026-12-14T14:29:11.255758+00:00"
+    },
+    {
+      "tool": "load_skill",
+      "input": {
+        "skill_name": "do-pubmed-legend-search"
+      },
+      "tool_use_id": "call_9203709941964061413",
+      "decision": "allow",
+      "reason": "",
+      "timestamp": "2026-12-14T14:29:11.258389+00:00"
+    },
+    {
+      "tool": "search_articles",
+      "input": {
+        "query": "CtpC AND CtpG AND cadmium AND \"M. tuberculosis\"",
+        "sort": "relevance",
+        "max_results": 5
+      },
+      "tool_use_id": "call_5392230266872062454",
+      "decision": "allow",
+      "reason": "",
+      "timestamp": "2026-12-14T14:29:24.545557+00:00"
+    }
+  ]
+}

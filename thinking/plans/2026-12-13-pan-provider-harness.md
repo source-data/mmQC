@@ -858,8 +858,14 @@ a release dagskill can move to.
     making one PubMed call; the reminder never fired. `claude-sdk` 7 turns,
     $0.03; `openai-sdk` 4 turns, 12.1k / 0.1k; `google-sdk` 3 turns,
     32.6k / 0.7k.
-  - Not covered live: the runner's PubMed path (no mmQC checklist grants
-    PubMed yet); tests cover it.
+  - The runner's PubMed path, live (2026-12-14, Thomas asked for it):
+    `smoke-pubmed-checklist` (`do-pubmed-legend-search`, `needs: [pubmed]`,
+    SKILL.md reviewed, relevance order Thomas's change), three sessions on
+    the smoke figure, three valid answers, each host loading the built-in
+    skill first and searching once; `claude-sdk` $0.05. All three found the
+    same three articles, two of them the figure's own paper and its
+    preprint: no date limit. A false "refusing to widen it: pubmed" warning
+    in `effective_session_options` fixed.
   - **The smoke matrix: all six sessions** (three hosts, the smoke figure
     and the PubMed fixture), fresh, on the final code.
   - **Cost: tokens only** on `openai-sdk` and `google-sdk`. No price table
