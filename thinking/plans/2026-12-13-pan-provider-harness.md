@@ -382,6 +382,11 @@ failure reports. Our OpenAI loop removed.
   - `claude-sdk`, `claude-sonnet-5-5`: not run. The Anthropic API refused
     the first call: the account's usage limit is reached until 2027-01-01.
     The error was raised as an API error, as designed.
+  - `claude-sdk`, rerun once the API was reloaded (2026-12-14, at
+    `49e928191`): **valid answer**; 26 turns, 57 s, $0.17 (the CLI's
+    figure); every check invoked, but **`classify-panels` not once** (the
+    other two hosts loaded it); `Skill` and `StructuredOutput` the only
+    tools; the CLI also used `claude-haiku-5-5` for 1.8k input tokens.
 - **Step 7, gate 2B (2026-12-14):** `openai-sdk` passed its smoke run, the
   condition decided on 2026-12-13; our OpenAI loop removed
   (`openai_session.py`, the `openai` provider, `openai_client`). Its

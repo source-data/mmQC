@@ -482,3 +482,5 @@ grep '^## \[' thinking/log.md | tail -5
 ## [2026-12-14] smoke | Pan-provider Milestone 2 step 6, `fig-checklist` on the smoke figure: `openai-sdk` (`gpt-6.1-sol`) valid answer, 24 turns, 393k in / 7.2k out; `google-sdk` (`gemini-3.8-flash`) valid answer, 14 turns, 125k in / 18.1k out. `claude-sdk` not run: the Anthropic account's API usage limit is reached until 2027-01-01.
 
 ## [2026-12-14] change | Gate 2B: our OpenAI loop removed (`openai` provider, `openai_session.py`), `openai-sdk` replaces it; tag `mmqc-harness-v0.1.0` keeps it. `render_openai` stays (used by `openai-sdk`); base install drops `openai`. Harness 122, mmQC 979 passed.
+
+## [2026-12-14] smoke | Milestone 2 step 6, `claude-sdk` rerun after the API was reloaded: `claude-sonnet-5-5`, valid answer, 26 turns, 57 s, $0.17; every check invoked, `classify-panels` never (`openai-sdk` loaded it after each check, `google-sdk` once). One session each, so a difference to watch, not a finding.
