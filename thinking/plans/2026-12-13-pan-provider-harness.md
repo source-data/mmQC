@@ -723,6 +723,9 @@ every later call runs. Built as an approver in front of the caller's
 (`session.builtin_skill_first_approver`), on by default
 (`assemble_runtime(builtin_skill_first=True)`), recorded in the grant
 (`"builtin_skill_first": "once"`) and the cache key. Milestone 5 is done.
+Rerun with the switch on (`claude-sdk`, `google-sdk`): both loaded the skill
+after the reminder and repeated the call, which ran; both answered
+correctly, at two to three more turns.
 
 **Decisions:**
 

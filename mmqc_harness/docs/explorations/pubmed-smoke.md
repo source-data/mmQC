@@ -48,6 +48,21 @@ The switch is on, once per session: the first PubMed call before the skill
 is loaded is refused with a reminder, and later calls run. "If an agent
 wants to ignore it, maybe not worth making fail every time."
 
+## Rerun with the switch on
+
+`claude-sdk` and `google-sdk` again, same case and set-up, the switch on.
+Records: [`pubmed-smoke-gate/`](pubmed-smoke-gate/).
+
+| host | answer | calls, in order | turns | tokens in / out |
+|---|---|---|---|---|
+| `claude-sdk` | found, 34265844, 2021 ✓ | `Skill` (check), PubMed **refused**, `Skill` (`builtin-pubmed-search`), PubMed, answer | 8 (was 5) | cached mostly / 425 ($0.03, was $0.02) |
+| `google-sdk` | found, 34265844, 2021 ✓ | `load_skill` (check), PubMed **refused**, `load_skill` (`builtin-pubmed-search`), PubMed | 5 (was 3) | 51,904 / 631 (was 28,802 / 552) |
+
+Both models did what the reminder asked: they loaded the skill, then made
+the same call again, which ran. The reminder costs a round trip and the
+skill's text: two to three turns, and on Gemini about 23,000 more input
+tokens. It came once per session, as decided.
+
 ## What was put to the decision
 
 **The enforcement switch** (Milestone 5 decisions, "Use by default"): should
