@@ -4,6 +4,10 @@ All notable changes to this project will be documented here.
 
 ## [Unreleased]
 
+### Added
+- `references.normalize_reference`: one spelling for dashes, quotes, ligatures and whitespace in a reference string (port of VerifiCite's `normalize()`).
+- `references.tei_raw_references`: a GROBID TEI's printed reference list (`raw_reference` notes), normalised, in order.
+
 ### Fixed
 - `postprocess_html` (and so `document_to_html`, since 0.3.4) turned the doctype into the text `html` at the start of the document, and dropped the delimiters of HTML comments: `str()` of a BeautifulSoup doctype or comment is its bare content.
 

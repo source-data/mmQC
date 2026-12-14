@@ -11,34 +11,16 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import html
 import json
 import os
 import subprocess
-import unicodedata
 from pathlib import Path
+
+from mmqc_utils import normalize_reference
 
 from soda_mmqc.config import EXAMPLES_DIR, GOLD_DIR_ENV
 
 CHECK = "do-ref-checklist"
-
-# Port of VerifiCite's src/references.py normalize() at f55698d.
-# ponytail: lives here until M2 moves it to mmqc_utils as normalize_reference().
-_TRANSLATE = str.maketrans(
-    {
-        **dict.fromkeys("‐‑‒–—―−﹘﹣－", "-"),
-        **dict.fromkeys("’‘‚‛´`ʼʹ′＇", "'"),
-        **dict.fromkeys("“”„‟«»″", '"'),
-        "­": None,  # soft hyphen
-    }
-)
-
-
-def normalize_reference(text: str) -> str:
-    """One spelling for dashes, quotes, ligatures and whitespace."""
-    # Entities first, and quotes before NFKC (which turns ´ into space + accent).
-    text = html.unescape(text or "").translate(_TRANSLATE)
-    return " ".join(unicodedata.normalize("NFKC", text).split())
 
 
 def build_gold(answer_key: dict) -> dict:

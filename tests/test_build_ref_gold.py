@@ -10,7 +10,7 @@ import jsonschema
 import pytest
 
 from soda_mmqc.config import CHECKLIST_DIR, GOLD_DIR_ENV
-from soda_mmqc.scripts.build_ref_gold import build_gold, normalize_reference, write_gold
+from soda_mmqc.scripts.build_ref_gold import build_gold, write_gold
 
 SCHEMA = json.loads(
     (CHECKLIST_DIR / "ref-checklist" / "do-ref-checklist" / "schema.json").read_text()
@@ -28,21 +28,6 @@ def _key(texts, manual_count=None, source="printed"):
             {"key": f"CR{i}", "source": source, "text": t} for i, t in enumerate(texts, 1)
         ],
     }
-
-
-@pytest.mark.parametrize(
-    "raw, expected",
-    [
-        ("pp 481–509", "pp 481-509"),
-        ("“Title” O’Rourke", '"Title" O\'Rourke'),
-        ("lit­erature", "literature"),
-        ("Smith &amp; Jones", "Smith & Jones"),
-        ("ﬁbroblast", "fibroblast"),
-        ("  Akira S,\n Maeda   K  ", "Akira S, Maeda K"),
-    ],
-)
-def test_normalize_reference(raw, expected):
-    assert normalize_reference(raw) == expected
 
 
 def test_build_gold_keeps_order_and_matches_schema():
