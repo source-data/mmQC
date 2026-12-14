@@ -357,7 +357,20 @@ failure reports. Our OpenAI loop removed.
   dict schema, so the model never sees the schema; the answer had the
   wrong shape. Built in the hosts for the exploration, with
   `google_sdk._ANSWER_MODE` choosing the Google mechanism (default
-  `native`). Gate 2A: open.
+  `native`).
+- **Gate 2A (2026-12-14, Thomas):** `openai-sdk`: the schema as the
+  agent's `output_type`, strict when possible. `google-sdk`: keep the AI
+  Studio route, Gemini's `response_json_schema` set by the host beside the
+  `SkillToolset`. Google documents structured output with function calling
+  for Gemini 3 and 4 on the Gemini API (preview); ADK's Vertex-only rule
+  predates it. On Vertex AI (a project with the `eu` endpoint, later),
+  ADK's own `output_schema` would send the schema natively: to be tried
+  with one session once the project exists. No fallback. `load_skill_resource`
+  stays (gate 1B).
+- **Steps 4 and 5 (2026-12-14):** done. The exploration switch removed;
+  tests cover each host's answer, no answer and invalid answer. Note for
+  step 7: `render_openai` stays, since `openai-sdk` builds its request
+  content with it.
 
 ---
 

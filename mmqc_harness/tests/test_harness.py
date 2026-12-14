@@ -606,6 +606,15 @@ def test_a_claude_sdk_session_without_an_answer_is_an_outcome_not_a_crash(
     assert (caught.value.outcome, caught.value.reason) == (outcome, reason)
 
 
+def test_a_claude_sdk_session_answers_through_its_end_record(checklist, content, tmp_path, monkeypatch):
+    _fake_claude_query(monkeypatch, _ResultMessage("success", "completed", json.dumps({"verdict": "pass"})), None)
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    prediction, _, audit = asyncio.run(run_session(layout, options=session_options(layout), provider="claude-sdk"))
+    assert prediction == {"verdict": "pass"}
+    assert audit.outcome["outcome"] == "answer"
+    assert audit.usage["subtype"] == "success"
+
+
 def test_a_claude_sdk_api_error_is_still_raised(checklist, content, tmp_path, monkeypatch):
     sdk = _fake_claude_query(monkeypatch, _ResultMessage("success", "api_error", "API Error: 529"), "success")
     layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
@@ -914,7 +923,17 @@ def test_an_openai_sdk_session_that_never_answers_is_refused(checklist, content,
     assert api.closed
     audit = json.loads((layout.artifacts_root / "intermediates" / "tool_audit.json").read_text())
     assert audit["usage"]["terminal_reason"] == "max_turns"
+    assert (audit["outcome"]["outcome"], audit["outcome"]["reason"]) == ("no_answer", "max_turns")
     assert len(audit["turns"]) == 2, "the turns taken are kept"
+
+
+def test_an_openai_sdk_answer_that_is_not_json_is_an_invalid_answer(checklist, content, tmp_path, scripted_sdk):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    scripted_sdk(_turn(1, content="The panel shows no error bars."))
+    options = {**session_options(layout), "model": "gpt-test"}
+    with pytest.raises(AnswerFailure) as caught:
+        asyncio.run(run_session(layout, options=options, provider="openai-sdk"))
+    assert (caught.value.outcome, caught.value.reason) == ("invalid_answer", "not_json")
 
 
 def test_an_openai_sdk_session_sends_the_reasoning_effort_it_is_given(
@@ -1124,8 +1143,18 @@ def test_a_google_sdk_session_that_never_answers_is_refused(checklist, content, 
     assert len(model.requests) == 2
     audit = json.loads((layout.artifacts_root / "intermediates" / "tool_audit.json").read_text())
     assert audit["usage"]["terminal_reason"] == "max_turns"
+    assert (audit["outcome"]["outcome"], audit["outcome"]["reason"]) == ("no_answer", "max_turns")
     assert len(audit["turns"]) == 2, "the turns taken are kept"
     assert audit["events"] and "limit of `2`" in audit["events"][0]["data"], "ADK's report, as an event"
+
+
+def test_a_google_sdk_answer_that_is_not_json_is_an_invalid_answer(checklist, content, tmp_path, scripted_gemini):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt", provider="google-sdk")
+    scripted_gemini(_gemini_turn(1, content='```json\n{"verdict": "pass"}\n```'))
+    options = {**session_options(layout), "model": "gemini-test"}
+    with pytest.raises(AnswerFailure) as caught:
+        asyncio.run(run_session(layout, options=options, provider="google-sdk"))
+    assert (caught.value.outcome, caught.value.reason) == ("invalid_answer", "not_json")
 
 
 def test_a_google_sdk_session_sends_the_thinking_level_it_is_given(

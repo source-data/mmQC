@@ -7,10 +7,12 @@ Not part of the package and not tested: a record of how the findings in
 again on a later SDK version.
 
 One session through `run_session`, so the outcome, the skill trace and the
-audit are recorded as in a real run. On `google-sdk`, `--mode` picks how the
-answer is constrained (`google_sdk._ANSWER_MODE`): `native` (Gemini's
+audit are recorded as in a real run. On `google-sdk`, `--mode` picked how the
+answer was constrained (`google_sdk._ANSWER_MODE`): `native` (Gemini's
 `response_json_schema` beside the skill tools), `adk` (`LlmAgent.output_schema`,
-which on AI Studio becomes ADK's `set_model_response` tool) or `none`.
+which on AI Studio becomes ADK's `set_model_response` tool) or `none`. Gate 2A
+kept `native` and removed the switch: run the script at commit 7e8546469 to
+compare the modes again; on later commits `--mode` has no effect.
 
 Run from the mmQC repository (spends a few cents on public material):
 

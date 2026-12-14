@@ -19,11 +19,13 @@ What the host adds to the SDK:
   is bound to the event loop that first used it, and a caller that runs each
   session under its own ``asyncio.run`` would otherwise fail on the second;
 * **the records** ``run_session`` reads (``docs/session-records.md``),
-  yielded as the session goes, so a failed session still leaves its trace.
+  yielded as the session goes, so a failed session still leaves its trace;
+* **the answer constrained to the entry point's schema**, as the agent's
+  ``output_type`` (strict when the schema allows it), passed on as text for
+  ``run_session`` to validate; a refusal ends the session without an answer
+  (``terminal_reason: "refusal"``).
 
-Not yet: the answer constrained to the schema (Milestone 2). The session ends
-with the model's final text, which ``run_session`` validates. Cost is left
-out, as in our loop: neither has a price table.
+Cost is left out, as in our loop: neither has a price table.
 """
 
 from __future__ import annotations

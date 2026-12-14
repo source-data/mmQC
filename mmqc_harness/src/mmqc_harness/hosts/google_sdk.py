@@ -22,11 +22,12 @@ What the host adds to ADK:
 * **the records** ``run_session`` reads (``docs/session-records.md``), from
   ADK's events as the session goes: the model that answered each turn
   (``model_version``, which can differ from the name asked for) and its
-  tokens.
+  tokens;
+* **the answer constrained to the entry point's schema** with Gemini's own
+  ``response_json_schema`` beside the tools, not ADK's ``output_schema``
+  (gate 2A); ``run_session`` validates it.
 
-Not yet: the answer constrained to the schema (Milestone 2); the session ends
-with the model's final text, which ``run_session`` validates. Cost is left
-out: ADK reports none, and there is no price table.
+Cost is left out: ADK reports none, and there is no price table.
 """
 
 from __future__ import annotations
@@ -59,11 +60,6 @@ _SKILLS_SUBDIR = Path(".claude") / "skills"
 _ORIENTATION_FILENAME = "CLAUDE.md"
 _APP_NAME = "mmqc-check"
 _USER_ID = "mmqc"
-
-
-#: How the answer is constrained (exploration, gate 2A): "native" (Gemini's
-#: response_json_schema), "adk" (LlmAgent.output_schema) or "none".
-_ANSWER_MODE = "native"
 
 
 def _make_model(name: str):
@@ -157,8 +153,8 @@ async def google_sdk_client(
     options it reads: ``cwd`` (the runtime), ``model`` (required),
     ``skills`` (the pool), ``max_turns`` (ADK's ``max_llm_calls``),
     ``reasoning_effort`` (sent as Gemini's ``thinking_level``; the model's
-    default when absent) and ``hooks["PreToolUse"]``. ``output_format`` is
-    not sent yet (Milestone 2).
+    default when absent), ``hooks["PreToolUse"]`` and ``output_format``
+    (sent as Gemini's ``response_json_schema``).
 
     Raises:
         ValueError: If the options name no model or no runtime.
@@ -194,15 +190,16 @@ async def google_sdk_client(
     config: Dict[str, Any] = {}
     if effort:
         config["thinking_config"] = types.ThinkingConfig(thinking_level=effort)
-    output_schema = None
-    if schema and _ANSWER_MODE == "native":
-        # Gemini's own constraint, with the JSON Schema as is, beside the
-        # skill tools. ADK sets this only on Vertex AI.
+    if schema:
+        # Gemini's own constraint, the JSON Schema as is, beside the skill
+        # tools (gate 2A, Thomas, 2026-12-14). Not ADK's `output_schema`: on
+        # AI Studio ADK turns it into a `set_model_response` tool whose
+        # argument, for a JSON Schema, is an untyped object, so the model
+        # never sees the schema (docs/explorations/structured-output.md).
+        # Google documents structured output with function calling for
+        # Gemini 3 and 4 models on the Gemini API (preview).
         config["response_mime_type"] = "application/json"
         config["response_json_schema"] = schema
-    elif schema and _ANSWER_MODE == "adk":
-        # ADK's route on AI Studio: a `set_model_response` tool.
-        output_schema = schema
 
     toolset = SkillToolset(
         skills=[load_skill_from_dir(root / _SKILLS_SUBDIR / name) for name in names],
@@ -215,7 +212,6 @@ async def google_sdk_client(
         static_instruction=types.Content(role="system", parts=[types.Part(text=orientation)]),
         tools=[toolset],
         generate_content_config=types.GenerateContentConfig(**config) if config else None,
-        output_schema=output_schema,
         before_tool_callback=_before_tool(hooks),
     )
 

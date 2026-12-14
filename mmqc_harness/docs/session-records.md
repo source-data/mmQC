@@ -130,9 +130,11 @@ says it. Other errors (an API error) are raised as before.
 - **Cost.** Neither the Agents SDK nor ADK reports a price. As in our OpenAI
   loop, cost is left out rather than set to zero, until a price table is
   decided.
-- **The final answer** before Milestone 2: a new host ends with the model's
-  final text, recorded, not validated. Milestone 2 decides how each SDK's
-  structured output becomes `result`.
+- **The final answer** (Milestone 2, gate 2A): `claude-sdk` constrains it
+  with `output_format`; `openai-sdk` with the agent's `output_type` (strict
+  when the schema allows it); `google-sdk` with Gemini's
+  `response_json_schema` beside the tools. Each yields it as `result`, and
+  `run_session` validates it the same way (section 6).
 - **Init read back.** Where an SDK cannot report the tools and skills a
   session got, the host reports what it configured and says so in the
   record, so a reader can tell the two apart.
