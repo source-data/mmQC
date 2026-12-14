@@ -122,6 +122,16 @@ The content arrives in the request, and the answer is the structured output. `se
 
 Checklist defaults (`model-defaults.yaml`) may set the model and session knobs such as `max_turns`, nothing else.
 
+## PubMed as an MCP server
+
+`mmqc-pubmed-server` (`pip install "mmqc-harness[pubmed-server]"`) serves PubMed from NCBI's E-utilities. It has seven tools, named as on Anthropic's PubMed server where the function is the same; `lookup_mesh` is ours. It differs from Anthropic's server in four ways:
+- **Date limit per session.** The server enforces it on the date records entered PubMed, in every tool.
+- **Records.** Every call is recorded for its session.
+- **Cache.** NCBI's responses can be cached.
+- **One server per run.** It serves every session of a run within NCBI's rate limit.
+
+Sessions are not granted it yet. See the [guide](docs/guide.md#module-mmqc_harnessmcp_serverspubmed).
+
 ## The production rules
 
 A checklist published to production obeys three rules, which `mmqc_harness.publication.production_entry_point` checks:

@@ -495,6 +495,65 @@ Can start after Milestone 0, in parallel with 1 to 3.
 
 **Automatic gate:** the suite, offline.
 
+**Decisions:**
+
+- **Gate 4A (Thomas, 2026-12-14).** Compared first: Thomas's
+  `my-agent/agent_ref/lib/pubmed/pubmed.py` (a search client, not a server;
+  its article record kept, its bugs fixed), `@cyanheads/pubmed-mcp-server`
+  2.7.1 (TypeScript on Bun, `pubmed_`-prefixed names, no server-side date
+  ceiling, no per-session configuration) and `pubmed-search-mcp` (46 tools
+  over many services beyond NCBI). Built our own. Agreed:
+  1. six tools, Anthropic's `get_copyright_status` dropped (the licence
+     comes with the full text);
+  2. Anthropic's tool and parameter names;
+  3. the server enforces the date limit and says so, instead of refusing
+     calls as dagskill's approver had to;
+  4. related articles allowed under a limit, checked on what comes back;
+  5. `spell_check` and `lookup_mesh` added.
+- **Steps 2 to 7 (2026-12-14):** done, in
+  `mmqc_harness.mcp_servers.pubmed` (`mmqc-pubmed-server`).
+  - **Not built: `spell_check`.** NCBI's ESpell answers only an error for
+    both PubMed and PMC ("Couldn't resolve #PubmedSpellSrv, the address
+    table is empty", 2026-12-14). There are seven tools.
+  - **The limit.**
+    - Search: the query is ANDed with `("1800/01/01"[edat] : "<limit>"[edat])`.
+    - Related articles: limited by ELink's own `datetype=edat`,
+      `mindate`, `maxdate`. Checked live: nothing past the limit came back.
+    - Everything returned is checked again on its entry date.
+    - Gene, protein and nucleotide links are refused under a limit (their
+      records have no entry date).
+    - A later full text is never fetched: PMC's ESummary is checked first.
+    - MeSH headings introduced after the limit's year are withheld.
+    - Under a limit, an article record leaves out comments and corrections
+      and the publication types added by a later retraction.
+  - **One server per run.** A session names itself and its limit in two
+    HTTP headers (`Mmqc-Session`, `Mmqc-Date-Limit`) that its host sends
+    and the model never sees.
+    - The server's own `--date-limit` is a ceiling.
+    - Records go to `<record dir>/<session>/pubmed.jsonl`, without the key
+      or the email.
+    - Over stdio, the command line gives both.
+  - **NCBI's terms.**
+    - The key comes from `NCBI_API_KEY`, the email from `NCBI_EMAIL` or
+      `--email`; neither is set in `.env` yet.
+    - The `tool` parameter is `mmqc-harness-pubmed`.
+    - One rate limiter per process: 10 requests a second with a key, 3
+      without.
+    - Retries with backoff on timeouts, 429, 5xx and NCBI's "rate limit
+      exceeded" answer.
+    - Responses are cached by request, without the identification;
+      `--offline` serves only the cache.
+  - **Tests.**
+    - 31 offline tests, on responses recorded by
+      `tests/fixtures/pubmed/record_fixtures.py` (dagskill's date-check
+      case, 308 KB).
+    - They include an HTTP round trip that carries the session headers.
+    - Removing the search limit or the full-text check makes them fail
+      (checked).
+    - One live test, opt-in (`MMQC_PUBMED_LIVE=1`): passed.
+- **Open:** gate 4B (the search skill) and gate 4C (side by side with
+  Anthropic's server).
+
 ---
 
 ## Milestone 5: PubMed on the three hosts

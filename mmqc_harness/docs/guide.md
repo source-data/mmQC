@@ -341,6 +341,45 @@ On top of it, the `mmqc-skills` command and its functions:
 
 A `client` needs only `get_prompt(name, label=...)`, returning an object with `prompt` and `config`, as Langfuse's does. Publishing also needs `create_prompt(**payload)`.
 
+### Module `mmqc_harness.mcp_servers.pubmed`
+
+PubMed as an MCP server of our own, on NCBI's E-utilities (`pip install "mmqc-harness[pubmed-server]"`). It is not yet granted to any session: that is Milestone 5 of the pan-provider plan.
+
+```
+mmqc-pubmed-server --transport streamable-http --port 8791 --cache-dir cache/pubmed --record-dir runs/x
+```
+
+| tool | NCBI | under a date limit |
+|---|---|---|
+| `search_articles(query, max_results=20, retstart=0, sort, date_from, date_to, datetype)` | ESearch, then ESummary | the query is ANDed with the limit on entry date (EDAT); results checked again |
+| `get_article_metadata(pmids)` | EFetch (PubMed XML) | later articles withheld; comments, corrections and the publication types a later retraction adds left out |
+| `find_related_articles(pmids, link_type, max_results=20)` | ELink (+ ESummary) | `pubmed_pubmed` limited by ELink's dates and checked; a later input withheld; `pubmed_gene`, `pubmed_protein`, `pubmed_nucleotide` refused |
+| `convert_article_ids(ids, id_type)` | PMC ID Converter, ESearch for DOIs outside PMC | later articles withheld |
+| `lookup_article_by_citation(citations)` | ECitMatch (+ ESummary) | a later match is `withheld` |
+| `get_full_text_article(pmc_ids)` | EFetch (PMC JATS) | checked on PMC's ESummary before fetching: a later text is never requested |
+| `lookup_mesh(term, max_results=10)` | ESearch and ESummary on MeSH | headings introduced after the limit's year withheld |
+
+The names and parameters are those of Anthropic's PubMed server where the function is the same; `lookup_mesh` is ours. Full text comes only from PMC's open-access subset and author manuscripts; other articles come back with `available: false`.
+
+**Sessions.** One server serves every session of a run. A session names itself, and its date limit, in two HTTP headers its host sends: `Mmqc-Session` (a relative path) and `Mmqc-Date-Limit` (YYYY/MM/DD). The model never sees or sets them. The server's `--date-limit` is a ceiling a session cannot lift. Over stdio, `--session` and `--date-limit` give both.
+
+**Records.** Each call is appended to `<record dir>/<session>/pubmed.jsonl`. A record holds:
+- the tool and its input;
+- the limit applied;
+- every request sent to NCBI, with its parameters, whether it was served from the cache, and its cache key;
+- the result, or the failure the model read.
+
+The API key and the contact email are never recorded or cached.
+
+**NCBI's terms.**
+- The `tool` parameter is `mmqc-harness-pubmed`.
+- The API key comes from `NCBI_API_KEY`, never from the command line.
+- The contact email comes from `NCBI_EMAIL` or `--email`.
+- One rate limiter per process allows 10 requests a second with a key, 3 without.
+- Timeouts, HTTP 429 and 5xx, and NCBI's "rate limit exceeded" answer are retried with exponential backoff. The model gets a readable error after the last attempt.
+
+**Cache.** `--cache-dir` keeps every response by request, without the identification, so a later run replays what an earlier one fetched. `--offline` serves only from the cache.
+
 ### Module `mmqc_harness.render`
 
 `render_anthropic(parts, root)`, `render_openai(parts, root)`, `image_bytes(part, root)`, `document_bytes(part, root)`, `image_fingerprints(parts, root)` (images and documents alike).
@@ -353,6 +392,8 @@ A `client` needs only `get_prompt(name, label=...)`, returning an object with `p
 | `ANTHROPIC_API_KEY` | sessions with `provider="claude-sdk"` |
 | `MAGICK_HOME` | figure conversion, when ImageMagick is not on the library path (macOS + Homebrew: `/opt/homebrew/opt/imagemagick`) |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` (or `LANGFUSE_HOST`) | `mmqc-skills pull` and `status`, and publishing |
+| `NCBI_API_KEY`, `NCBI_EMAIL` | `mmqc-pubmed-server`: NCBI's API key (10 requests a second instead of 3) and the contact email NCBI asks for |
+| `MMQC_PUBMED_LIVE=1` | runs the PubMed server's one live test |
 
 The harness library reads no `.env` file and configures no logging handlers. The `mmqc-skills` command does, for the Langfuse credentials only: any not set in the environment is taken from the nearest `.env` from the working directory upwards; the environment wins. It logs under `mmqc_harness`.
 

@@ -49,13 +49,15 @@ openai-sdk = ["openai-agents==0.27.0"]
 # exactly, for the same reason. ADK's own `mcp` extra brings
 # its MCP client (the Agents SDK has it without an extra).
 google-sdk = ["google-adk[mcp]==2.16.1"]
-# Our PubMed MCP server on NCBI E-utilities (being built). The MCP SDK is
-# pinned exactly: it defines the tools every host is offered.
+# Our PubMed MCP server on NCBI's E-utilities (`mmqc-pubmed-server`). The MCP
+# SDK is pinned exactly: it defines the tools every host is offered.
 pubmed-server = ["mcp==2.3.0", "httpx>=0.28.0"]
 
 [project.scripts]
 # Keep a local copy of a published checklist current and verified.
 mmqc-skills = "mmqc_harness.cli:main"
+# PubMed as an MCP server (the `pubmed-server` extra).
+mmqc-pubmed-server = "mmqc_harness.mcp_servers.pubmed.server:main"
 
 [dependency-groups]
 test = [
