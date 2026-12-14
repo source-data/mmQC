@@ -1,9 +1,14 @@
 ---
 title: Reference checklist (design note)
-date: 2026-10-20
-tags: [ref-checklist, references, citations, skills, curation, perturbation, harness, tools]
+date: 2026-12-14
+tags: [ref-checklist, references, citations, skills, grobid, verificite, benchmark, harness]
 status: draft
+supersedes: the 2026-12-08 rewrite (826b6aa33); revises the 2026-10-20 draft
 sources:
+  - team meeting, 2026-12-11
+  - VerifiCite repository (local; tags baseline-v1, linking-v1, integrity-v1)
+  - harness-web-access.md
+  - https://grobid.readthedocs.io/
   - https://arxiv.org/html/2601.05103v1
   - https://doi.org/10.1162/qss_a_00146
   - https://docs.scite.ai/
@@ -12,14 +17,27 @@ sources:
 
 # `ref-checklist` — design note
 
-Planning only. No skill, schema or data is written yet. This note sets out
-what the reference checklist should check, the harness extension it needs
-(tools in the session), how the skills nest, what one document's output
-looks like, and how to build a curated set we do not have, by spiking
-errors into real articles and preprints.
+Planning only. No skill, schema, data or code for references exists yet.
+This version follows the team meeting of 2026-12-11, which set the direction:
 
-The decisions this note asks for are collected in
-[Decisions needed](#decisions-needed). Taxonomies proposed here (citation
+- **One PDF in**, the same input for the benchmark and for production.
+- **Two arms** for reading the references out of it: a pure agent, and
+  GROBID.
+- **Gold in the repository**, in the example folders every other check uses,
+  taken from VerifiCite's ground truth.
+- **Hierarchical skills**, starting from the entry point `do-ref-checklist`.
+- **Production processing in `mmqc_utils`**, so that soda-curation runs the
+  same code as the benchmark.
+- **One paper end to end first**, then the others, then the experiment.
+
+It keeps from the 2026-10-20 draft what the meeting kept: the seven checks,
+the skill tree, and one document as the unit of analysis. The draft's
+harness extension, spiking, scite and later checks are kept at the end,
+marked as parked. The 2026-12-08 rewrite (commit `826b6aa33`) is replaced;
+its facts on VerifiCite are reused here where they still hold.
+
+Open decisions are collected in
+[Decisions still open](#decisions-still-open). Taxonomies proposed here (citation
 function, cited-work type, identity-match grades) are drafts for a human to
 settle, not choices made by this note.
 
@@ -39,203 +57,121 @@ Checks 1–4 are **verifications** with a right answer. Checks 5–6 are
 **classifications** that describe rather than judge. Check 7 is a
 **judgement** that two careful readers can disagree on. The three kinds
 need different gold, different metrics and different confidence in the
-result, and the plan below treats them differently.
+result.
 
-## Harness extension: tools in the session
+### Order of work
 
-Checks 3, 4, 6 and 7 depend on the outside world: what a DOI resolves to,
-whether a work has been retracted, what Crossref or PubMed calls it, what
-its abstract says. Today a session has exactly one tool, `Skill`, and no
-network ([agentic/CLAUDE.md](../soda_mmqc/agentic/CLAUDE.md)). The
-reference checklist needs that changed.
+1. **`do-ref-checklist`, with one output for now: the document's reference
+   list**, each entry a normalised string. This is the first test of the
+   skill hierarchy, and the first comparison of GROBID against a pure agent.
+   It is scored at document level and at layer S: which entries were found,
+   which were missed, which are spurious.
+2. **`reference-resolvable` (check 2) and `reference-identity-match`
+   (check 3).** VerifiCite already does both in code. Each entry is parsed
+   into fields (GROBID's structure plus a few of our own), scored at
+   layers 1 and 2, and checked against the record of the work it names.
+   Code is the expected winner here, but VerifiCite's code is not perfect,
+   so the assumption is tested: an agent arm with PubMed or Crossref access
+   (through `web=`, or through dedicated mcp and/or tools) runs against the code on the same entries.
+3. **The rest** (checks 1 and 4–7), later.
 
-**Decided (2026-10-21): network access goes only through specific tools we
-control. No built-in `WebFetch`.** `WebFetch` is not a plain fetch: it
-converts the page and has a separate small model answer a prompt about it,
-so what the session sees would depend on a second, unpinned model. It cannot
-be recorded and replayed at our layer, and the OpenAI side has no
-equivalent. Even fetching an arbitrary URL is our own `fetch-url` tool. The
-registry below is built so that `WebFetch` can be granted later as one more
-capability name, if it turns out to be needed.
+Each step starts with one paper end to end, checked against the benchmark
+and against what soda-curation will run, then adds the other papers, then
+runs the experiment.
 
-### What the harness does today
+## One PDF in, two arms
 
-- [runtime.py](../soda_mmqc/agentic/runtime.py) builds the session options:
-  `tools` is `AGENTIC_BASE_TOOLS`, `allowed_tools` is
-  `AGENTIC_ALLOWED_TOOL_NAMES`, `permission_mode` is `dontAsk`, so an
-  unlisted tool is absent rather than merely denied.
-- [pinning.py](../soda_mmqc/agentic/pinning.py) refuses any
-  `model-defaults.yaml` that touches `allowed_tools`, `disallowed_tools`,
-  `permission_mode`, `setting_sources`, `skills` or `cwd`. This is
-  deliberate: "the containment boundary is a property of the runtime rather
-  than of a checklist".
-- The OpenAI driver ([openai_driver.py](../soda_mmqc/agentic/openai_driver.py))
-  hand-builds a single `Skill` function schema and runs its own loop on
-  Chat Completions. It was a stopgap from when the project had only an
-  OpenAI key.
-- The PostToolUse trace records `Skill` calls only.
+The input is the manuscript PDF, for the benchmark and for production. The
+benchmark turns it into model input with an `Example` class in
+[examples.py](../soda_mmqc/core/examples.py), named by `example_class` in the
+check's `benchmark.json`. Today only `figure` and `word` exist. Two are added:
 
-### Proposal: a leaf contract requests named capabilities, the runtime grants them
+| Class | `example_class` | What the harness is sent |
+|---|---|---|
+| `PdfExample` | `pdf` | the PDF's text, from `mmqc_utils.document_to_html` (pypdf, page by page), as one text part |
+| `TeiXmlExample` | `tei-xml` | GROBID's TEI for the same PDF, made once by the `mmqc_utils` GROBID client and stored with its run record (GROBID version, parameters, SHA-256 of the PDF) |
 
-Add a provider-neutral `model-config.yaml` to the check contracts, next to
-`schema.json`, `eval-manifest.json` and `benchmark.json` (above the version
-directories, so two versions of a check are compared under the same
-capabilities):
+Both are inputs to the agentic harness. The first is the pure agentic arm.
+The second is how GROBID's output reaches agent skills.
 
-```yaml
-# ref-checklist/reference-identity-match/model-config.yaml
-tools:
-  - fetch-url
-  - doi-resolve
-  - bibliographic-search
-  - compare-metadata
+**Arms for `do-ref-checklist` in step 1:**
+
+- **Agentic.** `PdfExample` text, then `do-ref-checklist`, which calls
+  `list-reference-entries`: one row per entry, copied as printed.
+- **GROBID, as code.** PDF to GROBID (`processFulltextDocument`), then each
+  `biblStruct`'s `note[@type="raw_reference"]`, normalised: one row per
+  entry. No model and no harness. The script writes its answers in the
+  runner's layout (`<run>/<arm>/rep-01/<example>/…`), so `mmqc score` scores
+  it like any agent arm: [scoring.py](../soda_mmqc/core/scoring.py) reads
+  predictions by example and never asks what produced them.
+
+**Later, and only if GROBID earns it.** If GROBID finds the entries at least
+as well as the agent, and code is not better still for what follows, the TEI
+becomes the agent's input for the downstream skills (structuring,
+verification), through `TeiXmlExample`. Whether an agent arm also reads the
+TEI in step 1 is open.
+
+**Network access, for the steps after extraction.** Extraction needs none.
+For verification, the agent reaches PubMed and Crossref either through
+`web=` alone (`WebSearch` and `WebFetch`, plus Anthropic's PubMed MCP server,
+which `web=` already grants), or through dedicated tools: a PubMed MCP
+server, or Crossref tools of our own. Which one is decided at that step (see
+[Crossref](#crossref)).
+
+Things to get right:
+
+- `ExampleFactory.create` loads content even when only scoring, so loading
+  must be cheap. `TeiXmlExample` reads a stored TEI and never calls GROBID.
+- The whole `content/` folder is staged into the session. The PDF arm must
+  not find the TEI there. Where the TEI file sits is settled when the
+  classes are built.
+- The harness's PDF part (`document`) is not used: the meeting chose text,
+  and the part is refused above 18 MB.
+- pypdf text of a two-column article can interleave columns and carry line
+  numbers and running headers. The first paper shows how much that matters.
+  The 2026-12-08 rewrite tried a geometric fix on pypdf ("Text without
+  GROBID", commit `826b6aa33`).
+
+## Output of `do-ref-checklist`, and normalisation
+
+For now `do-ref-checklist` answers with the reference list and nothing else,
+one row per entry, in printed order:
+
+```json
+{"outputs": [
+  {"reference": "Akira S, Maeda K (2021) Control of RNA stability in immunity. Annu Rev Immunol 39:481-509"},
+  {"reference": "…"}
+]}
 ```
 
-The containment principle is kept by making the contract name
-**capabilities** from an mmQC-owned registry, never raw tool rules:
+It is a list of one-field objects rather than a bare list of strings because
+the scorer reports coverage (missed and spurious entries, layer S) only for a
+list of objects with an alignment key. A bare list gets one Hungarian score
+per document. Later checks add fields to the same rows.
 
-1. **Registry, owned by the runtime.** Each capability name maps to one
-   plain Python function, with an input/output schema and a `network:
-   yes/no` flag. No shell, no file tools, no generic `run_script`. This
-   matches the conversion plan's `needs.mcps`/`needs.scripts` ("named
-   semantic operations with typed inputs"). How a function reaches the
-   model is the job of a thin adapter per driver (see
-   [Implementation](#implementation-one-registry-thin-adapters)). The
-   contract never says whether a tool is MCP.
-2. **Union over the closure.** A session assembled for `do-ref-checklist`
-   holds the union of the capabilities its reachable checks request. A check
-   run on its own holds only its own. The union is computed at assembly and
-   written into the SkillSet record, so the digest covers it.
-3. **The pinning guard stays.** `model-defaults.yaml` still cannot set
-   tools. The new file is read by the runtime, which validates every name
-   against the registry and refuses unknown ones. The boundary is still in
-   the runtime: the checklist chooses from a menu and cannot write to it.
-4. **Trace every tool call**, not only `Skill`: name, input, and a digest of
-   the response. "What the model saw" is no longer just the request, so it
-   has to be recorded.
-5. **Cache key** gains the capability set and the replay-store version (see
-   below).
+| Contract | Content |
+|---|---|
+| `schema.json` | `outputs[]` of `{reference: string}`, required, nothing else, in the strict wrapper the other checks use |
+| `eval-manifest.json` | `list_alignment: {outputs: [reference]}`; `outputs[].reference` is `graded_string` with `string_compare: fuzzy`, threshold set from the first paper's scores |
+| `benchmark.json` | `example_class: pdf`, and the examples |
 
-`fig-checklist` is unaffected: its checks request no tools, so its sessions
-keep exactly today's profile. Making the tool set explicitly empty for those
-checks would be a cheap regression test.
+**Normalisation is code, not the model's job.** The agent copies each entry
+as printed. One function, `normalize_reference()` in `mmqc_utils`, makes the
+normalised string. It is a port of VerifiCite's `normalize()`
+(`src/references.py`): one spelling for dashes and quotes, soft hyphens
+removed, Unicode NFKC, whitespace collapsed. The same function runs on the
+gold when it is built, on every arm's output before scoring, and in
+production. A model asked to normalise would do it a little differently each
+time. Code does it the same way everywhere.
 
-### Tools for this checklist (draft)
+Normalisation does not fix a word hyphenated across a line break
+(`lit- erature`), nor small differences between the PDF and the Crossref
+deposit (italics lost, a DOI appended). Fuzzy matching absorbs them; the
+first paper shows by how much.
 
-Split each lookup into deterministic **retrieval** (a tool) and **judgement**
-(the skill, scored). Retrieval is ordinary engineering, unit-tested like
-code. Judgement is what the benchmark measures.
-
-| Capability | Network | Input → output | Serves |
-|---|---|---|---|
-| `doi-resolve` | yes | DOIs (batch) → Crossref/DataCite record, HTTP status, landing URL | 2, 3, 6 |
-| `bibliographic-search` | yes | title/authors/year → top-k candidates (Crossref, PubMed, OpenAlex) | 3 when no DOI |
-| `retraction-status` | yes | DOIs (batch) → retraction / EoC / correction, with date and notice DOI | 4 |
-| `compare-metadata` | no | entry as written + record → per-field similarity (normalised title, author-list alignment, year, venue, pages) | 3 |
-| `fetch-abstract` | yes | DOIs/PMIDs (batch) → abstract, MeSH where available | 7 |
-| `fetch-url` | yes | URL → status, final URL after redirects, title, cleaned text (truncated) | 3 for URL-only entries, data and software links |
-
-Sources these functions would wrap:
-
-- **DOI → metadata:** Crossref REST (`/works/{doi}`), doi.org content
-  negotiation for DataCite DOIs (datasets, Zenodo, figshare).
-- **No DOI:** Crossref bibliographic query, PubMed citation matcher, OpenAlex
-  title search. The `pubmed` and `openalex` MCP servers in this environment
-  cover the last two for prototyping.
-- **Retractions, corrections, expressions of concern:** the Retraction Watch
-  database (open through Crossref since 2023), Crossref `update-to`
-  relations, PubMed publication type *Retracted Publication*, OpenAlex
-  `is_retracted`. Use them together, because each misses cases the others
-  catch.
-- **Type:** Crossref `type`, PubMed publication types (which, unlike Crossref,
-  mark *Review*), OpenAlex `type`. Preprint ↔ published version from
-  Crossref `is-preprint-of` / `has-preprint`.
-- **Abstract:** PubMed, Europe PMC, Crossref when deposited.
-
-**Batch inputs matter.** A manuscript has 50–120 references. One tool call
-per reference per lookup would take hundreds of turns against today's
-ceiling of 40 (`model-defaults.yaml`). Batch operations keep the turn count
-roughly constant in the number of references, and the ceiling becomes a
-per-checklist setting.
-
-`compare-metadata` is the mechanical comparison: normalised string
-similarity, author-list alignment. It gives the skill evidence, not a
-verdict. The skill decides whether "Li J" vs "Lee J" is a typo, whether a
-missing subtitle matters, whether a consortium author is consistent.
-
-### Implementation: one registry, thin adapters
-
-Whether a tool is "direct Python" or "MCP" is not a choice the contract
-makes, and on the main path it is barely a choice at all:
-
-- **`claude-sdk`:** the Agent SDK (0.2.165 installed) provides `@tool` and
-  `create_sdk_mcp_server`. Plain Python functions are served as an MCP
-  server **in our own process**, with no subprocess and no stdio. The model
-  sees `mcp__mmqc__doi_resolve`, and `allowed_tools` lists that name. On
-  this path a Python tool *is* an in-process MCP tool.
-- **OpenAI driver:** no MCP layer. A capability is one more function schema
-  whose handler calls the same Python function.
-- **Optional, later:** a stdio MCP server over the same registry, to use
-  the tools from Claude Code or another host outside the harness.
-
-```text
-model-config.yaml        names: doi-resolve, compare-metadata, fetch-url …
-        │
-registry (runtime)       name → Python function + input/output schema + network: yes/no
-        │                record/replay wraps every network: yes function here
-        ├── claude-sdk   create_sdk_mcp_server(subset)   → mcp__mmqc__doi_resolve
-        ├── openai       function schemas, dispatched by the driver (deferred)
-        └── (optional)   stdio MCP server, same registry, for use outside the harness
-```
-
-In-process is preferred over a separate local MCP server. Replay,
-compact projections and the tool trace all wrap one function call. There
-is no server lifecycle to manage across 38 concurrent sessions. Unit tests
-call the function directly.
-
-### Reproducibility: record and replay
-
-Live lookups break the benchmark in two ways. Gold drifts when a paper is
-retracted after curation or a DOI starts resolving. Reruns diverge when an
-API answers differently. Proposal:
-
-- **Record mode** (production, and curation): tool calls go live, and every
-  request/response pair is stored in a replay store keyed by
-  `(capability, normalised request)`.
-- **Replay mode** (benchmark runs): tool calls are served from the store
-  captured at curation. A request missing from the store returns a
-  recorded-miss error rather than going live, and the trace counts these.
-  Many misses means the skill asks questions the curation did not anticipate.
-  That is worth knowing, but it must not be silently answered by today's
-  web.
-- `fetch-url` replays too. Pages are stored as fetched.
-- Only `network: yes` functions are recorded and replayed. A pure function
-  like `compare-metadata` is deterministic and is simply called.
-
-Replay also solves rate limits: at concurrency 38, live Crossref traffic
-from 38 sessions × ~80 references needs the polite pool and backoff. In
-replay mode it needs nothing.
-
-### Other consequences to plan for
-
-- **Drivers: the OpenAI arm is deferred (decided 2026-10-21).** Build and
-  run on `claude-sdk` only. Keep the registry provider-neutral, so that
-  another provider needs only an adapter. When the OpenAI arm resumes, the
-  likely path is to replace the hand-written Chat Completions loop with
-  OpenAI's Agents SDK (`openai-agents`, not installed today), rather than
-  extend the loop. That SDK should cover function tools from Python
-  functions, MCP servers, structured output (which would also close
-  [openai-agentic-structured-output.md](openai-agentic-structured-output.md))
-  and run hooks for tracing. `Skill` would stay a function tool returning
-  the skill's body, as it is in today's driver. This is from memory of the
-  SDK, and needs checking against its docs when the work resumes.
-- **Untrusted content.** Fetched pages are third-party text inside a scored
-  session. They can carry instructions. The skill prose should say that
-  fetched content is evidence, never instruction, and the replay store makes
-  any incident reproducible.
-- **Session length.** Tool results are large: a page, a Crossref record per
-  reference. Returning compact projections (the fields the skill needs, not
-  the raw JSON) is the tool's job.
+**Later fields.** At the structuring step the rows gain fields from GROBID's
+`biblStruct` (authors, title, year, journal, volume, pages, DOI) plus a few
+of our own, scored at layers 1 and 2. They are defined at that step.
 
 ## Unit of analysis: one document
 
@@ -262,7 +198,7 @@ four times has four citation rows.
   entry, fit naturally. That is exactly what check 1 must report.
 - **(b) Nested `references[].citations[]`.** The evaluator supports nested
   predictive lists: `plot-axis-units` aligns `axis` rows inside `panel_label`
-  rows in [do-fig-checklist-cm's manifest](../soda_mmqc/data/checklist/fig-checklist/do-fig-checklist-cm/eval-manifest.json).
+  rows in [do-fig-checklist-cm's manifest](../soda_mmqc/data/checklist/fig-checklist-exp06/do-fig-checklist-cm/eval-manifest.json).
   It reads well for 5 and 7, but has nowhere to put an orphan citation.
 
 Recommendation: (a) for checks 1, 5 and 7, and `references[]` for 2, 3, 4
@@ -283,12 +219,12 @@ fuzzy`, rapidfuzz `fuzz.ratio` after lowercasing and stripping, already in
 would also match a paraphrase, or a different sentence about the same
 thing, which is what alignment must not do.
 
-- **References:** keys `first_author` (surname only, as written) and `year`
-  (as written, with any `a`/`b` suffix), both fuzzy. `reference_id`, the
-  1-based position in the list, is reported and scored as an ordinary field
-  but is **not** a key: one skipped entry would shift every later position.
-  Two entries with the same surname and year and no suffix tie. That is
-  rare, and it is also the linkage error check 1 reports.
+- **References (revised 2026-12-11):** one key, `reference`, the normalised
+  printed string, fuzzy. It replaces `first_author` + `year`, which need each
+  entry parsed first, and that is step 2's job. In step 1 the list is
+  `outputs[]`, as in every other check; it becomes this table's
+  `references[]` once a second list exists. A position in the list is never
+  a key: one skipped entry would shift every later position.
 - **Citations:** keys `marker` (as written, `Smith et al, 2019`) and
   `sentence` (the sentence it sits in), both fuzzy. The ordinal position
   (n-th marker in reading order) is not used, for the same reason as
@@ -321,43 +257,15 @@ open even at figure scale. Here there is a second failure: **partial
 coverage**, a check that reports the first 30 references and stops. Layer S
 recall on `references[]` and `citations[]` measures this directly, so it
 should be a headline number from the first run, not a footnote. Batch tools
-(above) keep the turn count down. The `max_turns` ceiling for this checklist
+(in the parked harness extension) keep the turn count down. The `max_turns` ceiling for this checklist
 should be set from measured sessions, as exp-07 did for `fig-checklist`.
 
 ### On-disk sketch
 
-Per document, as the existing `doc-checklist` examples are:
-
-```text
-soda_mmqc/data/examples/<document>/
-  content/<document>.docx                           # what the model sees: a real submission, or its spiked copy
-  source/fields.json                                # citation→reference links and metadata read from reference-manager fields; never sent to the model
-  source/spikes.json                                # verified spike log, for spiked documents
-  checks/<check>/expected_output.json
-  replay/                                           # recorded tool responses for this document
-```
-
-**Decided (2026-10-21): examples are in the format of the application, as
-for every `doc-checklist` check.** A manuscript arrives as Word (or PDF).
-The `Example` subclass named by `example_class` in `benchmark.json` turns it
-into model input. Today that is `word`: `WordExample` takes exactly one
-`.docx` from `content/` and converts it with `document_to_html`
-([documents.py](../mmqc_utils/src/mmqc_utils/documents.py)), which is
-pandoc `docx → HTML`, with a PDF fallback in the same function.
-
-**Not the pandoc AST, either.** The application converts Word through
-pandoc's AST too, but storing the AST would skip pandoc's `.docx` reader,
-which is the step that deals with real Word mess (field codes,
-superscripts, text boxes, tracked changes). A conversion failure there is
-part of what the benchmark should be able to show. The stored example is
-the `.docx`. AST and HTML are derived from it at run time.
-
-**Decided (2026-10-21): the base is real Word submissions, spiked in
-place.** See [Base documents](#base-documents). The JATS route (render
-published XML to a submission-like `.docx`) was probed and works for EMBO
-articles. It is set aside because rendered documents are clean in ways
-real submissions are not, and the gold would be built on that cleanness.
-The probe is kept in [Appendix: the JATS route](#appendix-the-jats-route).
+**Superseded (2026-12-11):** the input is a PDF, and the layout is in
+[Data and gold](#data-and-gold). The 2026-10-20 sketch (`.docx`, `source/`,
+`replay/`, real Word submissions spiked in place) is in git history,
+commit `77a309a2c`.
 
 ## Skill tree (draft)
 
@@ -381,6 +289,43 @@ do-ref-checklist                      entry: the whole checklist on one document
     ├── list-citation-markers
     └── read-citation-context
 ```
+
+**Step 1 uses one branch of it.** `do-ref-checklist` calls
+`list-reference-entries` and returns its list, in the output above. The rest
+of the tree is added check by check. The `tools:` annotations are the
+2026-10-20 draft's capability names. How the later checks reach the network
+is open: `web=`, or dedicated tools (see [Crossref](#crossref)).
+
+The tree follows the harness's rules for a hierarchy:
+
+- each skill's `requires` names exactly the skills its prose calls with the
+  `Skill` tool, and validation refuses a mismatch;
+- a production checklist has one entry point, `do-ref-checklist`, and every
+  pinned skill is reached from it;
+- every version of a skill keeps the same `requires`.
+
+### Where the skills live
+
+In mmQC, under `soda_mmqc/data/checklist/ref-checklist/`: a folder per
+skill, with `vN/SKILL.md` per version and the contracts above the versions,
+plus the checklist's `version-manifest.yaml` (one pinned version per skill)
+and `model-defaults.yaml`. The benchmark reads them from there. For each
+example, `assemble_runtime`
+([runtime.py](../mmqc_harness/src/mmqc_harness/runtime.py)) builds a sealed
+runtime holding the entry skill, every skill its prose reaches (one version
+each), and the example's content. The benchmark never reads Langfuse.
+
+**Langfuse when ref-checklist becomes production, not before.** Langfuse is
+the line between research and production. CI publishes only the checklists
+listed under `"skills"` in
+[production.json](../soda_mmqc/data/production_prompts/production.json)
+(today `fig-checklist`), from `master`, labelled `production`, and
+soda-curation pulls them with `mmqc-skills pull`. Publishing earlier gives
+the benchmark nothing, and it would put unvalidated skills where
+soda-curation reads. Meanwhile the folder is built to the production rules
+from the start, and
+`.github/scripts/publish_langfuse_skills.py --dry-run` (no credentials
+needed) is the check that it could be published.
 
 Notes:
 
@@ -409,7 +354,232 @@ Notes:
   are read separately as gold and do not reach the model (see
   [Base documents](#base-documents)).
 
+## Where the code lives
+
+**Decided (2026-12-11): the data processing production runs lives in
+`mmqc_utils`.** soda-curation installs `mmqc-utils` and never `soda_mmqc`,
+so code there runs unchanged in both places. Code only the benchmark needs
+stays in `soda_mmqc`.
+
+| Piece | Where | Why there |
+|---|---|---|
+| PDF to text | `mmqc_utils`, exists (`document_to_html`) | production sends the same text |
+| `normalize_reference()` | `mmqc_utils`, new | gold, arms and production normalise alike |
+| GROBID client: PDF in, TEI out; parameters pinned; server URL from `GROBID_URL`; `/api/version` recorded with each result | `mmqc_utils`, new | soda-curation calls GROBID with the same settings |
+| TEI to reference strings (the `raw_reference` notes) | `mmqc_utils`, new | the GROBID arm now, production if GROBID is chosen |
+| `PdfExample`, `TeiXmlExample` | `soda_mmqc/core/examples.py` | benchmark only |
+| gold builder: VerifiCite's answer keys to `expected_output.json` | `soda_mmqc`, a script | benchmark only |
+| GROBID arm: PDF to predictions in the run layout | `soda_mmqc`, a script | benchmark only |
+| skills and contracts | `soda_mmqc/data/checklist/ref-checklist/` | published to Langfuse later |
+
+For GROBID and TEI, this revises decision 7 of
+[harness-production-integration.md](harness-production-integration.md)
+(2026-10-24), which kept `mmqc_utils` to conversion utilities. `mmqc_utils`
+has its own maintainer, who has to agree. The client posts a file over HTTP.
+The standard library's `urllib` can do that with a hand-built multipart
+body. `requests` or `httpx` would be a new dependency, put behind an
+optional extra (`mmqc-utils[grobid]`) if used. That choice is made in M2.
+
+## GROBID: one service, the same in mmQC and soda-curation
+
+GROBID is a server, not a library. If the GROBID arm is chosen, soda-curation
+runs the same service with the same settings as the benchmark; otherwise the
+benchmark does not describe production. Whether soda-curation can carry that
+is part of deciding whether GROBID is viable.
+
+**Settings, pinned in `mmqc_utils`:**
+
+| Setting | Value | Note |
+|---|---|---|
+| Image | `lfoppiano/grobid:0.8.2` | VerifiCite's; its numbers were measured with it |
+| Endpoint | `/api/processFulltextDocument` | the whole PDF; the reference list is GROBID's `listBibl` |
+| `includeRawCitations` | `1` | each entry's printed text, `note[@type="raw_reference"]` |
+| `consolidateHeader`, `consolidateCitations` | `0`, `0` | GROBID calls no Crossref (decided 2026-12-11; VerifiCite sets `consolidateHeader=1`) |
+| Server URL | from `GROBID_URL` | VerifiCite hard-codes `localhost:8070` |
+
+Each result is stored with GROBID's version (from `/api/version`), the
+parameters and the PDF's SHA-256, so a TEI says how it was made.
+
+**In mmQC:** a compose file runs the service for development and for
+making the stored TEI. Tests use a recorded TEI and no server.
+
+**In soda-curation:** a compose service with the same image, and an
+`mmqc-utils` release that has the client. soda-curation pins 0.3.3 today,
+while `mmqc-harness` already needs 0.3.5 or later. To weigh before
+production:
+
+- the service's memory and CPU, and the time per PDF (VerifiCite allows
+  300 s);
+- one more service to deploy and watch;
+- no data leaves our machines. GROBID is self-hosted, unlike an agent with
+  web access, and that matters for confidential submissions.
+
+## Data and gold
+
+**The first set: 10 papers from VerifiCite.** VerifiCite's gold for
+extraction is the reference list each publisher deposited at Crossref. For
+these 10 papers every entry is deposited as printed text (Crossref's
+`unstructured`), and that text is trusted as gold (checked 2026-12-11):
+
+| VerifiCite id | DOI | Journal | Entries | Citation style |
+|---|---|---|---|---|
+| emboj-01 | 10.1038/s44318-026-00966-y | EMBO J | 52 | author-year |
+| emboj-02 | 10.1038/s44318-026-00933-7 | EMBO J | 57 | author-year |
+| embor-01 | 10.1038/s44319-025-00580-9 | EMBO Rep | 102 | author-year |
+| embor-02 | 10.1038/s44319-025-00593-4 | EMBO Rep | 106 | author-year |
+| emm-01 | 10.1038/s44321-026-00553-y | EMBO Mol Med | 70 | author-year |
+| emm-02 | 10.1038/s44321-024-00152-9 | EMBO Mol Med | 118 | author-year |
+| msb-01 | 10.1038/s44320-026-00247-0 | Mol Syst Biol | 144 | author-year |
+| msb-02 | 10.1038/s44320-026-00243-4 | Mol Syst Biol | 55 | author-year |
+| nature-01 | 10.1038/s41586-026-11230-y | Nature | 127 | numeric, superscript |
+| nature-02 | 10.1038/s41586-026-11272-2 | Nature | 69 | numeric, superscript |
+
+That is 900 entries, counted by hand in VerifiCite's manifest. The other 39
+VerifiCite papers were deposited as fields or DOIs only, without the printed
+text. Their gold needs manual work and comes later.
+
+**Layout:** the example contract every check uses.
+
+```text
+soda_mmqc/data/examples/10.1038_s44320-026-00243-4/
+  content/s44320-026-00243-4.pdf                  what the arms read
+  checks/do-ref-checklist/expected_output.json    the gold
+```
+
+- The folder is named by the DOI with `/` as `_`, like
+  `10.1038_s44318-024-00316-w`.
+- Gold sits under `checks/<check>/`. The meeting notes said
+  `<ID>/do-ref-checklist/`, but the code reads `checks/`
+  ([examples.py](../soda_mmqc/core/examples.py)).
+- `do-ref-checklist`'s `benchmark.json` lists the folders.
+- Where the stored TEI goes is settled with the classes
+  ([above](#one-pdf-in-two-arms)).
+
+**Gold is generated, not typed.** A script:
+
+1. reads VerifiCite's `benchmark/answer_keys/<id>.json`;
+2. keeps each entry's printed text, in order;
+3. applies `normalize_reference()`;
+4. writes `expected_output.json`, recording beside it where the gold came
+   from (VerifiCite's commit, the date the deposit was fetched, its entry
+   count).
+
+Its test checks that the count matches VerifiCite's hand count, and that
+scoring the gold against itself gives 1.0.
+
+**The deposit is not the PDF.** What the publisher sent Crossref can differ
+slightly from what it printed (italics lost, DOIs added). Normalisation and
+fuzzy matching absorb that; the first paper shows how much.
+
+**Order.** msb-02 first, end to end: 55 entries, 9.7 MB PDF, author-year,
+two columns. Then the other 9.
+
+**Before a PDF is committed**, its licence must allow it. Mol Syst Biol and
+EMBO Mol Med are fully open access. EMBO J, EMBO Rep and Nature are checked
+paper by paper. The repository has no Git LFS, and the PDFs are 5–16 MB
+each. A paper whose licence does not allow it stays out until that is
+settled.
+
+## Providers and determinism
+
+The meeting noted that Anthropic models give less consistent answers than
+GPT models when they work through skills. The harness runs both:
+`run_session(provider=...)` takes `openai` (the default) or `claude-sdk`,
+and both constrain the answer to the check's schema (since 2026-11-26, see
+[openai-agentic-structured-output.md](openai-agentic-structured-output.md)).
+`fig-checklist` uses `gpt-5-mini` and `claude-sonnet-5-5`.
+
+- **Extraction needs no network, so it runs on both providers.** Three
+  replicates per agent arm measure how much the answer varies from run to
+  run. That spread is reported as a result, next to recall and precision,
+  not averaged away.
+- **Verification with web access is Claude-only today:** `run_session`
+  refuses `web=` on any other provider. At that step the options are to
+  extend `web=` to OpenAI's hosted web search, to give both providers the
+  same dedicated tools (a PubMed MCP server, Crossref tools), or to accept
+  Claude for that check.
+- **The GROBID arm is code.** With the same GROBID version and parameters it
+  gives the same answer, so it runs once.
+
+## Crossref
+
+The meeting asked whether Crossref is needed, and what it would take.
+
+**Off for now (decided 2026-12-11).** Step 1 reaches no outside service.
+GROBID runs with all consolidation off, so it never calls Crossref, and
+extraction needs no lookup.
+
+**Crossref, or PubMed / PMC alone, is decided at the verification step.**
+VerifiCite's code checks each entry against Crossref, arXiv and Europe PMC.
+The agent arm that tests it (see [Order of work](#order-of-work)) needs
+sources it can compare with. What each option takes:
+
+| Option | For | What it takes |
+|---|---|---|
+| VerifiCite's lookups, ported | the code arm | Crossref's REST API needs no key. Its polite pool asks for a contact address, which VerifiCite reads from an environment variable. Pacing and retries are already written |
+| `web=` | the agent arm | nothing to build: `WebFetch` read `api.crossref.org` in the 2026-11-30 live check, and `web=` already grants Anthropic's PubMed MCP server. Two limits: `WebFetch` returns a second model's reading of the page, not the page, and nothing is recorded for replay |
+| dedicated tools | the agent arm | a PubMed MCP server, or Crossref tools of our own, added to the servers a caller can grant (`AGENTIC_MCP_SERVERS`). More work; in return, exact records that can be recorded and replayed |
+
+PubMed covers biomedical journals, but not every reference a paper cites
+(books, preprints, software, other fields). How many of the 10 papers'
+references it misses is the measurement that settles whether Crossref is
+needed.
+
+## Building plan
+
+Each milestone gets its own plan before work starts.
+
+| Milestone | Work | Done when |
+|---|---|---|
+| M1. First paper | contracts of `ref-checklist/do-ref-checklist` (`schema.json`, `eval-manifest.json`, `benchmark.json`); msb-02's example folder, PDF and gold; the gold builder and its test | the gold validates against the schema, and scoring it against itself gives 1.0 |
+| M2. `mmqc_utils` | `normalize_reference()`, the GROBID client, TEI to `raw_reference` strings; tests on a recorded TEI, no server; a compose file for GROBID 0.8.2; agreed with the `mmqc_utils` maintainer | tests pass |
+| M3. GROBID arm | a script: PDF to predictions in the run layout | `mmqc score` scores msb-02 |
+| M4. Agentic arm | `PdfExample` and `TeiXmlExample`; `do-ref-checklist` and `list-reference-entries` v1; `version-manifest.yaml` and `model-defaults.yaml`; msb-02 on both providers | scored; `publish_langfuse_skills.py --dry-run` passes for ref-checklist |
+| M5. The other 9 papers | gold, PDFs (licences permitting), all arms | scored |
+| M6. Experiment | preregistered in [experiments/](experiments/README.md): GROBID against the agent on the 10 papers, both providers, replicates | the report |
+| M7. soda-curation, only if M6 confirms GROBID | the GROBID service and the same `mmqc_utils` build in soda-curation, on the same PDF | same output as the benchmark |
+| M8. Checks 2 and 3 | output and scoring defined; VerifiCite's code ported as the code arm; the agent arm with PubMed / Crossref | its own plan |
+
+## Decisions still open
+
+1. **`mmqc_utils`:** its maintainer agrees to GROBID and TEI code there,
+   which revises decision 7 of
+   [harness-production-integration.md](harness-production-integration.md).
+   Needed by M2.
+2. **GROBID in soda-curation:** a service there and what it costs. Taken up
+   only once the experiment (M6) confirms GROBID is better (M7).
+3. **Normalisation:** start from VerifiCite's `normalize()`; change it only
+   if the first paper shows a need.
+4. **PDF licences** of the 10 papers, before each is committed.
+5. **An agent arm on the TEI** for extraction in step 1, or the TEI only
+   downstream.
+6. **Provider for verification with web:** extend `web=` to OpenAI, give
+   both providers dedicated tools, or Claude only.
+7. **Crossref or PubMed / PMC**, and `web=` or dedicated tools. At
+   verification.
+8. **Output and scoring of checks 2 and 3:** 1/0, possibly per field. At
+   step 2.
+9. **Langfuse:** when ref-checklist is published (recommended: when it
+   becomes production).
+
+Later, carried over from the 2026-10-20 draft:
+
+- schema shape once citations exist: `references[]` for checks 2, 3, 4
+  and 6 and a flat `citations[]` for 1, 5 and 7 (recommended), or nested;
+- citation function: scite stance, SOFT intent, SOFT content type, or a
+  combination, and which reading of "supporting";
+- self-citation as a field (recommended) or a check of its own;
+- scope against `doc-checklist`'s `reference-format-alphabetical` (leave it
+  there, recommended);
+- context fit: whether `partly` is needed beside yes and no;
+- editorial-office submissions: whether they may be used, sent to model and
+  lookup APIs, and stored in the repository.
+
 ## The checks in more detail
+
+Checks 2 and 3 come next (step 2 of the [order of work](#order-of-work)).
+The others come later. Their text below is the 2026-10-20 draft's,
+unchanged.
 
 ### 1. `citation-reference-linkage`
 
@@ -452,6 +622,39 @@ fabricated entry has no real counterpart for its title + author combination,
 and is often a **chimera** (real authors, plausible title, real journal,
 none of which belong together). `bibliographic-search` supplies the
 evidence, and the skill reports `likely_fabricated`.
+
+#### What VerifiCite already does for checks 2 and 3
+
+VerifiCite is code. The agent arm with PubMed or Crossref access is tested
+against it.
+
+- **Lookups**, stopping at the first full match: the printed DOI at
+  Crossref; the arXiv ID; Crossref's bibliographic search on the printed
+  string; Crossref by title and first author; arXiv by title; Europe PMC by
+  title and author. Five candidates per search.
+- **Identity test:** the title agrees (contained in the entry, or similar at
+  0.9 or above on a squashed form), the first author agrees, and the year is
+  within one. Differences are listed by field and kind: title substituted
+  or word missing; first author, added or missing author, surname spelling;
+  year, journal, volume, pages, DOI.
+- **Results** (held-out, `benchmark/RESULTS.md`): on genuine references,
+  3.0% flagged red, 4.1% red or orange, and the right work identified for
+  98.1%. On Walters & Wilder's ChatGPT citations, 92.0% of those that should
+  be flagged were caught, with 10.7% false alarms. Fabricated books are
+  caught about 21% of the time, because no index covers books.
+- **Gold there is:** no human labels on the 49 papers. The real labels are
+  Walters & Wilder's 636 ChatGPT citations, coded by hand (fabricated, and
+  per field). Then 35 synthetic cases (14 controls, 14 altered,
+  7 fabricated). And a silver label on the papers: does the matched DOI
+  equal the deposited one (same work 2,904; other work 23; not matched 35;
+  no DOI in the deposit 321).
+
+**Output and scoring are this benchmark's own, defined at that step.**
+VerifiCite's verdicts and the draft's grades above are not adopted. The
+direction is a 1/0 answer, possibly one per field (does the entry resolve;
+do its title, authors and year agree with the record), so that the code arm
+and the agent arm are scored alike with the scorer's binary metrics. It is
+settled when step 2 starts.
 
 ### 4. `reference-retraction-status`
 
@@ -642,7 +845,230 @@ would need full text. It is not in v1.
 Each row is judged on its own. The check assumes no pattern in how
 out-of-context citations are distributed across a document.
 
+## Parked from the 2026-10-20 draft
+
+Kept for when it is needed. None of it is part of the current plan.
+
+- [Harness extension: tools in the session](#harness-extension-tools-in-the-session):
+  superseded for now by `web=`.
+- [Curated set: building it by spiking](#curated-set-building-it-by-spiking):
+  the first gold is VerifiCite's.
+- [Evaluation contracts](#evaluation-contracts): the draft's contracts for
+  the later checks.
+- [Appendix: the JATS route](#appendix-the-jats-route).
+
+Citation function (with scite) and context fit stay in
+[The checks in more detail](#the-checks-in-more-detail), as later checks.
+
+## Harness extension: tools in the session
+
+**Parked (2026-12-11).** Superseded for now by `web=`
+([harness-web-access.md](harness-web-access.md)), which grants Claude
+Code's `WebSearch` and `WebFetch` and Anthropic's PubMed MCP server, and
+reverses the 2026-10-21 "no built-in `WebFetch`" below. Dedicated tools and
+record and replay may come back at the verification step (see
+[Crossref](#crossref)).
+
+Checks 3, 4, 6 and 7 depend on the outside world: what a DOI resolves to,
+whether a work has been retracted, what Crossref or PubMed calls it, what
+its abstract says. Today a session has exactly one tool, `Skill`, and no
+network ([CLAUDE.md](../mmqc_harness/src/mmqc_harness/CLAUDE.md)). The
+reference checklist needs that changed.
+
+**Decided (2026-10-21): network access goes only through specific tools we
+control. No built-in `WebFetch`.** `WebFetch` is not a plain fetch: it
+converts the page and has a separate small model answer a prompt about it,
+so what the session sees would depend on a second, unpinned model. It cannot
+be recorded and replayed at our layer, and the OpenAI side has no
+equivalent. Even fetching an arbitrary URL is our own `fetch-url` tool. The
+registry below is built so that `WebFetch` can be granted later as one more
+capability name, if it turns out to be needed.
+
+### What the harness does today
+
+- [runtime.py](../mmqc_harness/src/mmqc_harness/runtime.py) builds the session options:
+  `tools` is `AGENTIC_BASE_TOOLS`, `allowed_tools` is
+  `AGENTIC_ALLOWED_TOOL_NAMES`, `permission_mode` is `dontAsk`, so an
+  unlisted tool is absent rather than merely denied.
+- [pinning.py](../mmqc_harness/src/mmqc_harness/pinning.py) refuses any
+  `model-defaults.yaml` that touches `allowed_tools`, `disallowed_tools`,
+  `permission_mode`, `setting_sources`, `skills` or `cwd`. This is
+  deliberate: "the containment boundary is a property of the runtime rather
+  than of a checklist".
+- The OpenAI driver (`openai_driver.py`, deleted 2026-11-26; now
+  [openai_session.py](../mmqc_harness/src/mmqc_harness/openai_session.py))
+  hand-builds a single `Skill` function schema and runs its own loop on
+  Chat Completions. It was a stopgap from when the project had only an
+  OpenAI key.
+- The PostToolUse trace records `Skill` calls only.
+
+### Proposal: a leaf contract requests named capabilities, the runtime grants them
+
+Add a provider-neutral `model-config.yaml` to the check contracts, next to
+`schema.json`, `eval-manifest.json` and `benchmark.json` (above the version
+directories, so two versions of a check are compared under the same
+capabilities):
+
+```yaml
+# ref-checklist/reference-identity-match/model-config.yaml
+tools:
+  - fetch-url
+  - doi-resolve
+  - bibliographic-search
+  - compare-metadata
+```
+
+The containment principle is kept by making the contract name
+**capabilities** from an mmQC-owned registry, never raw tool rules:
+
+1. **Registry, owned by the runtime.** Each capability name maps to one
+   plain Python function, with an input/output schema and a `network:
+   yes/no` flag. No shell, no file tools, no generic `run_script`. This
+   matches the conversion plan's `needs.mcps`/`needs.scripts` ("named
+   semantic operations with typed inputs"). How a function reaches the
+   model is the job of a thin adapter per driver (see
+   [Implementation](#implementation-one-registry-thin-adapters)). The
+   contract never says whether a tool is MCP.
+2. **Union over the closure.** A session assembled for `do-ref-checklist`
+   holds the union of the capabilities its reachable checks request. A check
+   run on its own holds only its own. The union is computed at assembly and
+   written into the SkillSet record, so the digest covers it.
+3. **The pinning guard stays.** `model-defaults.yaml` still cannot set
+   tools. The new file is read by the runtime, which validates every name
+   against the registry and refuses unknown ones. The boundary is still in
+   the runtime: the checklist chooses from a menu and cannot write to it.
+4. **Trace every tool call**, not only `Skill`: name, input, and a digest of
+   the response. "What the model saw" is no longer just the request, so it
+   has to be recorded.
+5. **Cache key** gains the capability set and the replay-store version (see
+   below).
+
+`fig-checklist` is unaffected: its checks request no tools, so its sessions
+keep exactly today's profile. Making the tool set explicitly empty for those
+checks would be a cheap regression test.
+
+### Tools for this checklist (draft)
+
+Split each lookup into deterministic **retrieval** (a tool) and **judgement**
+(the skill, scored). Retrieval is ordinary engineering, unit-tested like
+code. Judgement is what the benchmark measures.
+
+| Capability | Network | Input → output | Serves |
+|---|---|---|---|
+| `doi-resolve` | yes | DOIs (batch) → Crossref/DataCite record, HTTP status, landing URL | 2, 3, 6 |
+| `bibliographic-search` | yes | title/authors/year → top-k candidates (Crossref, PubMed, OpenAlex) | 3 when no DOI |
+| `retraction-status` | yes | DOIs (batch) → retraction / EoC / correction, with date and notice DOI | 4 |
+| `compare-metadata` | no | entry as written + record → per-field similarity (normalised title, author-list alignment, year, venue, pages) | 3 |
+| `fetch-abstract` | yes | DOIs/PMIDs (batch) → abstract, MeSH where available | 7 |
+| `fetch-url` | yes | URL → status, final URL after redirects, title, cleaned text (truncated) | 3 for URL-only entries, data and software links |
+
+Sources these functions would wrap:
+
+- **DOI → metadata:** Crossref REST (`/works/{doi}`), doi.org content
+  negotiation for DataCite DOIs (datasets, Zenodo, figshare).
+- **No DOI:** Crossref bibliographic query, PubMed citation matcher, OpenAlex
+  title search. The `pubmed` and `openalex` MCP servers in this environment
+  cover the last two for prototyping.
+- **Retractions, corrections, expressions of concern:** the Retraction Watch
+  database (open through Crossref since 2023), Crossref `update-to`
+  relations, PubMed publication type *Retracted Publication*, OpenAlex
+  `is_retracted`. Use them together, because each misses cases the others
+  catch.
+- **Type:** Crossref `type`, PubMed publication types (which, unlike Crossref,
+  mark *Review*), OpenAlex `type`. Preprint ↔ published version from
+  Crossref `is-preprint-of` / `has-preprint`.
+- **Abstract:** PubMed, Europe PMC, Crossref when deposited.
+
+**Batch inputs matter.** A manuscript has 50–120 references. One tool call
+per reference per lookup would take hundreds of turns against today's
+ceiling of 40 (`model-defaults.yaml`). Batch operations keep the turn count
+roughly constant in the number of references, and the ceiling becomes a
+per-checklist setting.
+
+`compare-metadata` is the mechanical comparison: normalised string
+similarity, author-list alignment. It gives the skill evidence, not a
+verdict. The skill decides whether "Li J" vs "Lee J" is a typo, whether a
+missing subtitle matters, whether a consortium author is consistent.
+
+### Implementation: one registry, thin adapters
+
+Whether a tool is "direct Python" or "MCP" is not a choice the contract
+makes, and on the main path it is barely a choice at all:
+
+- **`claude-sdk`:** the Agent SDK (0.2.165 installed) provides `@tool` and
+  `create_sdk_mcp_server`. Plain Python functions are served as an MCP
+  server **in our own process**, with no subprocess and no stdio. The model
+  sees `mcp__mmqc__doi_resolve`, and `allowed_tools` lists that name. On
+  this path a Python tool *is* an in-process MCP tool.
+- **OpenAI driver:** no MCP layer. A capability is one more function schema
+  whose handler calls the same Python function.
+- **Optional, later:** a stdio MCP server over the same registry, to use
+  the tools from Claude Code or another host outside the harness.
+
+```text
+model-config.yaml        names: doi-resolve, compare-metadata, fetch-url …
+        │
+registry (runtime)       name → Python function + input/output schema + network: yes/no
+        │                record/replay wraps every network: yes function here
+        ├── claude-sdk   create_sdk_mcp_server(subset)   → mcp__mmqc__doi_resolve
+        ├── openai       function schemas, dispatched by the driver (deferred)
+        └── (optional)   stdio MCP server, same registry, for use outside the harness
+```
+
+In-process is preferred over a separate local MCP server. Replay,
+compact projections and the tool trace all wrap one function call. There
+is no server lifecycle to manage across 38 concurrent sessions. Unit tests
+call the function directly.
+
+### Reproducibility: record and replay
+
+Live lookups break the benchmark in two ways. Gold drifts when a paper is
+retracted after curation or a DOI starts resolving. Reruns diverge when an
+API answers differently. Proposal:
+
+- **Record mode** (production, and curation): tool calls go live, and every
+  request/response pair is stored in a replay store keyed by
+  `(capability, normalised request)`.
+- **Replay mode** (benchmark runs): tool calls are served from the store
+  captured at curation. A request missing from the store returns a
+  recorded-miss error rather than going live, and the trace counts these.
+  Many misses means the skill asks questions the curation did not anticipate.
+  That is worth knowing, but it must not be silently answered by today's
+  web.
+- `fetch-url` replays too. Pages are stored as fetched.
+- Only `network: yes` functions are recorded and replayed. A pure function
+  like `compare-metadata` is deterministic and is simply called.
+
+Replay also solves rate limits: at concurrency 38, live Crossref traffic
+from 38 sessions × ~80 references needs the polite pool and backoff. In
+replay mode it needs nothing.
+
+### Other consequences to plan for
+
+- **Drivers: the OpenAI arm is deferred (decided 2026-10-21).** Build and
+  run on `claude-sdk` only. Keep the registry provider-neutral, so that
+  another provider needs only an adapter. When the OpenAI arm resumes, the
+  likely path is to replace the hand-written Chat Completions loop with
+  OpenAI's Agents SDK (`openai-agents`, not installed today), rather than
+  extend the loop. That SDK should cover function tools from Python
+  functions, MCP servers, structured output (which would also close
+  [openai-agentic-structured-output.md](openai-agentic-structured-output.md))
+  and run hooks for tracing. `Skill` would stay a function tool returning
+  the skill's body, as it is in today's driver. This is from memory of the
+  SDK, and needs checking against its docs when the work resumes.
+- **Untrusted content.** Fetched pages are third-party text inside a scored
+  session. They can carry instructions. The skill prose should say that
+  fetched content is evidence, never instruction, and the replay store makes
+  any incident reproducible.
+- **Session length.** Tool results are large: a page, a Crossref record per
+  reference. Returning compact projections (the fields the skill needs, not
+  the raw JSON) is the tool's job.
+
 ## Curated set: building it by spiking
+
+**Parked (2026-12-11).** The first gold comes from VerifiCite
+([Data and gold](#data-and-gold)). Spiking real `.docx` submissions may
+return as a way to inject errors.
 
 There is no gold set. The proposal is to generate most of it: start from
 real submissions, establish their clean gold once, insert known errors with
@@ -820,6 +1246,11 @@ recognising its own style.
 
 ## Evaluation contracts
 
+**Parked (2026-12-11).** The draft's contracts for checks 1–7
+(`model-config.yaml`, `example_class: word`). Step 1's contracts are in
+[Output of `do-ref-checklist`](#output-of-do-ref-checklist-and-normalisation);
+each later check defines its own when it comes.
+
 Each check owns `schema.json`, `eval-manifest.json`, `benchmark.json` and
 now `model-config.yaml`. `do-ref-checklist` owns a contract derived from
 the checks' own, as `do-fig-checklist-cm`'s is
@@ -856,77 +1287,6 @@ A sketch of one check's output, `reference-identity-match`:
   }]
 }
 ```
-
-## Plan
-
-1. **Decisions** below, with a human, in particular the citation-function
-   taxonomy, the schema shape and the capability names.
-2. **Harness extension.** Capability registry, `model-config.yaml` loading
-   and validation, union over the closure, tool tracing, record/replay, on
-   `claude-sdk`. Tests that `fig-checklist` sessions keep today's profile
-   and that an unknown capability is refused.
-3. **Tool functions.** `doi-resolve`, `bibliographic-search`,
-   `retraction-status`, `compare-metadata`, `fetch-abstract`,
-   `fetch-url`, as plain Python functions served in-process on `claude-sdk`,
-   batch inputs, compact outputs. Unit tests on known DOIs, retracted papers,
-   DataCite DOIs and fabricated DOIs.
-4. **Base documents.** A field parser for EndNote (readable and
-   base64 `fldData`), Zotero and Mendeley, tested on the 11 documents that
-   have fields. Clean gold for the 15, with one human pass. Confirm that
-   field instructions never reach `document_to_html` output. In parallel,
-   settle the use of further editorial-office submissions.
-5. **Agent spiker and verifier.** Operators for checks 1–4 and 6 first,
-   because their labels are exact, then context-fit insertion with tiers.
-   The text-diff verifier first, with tests: a no-op spike reproduces the
-   clean gold, and an undeclared change is rejected. Replay stores recorded
-   at spiking.
-6. **Checks in isolation.** One check at a time on whole documents, against
-   code baselines where one exists (1, 2, 4 status, 6). A check that does
-   not beat its baseline becomes code, or a tool. Layer S recall
-   (coverage) reported from the first run.
-7. **Gold for 5** from the scite citation graph on the published
-   documents, human-confirmed, and a human sample for 7,
-   in parallel with 5–6.
-8. **Integrated DAG.** `do-ref-checklist` on whole documents. Preregister
-   integrated against isolated runs as an experiment in
-   [experiments/](experiments/README.md), with dispatch and coverage as
-   endpoints from the start.
-9. **Unspiked sets.** Unspiked submissions, then preprint ↔ published
-   pairs as PDFs (needs the `pdf` class). Adjudicate what the checklist
-   flags and report precision there.
-
-## Decisions needed
-
-1. **Capabilities:** the contract file's name and shape
-   (`model-config.yaml` with `tools:`), the initial registry, and whether
-   capabilities sit with the contracts (shared by every version, as
-   proposed) or per version.
-2. **Replay:** replay-only for benchmark runs, with misses reported
-   (recommended), or fall through to live on a miss?
-3. **Schema shape:** `references[]` for 2/3/4/6 and a flat `citations[]` for
-   1/5/7 (recommended), or nested `references[].citations[]`?
-4. ~~**Alignment keys**~~ — agreed 2026-10-21: `first_author` + `year` for
-   references, `marker` + `sentence` for citations, fuzzy match. Venue left
-   out unless ties matter.
-5. **Citation function:** scite stance, SOFT intent, SOFT content type, or a
-   combination? Collapse SOFT for biology? Which reading of "supporting"?
-6. ~~**scite**~~ — decided 2026-10-21: scite annotates gold offline and is
-   never a tool at inference. Needs a partner token for the citation graph
-   (contact sales@scite.ai), and terms that allow storing the labels.
-7. **Self-citation:** a field computed with `compare-metadata` (recommended)
-   or a check?
-8. **Scope against `doc-checklist`:** `reference-format-alphabetical` checks
-   house style. Leave it there (recommended), or move it into
-   `ref-checklist`?
-9. **Context fit:** topical fit at passage and paper level from title,
-   abstract and subject terms (as reframed 2026-10-22). Claim verification
-   is out of v1. Is the `partly` value needed, or is yes/no enough?
-10. ~~**Base and format**~~ — decided 2026-10-21: real `.docx`
-    submissions, spiked in place by an agent, verified by text diff. JATS
-    set aside. A `pdf` class only if unspiked PDF sets are added later.
-11. **Supply:** may further editorial-office submissions be used, sent to
-    model and lookup APIs, and stored in the repo? How many, and from which
-    journals?
 
 ## Appendix: the JATS route
 
