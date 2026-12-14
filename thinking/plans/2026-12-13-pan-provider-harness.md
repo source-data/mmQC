@@ -878,6 +878,17 @@ a release dagskill can move to.
   soda-curation brief (provider choice, pinning a release, session time and
   tokens on `openai-sdk`, `AnswerFailure`, PubMed not used by
   `fig-checklist`).
+- **Step 4, the dagskill note (2026-12-14):**
+  `mmqc_harness/docs/dagskill-upgrade.md`, from dagskill's code at
+  `83cd18c98` (read only). Breaking for dagskill: `provider="openai"`
+  (also the key `stage_set` writes in `model-defaults.yaml`),
+  `session._claude_sdk_client` (now `session_client("claude-sdk")`), and
+  `web=("pubmed",)` meaning Anthropic's server (now `"pubmed-anthropic"`).
+  Still private, used by dagskill: `ToolAuditLog`, `make_pretooluse_hook`
+  (tests) and four `runtime.AGENTIC_*` constants (its dialogue runtime):
+  **whether to export these is a question for gate 6A.** Found:
+  dagskill's `web.pubmed_ids` reads the year from a `publication_date`
+  dict and would drop our server's string date.
   - **The smoke matrix: all six sessions** (three hosts, the smoke figure
     and the PubMed fixture), fresh, on the final code.
   - **Cost: tokens only** on `openai-sdk` and `google-sdk`. No price table

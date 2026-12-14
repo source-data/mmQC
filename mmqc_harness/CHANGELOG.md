@@ -47,7 +47,7 @@ All notable changes to this project will be documented here.
 - `effective_session_options` no longer logs `needs: [pubmed]` as refused ("refusing to widen it: pubmed") while the assembly grants it: a need granted at assembly (`layout.web`) counts as granted; a need nothing grants is still logged.
 
 ### Documentation
-- The guide, the README and its overview figure describe the three hosts: each host's tools, how it refuses a call, where it runs, the PubMed grant and default orientation, the audit's keys, and measured session times. `docs/skill-invocation.md` covers how a skill reaches the model on `openai-sdk` and `google-sdk`; our removed loop's section is kept as the `openai-sdk` host's (its tool and delivery are unchanged). The soda-curation integration brief is brought up to date.
+- The guide, the README and its overview figure describe the three hosts: each host's tools, how it refuses a call, where it runs, the PubMed grant and default orientation, the audit's keys, and measured session times. `docs/skill-invocation.md` covers how a skill reaches the model on `openai-sdk` and `google-sdk`; our removed loop's section is kept as the `openai-sdk` host's (its tool and delivery are unchanged). The soda-curation integration brief is brought up to date. `docs/dagskill-upgrade.md`: what a caller pinned to 0.1.0 changes (the provider rename, the Claude client's public name, `"pubmed-anthropic"`), what is still private, and what switching PubMed servers changes for an experiment.
 
 ## [0.1.0] - 2026-12-13
 
