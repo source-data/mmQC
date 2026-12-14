@@ -20,7 +20,7 @@ Today soda-curation runs figure QC as eleven independent model calls per figure,
 pip install "mmqc-harness[langfuse,openai-sdk]"   # mmqc-utils, the OpenAI Agents SDK
 ```
 
-- **Dependency versions.** `mmqc-harness` needs `mmqc-utils>=0.3.5`; soda-curation locks 0.3.3, so update the lock. Pin `mmqc-harness` itself to a release (0.2.0, tag `mmqc-harness-v0.2.0`, at the time of writing), and move to a new one when mmQC says it is benchmarked: each release pins its agent SDKs exactly, and a new SDK can change answers.
+- **Dependency versions.** `mmqc-harness` needs `mmqc-utils>=0.3.5`; soda-curation locks 0.3.3, so update the lock. Pin `mmqc-harness` itself to a release (0.2.1, tag `mmqc-harness-v0.2.1`, at the time of writing), and move to a new one when mmQC says it is benchmarked: each release pins its agent SDKs exactly, and a new SDK can change answers.
 - **The provider.** This brief uses `openai-sdk` (the OpenAI Agents SDK). The same checklist runs on `google-sdk` (Gemini through Google's ADK: the `google-sdk` extra, `GEMINI_API_KEY`) or `claude-sdk` (the `claude` extra, `ANTHROPIC_API_KEY`) by changing `provider=` in the two calls of section 4; the checklist's `model-defaults.yaml` names a model for each. Every call names its provider: there is no default.
 - **Docker** (`Dockerfile.cpu`, `python:3.12-slim-bookworm`):
   - **No bundled CLI.** The `openai-sdk` provider calls the API directly; run the example in section 4 with a real key. Only `provider="claude-sdk"` (the `claude` extra) needs the Claude Code CLI the Agent SDK bundles.

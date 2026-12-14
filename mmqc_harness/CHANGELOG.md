@@ -4,6 +4,10 @@ All notable changes to this project will be documented here.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-14
+
+A fix for sessions started on several threads at once. Tagged `mmqc-harness-v0.2.1`. No change to what a session sends, so 0.2.0's answers and cache keys stand.
+
 ### Fixed
 - **Sessions started on several threads at once failed to import their SDK** (reported by dagskill: two of four `claude-sdk` sessions failed with `cannot import name 'Server' from partially initialized module 'mcp.server'`). The SDKs are imported lazily, when a session starts. The MCP SDK's modules import one another in a cycle, so two threads importing it together deadlock or get a partly initialised module. Every SDK import a session makes now goes through one lock, `mmqc_harness.hosts.import_sdk`: the host's SDK (`load_sdk()` in each host, listing its modules in `SDK_MODULES`) and the PubMed server a session starts for itself. Nothing is imported earlier than before: the harness and `--mock` runs still import no SDK.
 - **An import error is no longer reported as a missing SDK.** The `claude-sdk` host said "needs the Claude Agent SDK" for any `ImportError`, including the one above. Each host now gives its install hint only when a package its extra provides is missing, and raises any other failure unchanged. The `openai-sdk` and `google-sdk` hosts and the PubMed server now give the hint too.

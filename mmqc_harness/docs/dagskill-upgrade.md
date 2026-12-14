@@ -1,6 +1,6 @@
 # Moving dagskill to the pan-provider harness
 
-*For dagskill's maintainers and its coding agent. mmQC, December 2026. dagskill pins mmQC `656e042` (`mmqc-harness[claude]`, branch `harness-web-access`). Tag `mmqc-harness-v0.1.0` (`ca94c9c28`) is that commit merged into `agentic` with one runner fix, and it stays available. Move to 0.2.0, tag `mmqc-harness-v0.2.0`.*
+*For dagskill's maintainers and its coding agent. mmQC, December 2026. dagskill pins mmQC `656e042` (`mmqc-harness[claude]`, branch `harness-web-access`). Tag `mmqc-harness-v0.1.0` (`ca94c9c28`) is that commit merged into `agentic` with one runner fix, and it stays available. Move to 0.2.1, tag `mmqc-harness-v0.2.1`: 0.2.0 with the fix for sessions started on several threads at once (dagskill's import-race note), after which `dagskill.run.import_host` is no longer needed.*
 
 The harness now runs a session on three hosts (Claude Code, the OpenAI Agents SDK, Google's ADK), has a PubMed server of its own, and names its public interface. dagskill's next experiments use this release; dagskill changes to fit it, not the other way round. This note lists what dagskill has to change, what is still private, what switching PubMed servers changes for an experiment, and what dagskill can now do.
 
@@ -58,6 +58,6 @@ dagskill also imports names outside the public interface (what the guide's refer
 
 ## 6. Suggested order
 
-1. Move the pin to the tag `mmqc-harness-v0.2.0`. Rename the provider, replace `_claude_sdk_client`, set the extras, write `"pubmed-anthropic"` where Anthropic's server is meant, and move off the private names (section 2). Run dagskill's tests.
+1. Move the pin to the tag `mmqc-harness-v0.2.1`. Rename the provider, replace `_claude_sdk_client`, set the extras, write `"pubmed-anthropic"` where Anthropic's server is meant, and move off the private names (section 2). Run dagskill's tests.
 2. Run one smoke session per host dagskill will use, as mmQC did (`docs/explorations/smoke-matrix.md`).
 3. Decide, experiment by experiment, whether to move to our PubMed server; a new arm is the place to start.
