@@ -558,9 +558,26 @@ Can start after Milestone 0, in parallel with 1 to 3.
   (`[TA]` with a wildcard, truncation and its four-letter minimum, dates as
   parameters of `search_articles` rather than `[PDAT]` in the query; every tag
   checked live against PubMed's translation) and renamed
-  `builtin-pubmed-search` (see Milestone 5). Its final text awaits Thomas's
-  approval.
-- **Open:** gate 4C (side by side with Anthropic's server).
+  `builtin-pubmed-search` (see Milestone 5). Approved by Thomas and
+  committed (2026-12-14).
+- **Gate 4C (2026-12-14):** eleven calls from dagskill's sessions, verbatim,
+  sent to both servers
+  ([`pubmed-side-by-side.md`](../../mmqc_harness/docs/explorations/pubmed-side-by-side.md),
+  with its script).
+  - **The same answers:** searches that rank few results, citations,
+    article records and full text.
+  - **Where the order differs, PubMed's own ranking is the cause:** six
+    identical relevance requests gave three orders.
+  - **Related articles:** Anthropic's server returns 100 raw links,
+    including later work. Ours returns 20 scored records within the limit.
+  - **Instructions to the model:** Anthropic's article records and full
+    text carry an "Important Legal Requirement" telling the model how to
+    cite. Ours carry none.
+  - **One fix:** numbers are now accepted where text is expected.
+    dagskill's sessions send a citation's `year` as a number, which our
+    server had rejected.
+  - **Possible improvement:** keep superscripts in abstracts, as
+    Anthropic's server does.
 
 ---
 

@@ -26,6 +26,8 @@ All notable changes to this project will be documented here.
   - **Records and cache.** Each call is recorded under the session, and responses are cached by request (`--offline` replays the cache).
   - **NCBI's terms.** A generic `tool` name; the key from `NCBI_API_KEY`, the contact email from `NCBI_EMAIL`, neither recorded. One rate limiter, retries with backoff.
   - **Tests:** offline on recorded responses; live against NCBI with `MMQC_PUBMED_LIVE=1` (`tests/test_pubmed_live.py`).
+  - **Inputs:** numbers are accepted where text is expected (a citation's `year`, PMIDs), as dagskill's sessions send them.
+  - **Skill:** `builtin-pubmed-search` v1, shipped beside the server.
   - **Not yet granted** to sessions.
 - The audit's session info keeps the init record's `source`: `"configured"` when a host reports what it set up because its SDK cannot report what the session got.
 - `mmqc_harness.hosts`; `docs/session-records.md`, what every host must yield.

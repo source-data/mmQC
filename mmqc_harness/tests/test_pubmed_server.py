@@ -383,3 +383,22 @@ def test_over_http_each_session_gets_its_limit_and_its_record(tmp_path):
     assert lines[0]["result"]["articles"][0]["pmid"] == EARLY
     assert "not a PMID" in lines[1]["error"] and lines[1]["requests"] == []
 
+
+
+def test_numbers_are_accepted_where_text_is_expected():
+    """dagskill's sessions sent a citation's year as a number; PMIDs come as numbers too."""
+    from mcp import Client
+
+    from fixtures.pubmed.record_fixtures import CITATIONS
+
+    numeric = [dict(c, year=int(c["year"]), volume=int(c["volume"])) for c in CITATIONS]
+
+    async def go():
+        async with Client(build_server(Settings(eutils=offline()))) as client:
+            cited = await client.call_tool("lookup_article_by_citation", {"citations": numeric})
+            records = await client.call_tool("get_article_metadata", {"pmids": [int(EARLY), int(LATE)]})
+            return cited, records
+
+    cited, records = asyncio.run(go())
+    assert not cited.is_error and cited.structured_content["results"][0]["pmid"] == EARLY
+    assert not records.is_error and [a["pmid"] for a in records.structured_content["articles"]] == [EARLY, LATE]

@@ -35,7 +35,7 @@ from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from . import tools
 from .dates import DateLimit, earlier
@@ -92,18 +92,28 @@ class Recorder:
                 f.write(line)
 
 
+def _as_text(value: Any) -> Any:
+    """A number where text is expected (a year, a page, a PMID), as text:
+    models send them both ways (dagskill's sessions sent `"year": 2017`)."""
+    return str(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else value
+
+
+#: Text that also accepts a number; the schema still says string.
+Text = Annotated[str, BeforeValidator(_as_text)]
+
+
 class Citation(BaseModel):
     """One citation, as in a reference list. Give what you have."""
 
-    journal: str | None = Field(None, description="Journal title or its abbreviation, e.g. 'Nat Commun'.")
-    year: str | None = Field(None, description="Publication year, e.g. '2017'.")
-    volume: str | None = Field(None, description="Volume.")
-    first_page: str | None = Field(None, description="First page, or the article number.")
-    author: str | None = Field(None, description="First author: last name and initials, e.g. 'Christopher MA'.")
-    key: str | None = Field(None, description="Your label for this citation, returned with its match.")
+    journal: Text | None = Field(None, description="Journal title or its abbreviation, e.g. 'Nat Commun'.")
+    year: Text | None = Field(None, description="Publication year, e.g. '2017'.")
+    volume: Text | None = Field(None, description="Volume.")
+    first_page: Text | None = Field(None, description="First page, or the article number.")
+    author: Text | None = Field(None, description="First author: last name and initials, e.g. 'Christopher MA'.")
+    key: Text | None = Field(None, description="Your label for this citation, returned with its match.")
 
 
-PMIDS = Annotated[list[str], Field(description="PubMed IDs, e.g. ['28993646'].")]
+PMIDS = Annotated[list[Text], Field(description="PubMed IDs, e.g. ['28993646'].")]
 
 
 def build_server(settings: Settings) -> MCPServer:
@@ -175,7 +185,7 @@ def build_server(settings: Settings) -> MCPServer:
 
     @server.tool(description="Convert between PMIDs, PMC IDs and DOIs.")
     async def convert_article_ids(
-        ids: Annotated[list[str], Field(description="IDs of one type, e.g. ['10.1038/s41467-017-00922-9'].")],
+        ids: Annotated[list[Text], Field(description="IDs of one type, e.g. ['10.1038/s41467-017-00922-9'].")],
         ctx: Context,
         id_type: Annotated[Literal["pmid", "pmcid", "doi"], Field(description="The type of the IDs given.")] = "pmid",
     ) -> dict[str, Any]:
@@ -192,7 +202,7 @@ def build_server(settings: Settings) -> MCPServer:
         "Full text from PubMed Central, for articles in its open-access subset: sections, figure captions and the "
         "licence. Other articles come back with available false."))
     async def get_full_text_article(
-        pmc_ids: Annotated[list[str], Field(description="PMC IDs, e.g. ['PMC5634471']; at most 10.")],
+        pmc_ids: Annotated[list[Text], Field(description="PMC IDs, e.g. ['PMC5634471']; at most 10.")],
         ctx: Context,
     ) -> dict[str, Any]:
         return await run(ctx, "get_full_text_article", {"pmc_ids": pmc_ids}, tools.get_full_text_article)
