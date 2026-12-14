@@ -163,8 +163,15 @@ AGENTIC_CLAUDE_TEMPLATE = Path(__file__).resolve().parent / "CLAUDE.md"
 DEFAULT_ORIENTATION_SOURCE = "default"
 
 
-def default_orientation(provider: Optional[str] = None) -> Tuple[Path, str]:
+def default_orientation(
+    provider: Optional[str] = None, *, pubmed: bool = False
+) -> Tuple[Path, str]:
     """The harness's default orientation for ``provider``, and its source.
+
+    ``pubmed`` picks the variant for a session granted our PubMed server and
+    nothing else on the network (``CLAUDE-pubmed.md``,
+    ``CLAUDE-google-sdk-pubmed.md``; Thomas, 2026-12-14): it names PubMed's
+    tools and the built-in skill.
 
     Each host's default names the tools that load a skill on it: `Skill` on
     ``claude-sdk``, ``openai`` and ``openai-sdk``, ADK's `load_skill` and
@@ -178,10 +185,13 @@ def default_orientation(provider: Optional[str] = None) -> Tuple[Path, str]:
         ValueError: If ``provider`` names no host.
     """
     if provider is None:
-        return AGENTIC_CLAUDE_TEMPLATE, DEFAULT_ORIENTATION_SOURCE
-    from mmqc_harness.hosts import get_host
+        path = AGENTIC_CLAUDE_TEMPLATE
+    else:
+        from mmqc_harness.hosts import get_host
 
-    path = AGENTIC_CLAUDE_TEMPLATE.parent / get_host(provider).orientation
+        path = AGENTIC_CLAUDE_TEMPLATE.parent / get_host(provider).orientation
+    if pubmed:
+        path = path.with_name(f"{path.stem}-pubmed{path.suffix}")
     if path == AGENTIC_CLAUDE_TEMPLATE:
         return path, DEFAULT_ORIENTATION_SOURCE
     return path, f"{DEFAULT_ORIENTATION_SOURCE}:{path.name}"
@@ -565,7 +575,7 @@ def _write_input_manifest(
 
 
 def _orientation_file(
-    orientation: Optional[Path], provider: Optional[str] = None
+    orientation: Optional[Path], provider: Optional[str] = None, *, pubmed: bool = False
 ) -> Tuple[Path, str]:
     """The file staged as `CLAUDE.md`, and how the audit names it.
 
@@ -574,7 +584,7 @@ def _orientation_file(
     `_assert_sealed` refuses links anyway -- better to say why up front.
     """
     if orientation is None:
-        return default_orientation(provider)
+        return default_orientation(provider, pubmed=pubmed)
     path = Path(orientation)
     if path.is_symlink():
         raise ValueError(f"The orientation file is a symbolic link: {path}")
@@ -702,8 +712,9 @@ def assemble_runtime(
             our PubMed server, on every host. A skill's ``needs: [pubmed]``
             grants it too. Granted together, our PubMed server wins over
             Anthropic's, which is dropped and recorded. Needs
-            ``orientation``: the default one tells the session it has a
-            single tool. On the layout, in the session options, the audit
+            ``orientation``, the default one telling the session it has a
+            single tool; except our PubMed server alone, which has a default
+            of its own (:func:`default_orientation` with ``pubmed``). On the layout, in the session options, the audit
             and the cache key.
         provider: The host the session will run on, which picks the default
             orientation. ``None`` gives the `Skill` wording; ``run_session``
@@ -728,7 +739,8 @@ def assemble_runtime(
             orientation is missing, not a regular file, or a symbolic link;
             or if ``provider`` names no host;
             or if the instruction is empty; or if ``web`` names an unknown
-            capability, or grants any with the default orientation; or if
+            capability, or grants any but our PubMed server alone with the
+            default orientation; or if
             ``date_limit`` is not a full date or comes without ``pubmed``.
     """
     checklist_dir = Path(checklist_dir)
@@ -768,7 +780,10 @@ def assemble_runtime(
     web, web_dropped = _network_grant(
         web, (need for skill in selected.values() for need in skill.needs)
     )
-    if web and orientation is None:
+    # Our PubMed server alone has a default orientation of its own; any
+    # other network grant needs the caller's.
+    pubmed_only = web == ("pubmed",)
+    if web and orientation is None and not pubmed_only:
         raise ValueError(
             "A network grant needs an orientation (web= "
             f"{', '.join(web)}): the default CLAUDE.md tells the "
@@ -790,7 +805,7 @@ def assemble_runtime(
             f"The content of {content.label} is not a directory: {input_dir}"
         )
     orientation_file, orientation_source = _orientation_file(
-        orientation, provider
+        orientation, provider, pubmed=pubmed_only
     )
     instruction_text, instruction_source = _instruction_text(instruction, check)
 

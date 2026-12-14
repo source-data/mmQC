@@ -823,6 +823,26 @@ a release dagskill can move to.
 
 **Automatic gate:** the suite in `mmqc_harness` and in mmQC.
 
+**Decisions:**
+
+- **Milestone 6 start (Thomas, 2026-12-14).**
+  - **PubMed in mmQC's runner: a harness default orientation.** When our
+    PubMed server is granted and no orientation is given, the harness uses
+    a PubMed variant of its default orientation (per host's skill tools)
+    instead of refusing. New benchmarked text: drafted, then reviewed by
+    Thomas before it ships.
+  - **Review of that orientation (Thomas, 2026-12-14): load the skill
+    unconditionally.** Step 1 of "How to work" is now "Start by loading the
+    `builtin-pubmed-search` skill", not "before your first PubMed call": a
+    session gets PubMed only when its check may need it, and a conditional
+    pre-step is the one models skipped. The once-per-session gate stays as
+    the backstop for callers' own orientations. Files:
+    `CLAUDE-pubmed.md`, `CLAUDE-google-sdk-pubmed.md`.
+  - **The smoke matrix: all six sessions** (three hosts, the smoke figure
+    and the PubMed fixture), fresh, on the final code.
+  - **Cost: tokens only** on `openai-sdk` and `google-sdk`. No price table
+    in the harness; dollars are computed outside it when needed.
+
 ---
 
 ## Risks

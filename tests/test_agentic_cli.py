@@ -4025,7 +4025,7 @@ class TestUnpinnedRunsDoNotOverwriteTheBaseline:
         seen = []
         real = run_session
 
-        async def fake_session(layout, *, versions, approver, options, client, provider):
+        async def fake_session(layout, *, versions, approver, options, client, provider, pubmed=None):
             seen.append(dict(versions))
             return await real(
                 layout,
@@ -4129,7 +4129,7 @@ class TestASessionNeedsNoFilesystem:
                 self.session_info = dict(info)
 
         async def fake_run_agent_session(
-            layout, *, versions, approver, options, client, provider
+            layout, *, versions, approver, options, client, provider, pubmed=None
         ):
             return _valid_prediction(), _Recorder(), _Audit()
 
@@ -4172,7 +4172,7 @@ class TestASessionNeedsNoFilesystem:
                 self.session_info = dict(info)
 
         async def fake_session(
-            layout, *, versions, approver, options, client, provider
+            layout, *, versions, approver, options, client, provider, pubmed=None
         ):
             seen["provider"] = provider
             return _valid_prediction(), _Recorder(), _Audit()
@@ -4440,7 +4440,7 @@ class TestEveryAxisIsADirectory:
         seen = []
         real = run_session
 
-        async def fake_session(layout, *, versions, approver, options, client, provider):
+        async def fake_session(layout, *, versions, approver, options, client, provider, pubmed=None):
             seen.append(dict(versions))
             return await real(
                 layout,
@@ -4648,7 +4648,7 @@ class TestAnInterruptedRunResumes:
         calls = []
         real = run_session
 
-        async def fake_session(layout, *, versions, approver, options, client, provider):
+        async def fake_session(layout, *, versions, approver, options, client, provider, pubmed=None):
             calls.append(layout.example)
             return await real(
                 layout, versions=versions, approver=approver, options=options,

@@ -521,7 +521,7 @@ async def run_session(
     # A default orientation names one host's skill tools: sent to another,
     # it would tell the model to call a tool it does not have.
     if layout.orientation_source.startswith(DEFAULT_ORIENTATION_SOURCE):
-        expected = default_orientation(provider)[1]
+        expected = default_orientation(provider, pubmed=layout.web == ("pubmed",))[1]
         if layout.orientation_source != expected:
             raise ValueError(
                 f"The runtime's default orientation ({layout.orientation_source}) "

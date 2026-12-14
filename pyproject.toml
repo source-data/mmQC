@@ -38,9 +38,9 @@ dependencies = [
     "pytest>=7.0.0",
     "openpyxl>=3.1.5",
     "mmqc-utils>=0.3.0",
-    # The agentic harness; it pins the Claude Agent SDK exactly (see
-    # mmqc_harness/pyproject.toml).
-    "mmqc-harness[claude]",
+    # The agentic harness, with its three runtimes and our PubMed server; it
+    # pins each SDK exactly (see mmqc_harness/pyproject.toml).
+    "mmqc-harness[claude,openai-sdk,google-sdk,pubmed-server]",
     "rapidfuzz>=3.0.0",
     "itables>=2.0.0",
 ]

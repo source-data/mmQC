@@ -398,3 +398,37 @@ def test_run_session_holds_the_first_call_and_the_audit_says_why(checklist, cont
                                           pubmed=FakePubMedServer(tmp_path)))
     assert decisions == ["deny", "allow"]
     assert "builtin-pubmed-search" in audit.entries[0]["reason"]
+
+
+# --- the PubMed default orientation ------------------------------------------------
+
+
+@pytest.mark.parametrize("provider, name, tool", [
+    (None, "CLAUDE-pubmed.md", "Skill"), ("claude-sdk", "CLAUDE-pubmed.md", "Skill"),
+    ("openai-sdk", "CLAUDE-pubmed.md", "Skill"), ("google-sdk", "CLAUDE-google-sdk-pubmed.md", "load_skill"),
+])
+def test_our_server_alone_gets_the_pubmed_default_orientation(checklist, content, tmp_path, provider, name, tool):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt", web=("pubmed",),
+                              provider=provider)
+    text = layout.orientation_path.read_text(encoding="utf-8")
+    assert layout.orientation_source == f"default:{name}"
+    assert "PubMed's tools" in text and "`builtin-pubmed-search`" in text and f"the `{tool}` tool" in text
+    assert "exactly one tool" not in text
+    # Loading the skill is the first step, whatever the check goes on to do.
+    first_step = text.split("## How to work")[1].split("\n2. ")[0]
+    assert "Start by loading the `builtin-pubmed-search` skill" in first_step and f"`{tool}`" in first_step
+
+
+def test_a_skill_s_needs_alone_gets_it_too(content, tmp_path):
+    layout = assemble_runtime(_needs_pubmed(tmp_path), "do-lit", content, root=tmp_path / "rt",
+                              provider="openai-sdk")
+    assert layout.orientation_source == "default:CLAUDE-pubmed.md"
+
+
+def test_the_pubmed_default_follows_the_host_at_run_time(checklist, content, tmp_path):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt", web=("pubmed",),
+                              provider="claude-sdk")
+    seen, client = _capture()
+    with pytest.raises(ValueError, match="provider='google-sdk'"):
+        asyncio.run(run_session(layout, client=client, provider="google-sdk", pubmed=FakePubMedServer(tmp_path)))
+    asyncio.run(run_session(layout, client=client, provider="openai-sdk", pubmed=FakePubMedServer(tmp_path)))

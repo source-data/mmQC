@@ -14,11 +14,13 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import shutil
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from soda_mmqc import logger
 from soda_mmqc.config import (
+    CACHE_DIR,
     AGENTIC_DEFAULT_MODEL,
     AGENTIC_SKILLSET_WARN_THRESHOLD,
     EVALUATION_DIR,
@@ -45,6 +47,7 @@ from mmqc_harness.session import (
     INTERMEDIATES_DIRNAME,
     runtime_session,
     PREDICTION_FILENAME,
+    PUBMED_RECORD_FILENAME,
     SKILL_SET_FILENAME,
     SKILL_TRACE_FILENAME,
     TOOL_AUDIT_FILENAME,
@@ -509,6 +512,7 @@ def run_check_live(
                             options=options,
                             client=client,
                             provider=provider,
+                            pubmed=pubmed.for_layout(layout),
                         )
                     )
                     # The file-production contract is gone with the write
@@ -546,6 +550,12 @@ def run_check_live(
                         predictions_dir / relative_source_path
                         / INTERMEDIATES_DIRNAME / TOOL_AUDIT_FILENAME,
                     )
+                    # Our PubMed server's record of the session's calls.
+                    _copy_sidecar(
+                        audit.path.parent / PUBMED_RECORD_FILENAME,
+                        predictions_dir / relative_source_path
+                        / INTERMEDIATES_DIRNAME / PUBMED_RECORD_FILENAME,
+                    )
                     entry["status"] = "ok"
                 except Exception as exc:
                     # The session's own record of what it did lives in the
@@ -574,6 +584,15 @@ def run_check_live(
         )
         raise RunAborted(entry.get("error", ""), done)
 
+    pubmed = _RunPubMed()
+    try:
+        return _run_units(units, run_one, concurrency, stop, skill_sets, root_dir)
+    finally:
+        pubmed.stop()
+
+
+def _run_units(units, run_one, concurrency, stop, skill_sets, root_dir):
+    """Run the sessions, one after another or in a pool, in report order."""
     report: List[Dict[str, Any]] = []
     if concurrency == 1:
         for unit in units:
@@ -634,7 +653,7 @@ def _keep_failed_session(layout, example_dir: Path, exc: Exception, *, concurren
     try:
         source = layout.artifacts_root / INTERMEDIATES_DIRNAME
         target = example_dir / INTERMEDIATES_DIRNAME
-        for name in (SKILL_TRACE_FILENAME, TOOL_AUDIT_FILENAME):
+        for name in (SKILL_TRACE_FILENAME, TOOL_AUDIT_FILENAME, PUBMED_RECORD_FILENAME):
             _copy_sidecar(source / name, target / name)
         audit_path = target / TOOL_AUDIT_FILENAME
         if audit_path.is_file():
@@ -654,6 +673,40 @@ def _keep_failed_session(layout, example_dir: Path, exc: Exception, *, concurren
                        ensure_ascii=False) + "\n", encoding="utf-8")
     except Exception as keep_error:  # noqa: BLE001
         logger.warning("could not keep the failed session's record: %s", keep_error)
+
+
+#: Where the run's PubMed server caches NCBI's answers, across runs.
+PUBMED_CACHE_DIR = CACHE_DIR / "pubmed"
+
+
+class _RunPubMed:
+    """One PubMed server for the whole run, started when the first session
+    granted PubMed needs it, shared by every worker, stopped at the end
+    (pan-provider plan, Milestone 6): NCBI's rate limit is per key, so 38
+    sessions must share one server's limiter, not start 38 of their own."""
+
+    def __init__(self, cache_dir: Path = PUBMED_CACHE_DIR):
+        self.cache_dir = cache_dir
+        self._server = None
+        self._lock = threading.Lock()
+
+    def for_layout(self, layout) -> Optional[Any]:
+        if "pubmed" not in getattr(layout, "web", ()):
+            return None
+        with self._lock:
+            if self._server is None:
+                from mmqc_harness.mcp_servers.pubmed import pubmed_server
+
+                self.cache_dir.mkdir(parents=True, exist_ok=True)
+                self._server = pubmed_server(cache_dir=self.cache_dir).start()
+                logger.info("PubMed server for this run at %s (cache %s)", self._server.url, self.cache_dir)
+            return self._server
+
+    def stop(self) -> None:
+        with self._lock:
+            if self._server is not None:
+                self._server.stop()
+                self._server = None
 
 
 def _copy_sidecar(source: Path, destination: Path) -> None:

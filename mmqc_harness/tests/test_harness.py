@@ -444,7 +444,7 @@ def test_an_unknown_network_capability_is_refused(checklist, content, orientatio
 
 def test_the_web_needs_an_orientation_of_the_callers(checklist, content, tmp_path):
     root = tmp_path / "rt"
-    for web in (True, ("pubmed",)):
+    for web in (True, ("pubmed-anthropic",), ("pubmed", "WebFetch")):
         with pytest.raises(ValueError, match="needs an orientation"):
             assemble_runtime(checklist, "do-toy", content, root=root, web=web)
         assert not root.exists()
