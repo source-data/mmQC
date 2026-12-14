@@ -487,6 +487,9 @@ class RuntimeLayout:
     #: The built-in skills staged with a granted server: name, source,
     #: version and SHA-256 of each.
     builtin_skills: Tuple[Dict[str, str], ...] = ()
+    #: Whether the first PubMed call made before the built-in skill is
+    #: loaded is refused with a reminder (once per session).
+    builtin_skill_first: bool = False
 
 
 
@@ -644,6 +647,7 @@ def assemble_runtime(
     provider: Optional[str] = None,
     date_limit: Optional[str] = None,
     server_skills: bool = True,
+    builtin_skill_first: bool = True,
 ) -> RuntimeLayout:
     """Assemble a sealed runtime directory for one example.
 
@@ -710,6 +714,11 @@ def assemble_runtime(
         server_skills: Stage the built-in skills of the granted servers
             (``builtin-pubmed-search`` with ``pubmed``) beside the
             checklist's. ``False`` leaves them out, recorded in the audit.
+        builtin_skill_first: With a built-in skill staged, refuse the
+            session's first PubMed call if the skill has not been loaded
+            yet, saying why; later calls run whether or not it is (Thomas,
+            2026-12-14: once per session, not every time). In the audit's
+            grant and the cache key.
 
     Raises:
         FileNotFoundError: If the checklist or the content's source
@@ -857,6 +866,7 @@ def assemble_runtime(
             web_dropped=web_dropped,
             date_limit=date_limit,
             builtin_skills=tuple(builtin_records),
+            builtin_skill_first=bool(builtin_skill_first and builtin_records),
         )
 
         _assert_sealed(staging)
@@ -1186,6 +1196,7 @@ def session_cache_key(
         parts["pubmed"] = {
             "schema_version": _pubmed_schema_version(),
             "date_limit": layout.date_limit,
+            "builtin_skill_first": layout.builtin_skill_first,
         }
     # Images and documents carried in the request are not files in the
     # runtime. Added only when present, so a key for an all-file example is

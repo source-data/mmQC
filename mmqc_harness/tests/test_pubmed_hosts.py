@@ -252,18 +252,21 @@ def test_openai_sdk_calls_our_server_audited_and_reads_one_copy(
     from mmqc_harness.runtime import PUBMED_TOOLS
 
     layout = _pubmed_layout(checklist, content, orientation, tmp_path)
-    api = scripted_sdk(_openai_call(1, "search_articles", {"query": LSD1, "max_results": 5}),
-                       _openai_answer(2, json.dumps({"verdict": "pass"})))
+    api = scripted_sdk(_openai_call(1, "Skill", {"name": "builtin-pubmed-search"}),
+                       _openai_call(2, "search_articles", {"query": LSD1, "max_results": 5}),
+                       _openai_answer(3, json.dumps({"verdict": "pass"})))
     options = {**session_options(layout), "model": "gpt-test"}
     _, trace, audit = asyncio.run(run_session(layout, options=options, provider="openai-sdk", pubmed=local_server))
 
     offered = [tool.get("name") for tool in api.requests[0]["tools"]]
     assert offered == ["Skill", *PUBMED_TOOLS]
-    (output,) = [item["output"] for item in api.requests[1]["input"] if item.get("type") == "function_call_output"]
+    (output,) = [item["output"] for item in api.requests[2]["input"]
+                 if item.get("type") == "function_call_output" and item.get("call_id") == "call-2"]
     result = json.loads(_read_back(output))
     assert LIMIT in result["date_limit"] and LATE not in [a["pmid"] for a in result["articles"]]
     assert "structuredContent" not in _read_back(output), "one copy"
-    assert [(e["tool"], e["tool_use_id"]) for e in audit.entries] == [("search_articles", "call-1")]
+    assert [(e["tool"], e["tool_use_id"], e["decision"]) for e in audit.entries] == [
+        ("Skill", "call-1", "allow"), ("search_articles", "call-2", "allow")], "loaded first: nothing refused"
     record = [json.loads(line) for line in (audit.path.parent / "pubmed.jsonl").read_text().splitlines()]
     assert [(r["tool"], r["date_limit"]) for r in record] == [("search_articles", LIMIT)]
     assert "builtin-pubmed-search" in json.loads(audit.path.read_text())["grant"]["skills"]
@@ -277,22 +280,28 @@ def test_google_sdk_calls_our_server_audited_and_reads_one_copy(
     from mmqc_harness.runtime import PUBMED_TOOLS
 
     layout = _pubmed_layout(checklist, content, orientation, tmp_path, provider="google-sdk")
-    call = LlmResponse(content=types.Content(role="model", parts=[types.Part(function_call=types.FunctionCall(
-        id="call-1", name="search_articles", args={"query": LSD1, "max_results": 5}))]),
-        model_version="gemini-test-2026", finish_reason=types.FinishReason.STOP)
+    def call(index):
+        return LlmResponse(content=types.Content(role="model", parts=[types.Part(function_call=types.FunctionCall(
+            id=f"call-{index}", name="search_articles", args={"query": LSD1, "max_results": 5}))]),
+            model_version="gemini-test-2026", finish_reason=types.FinishReason.STOP)
+
     answer = LlmResponse(content=types.Content(role="model", parts=[types.Part(text=json.dumps({"verdict": "pass"}))]),
                          model_version="gemini-test-2026", finish_reason=types.FinishReason.STOP)
-    model = scripted_gemini(call, answer)
+    model = scripted_gemini(call(1), call(2), answer)
     options = {**session_options(layout), "model": "gemini-test"}
     _, _, audit = asyncio.run(run_session(layout, options=options, provider="google-sdk", pubmed=local_server))
 
     declared = sorted(d.name for t in (model.requests[0].config.tools or []) for d in (t.function_declarations or []))
     assert declared == sorted(["load_skill", "load_skill_resource", *PUBMED_TOOLS])
-    response = _function_responses(model.requests[1])["call-1"]
+    reminded = _function_responses(model.requests[1])["call-1"]
+    assert "builtin-pubmed-search" in reminded["error"] and "`load_skill`" in reminded["error"], \
+        "the first call, before the skill, is refused once, naming the skill and ADK's tool"
+    response = _function_responses(model.requests[2])["call-2"]
     assert set(response) == {"result"}, "one copy: the text, not the whole MCP result"
     result = json.loads(response["result"])
     assert LIMIT in result["date_limit"] and LATE not in [a["pmid"] for a in result["articles"]]
-    assert [(e["tool"], e["tool_use_id"]) for e in audit.entries] == [("search_articles", "call-1")]
+    assert [(e["tool"], e["tool_use_id"], e["decision"]) for e in audit.entries] == [
+        ("search_articles", "call-1", "deny"), ("search_articles", "call-2", "allow")], "reminded once only"
     assert (audit.path.parent / "pubmed.jsonl").is_file()
 
 
@@ -317,3 +326,75 @@ def test_the_server_names_its_skill_and_offers_it_as_a_prompt():
     assert got.messages[0].content.text == builtin_skills("pubmed")[0]["text"]
     search = next(t for t in tools.tools if t.name == "search_articles")
     assert "builtin-pubmed-search" in search.description
+
+
+# --- the built-in skill first, once per session -------------------------------------
+
+
+def _gate(inner=None, tools=("Skill",)):
+    from mmqc_harness.session import builtin_skill_first_approver
+
+    return builtin_skill_first_approver(["builtin-pubmed-search"], tools, inner)
+
+
+def test_the_first_pubmed_call_before_the_skill_is_refused_once():
+    approve = _gate()
+    allowed, why = approve("mcp__pubmed__search_articles", {"query": "x"})
+    assert not allowed and "builtin-pubmed-search" in why and "`Skill`" in why
+    assert approve("mcp__pubmed__search_articles", {"query": "x"}) == (True, "")
+    assert approve("lookup_mesh", {"term": "x"}) == (True, ""), "never again in the session"
+
+
+def test_a_session_that_loads_the_skill_first_is_never_refused():
+    for tools, field in ((("Skill",), "skill"), (("Skill",), "name"), (("load_skill",), "skill_name")):
+        approve = _gate(tools=tools)
+        assert approve(tools[0], {field: "builtin-pubmed-search"}) == (True, "")
+        assert approve("search_articles", {"query": "x"}) == (True, "")
+
+
+def test_other_tools_and_other_skills_are_not_held():
+    approve = _gate()
+    assert approve("Skill", {"skill": "do-lit"}) == (True, "")
+    assert approve("mcp__other__search_articles", {}) == (True, "")
+    assert not approve("search_articles", {})[0], "loading another skill does not count"
+
+
+def test_the_caller_s_approver_still_decides_first():
+    approve = _gate(inner=lambda tool, given: (tool != "Skill", "no skills today"))
+    assert approve("Skill", {"skill": "builtin-pubmed-search"}) == (False, "no skills today")
+    assert not approve("search_articles", {})[0], "a refused load does not count as loaded"
+
+
+def test_the_switch_is_on_by_default_recorded_and_keyed(checklist, content, orientation, tmp_path):
+    from mmqc_harness.grant import grant_for
+
+    def layout(name, **kwargs):
+        return assemble_runtime(checklist, "do-toy", content, root=tmp_path / name, orientation=orientation,
+                                web=("pubmed",), **kwargs)
+
+    on, off = layout("on"), layout("off", builtin_skill_first=False)
+    assert on.builtin_skill_first and not off.builtin_skill_first
+    assert grant_for(on).record()["builtin_skill_first"] == "once"
+    assert grant_for(off).record()["builtin_skill_first"] is False
+    keys = {session_cache_key(x, model="m", options=session_options(x)) for x in (on, off)}
+    assert len(keys) == 2
+    assert not layout("none", server_skills=False).builtin_skill_first, "no skill staged, nothing to require"
+
+
+def test_run_session_holds_the_first_call_and_the_audit_says_why(checklist, content, orientation, tmp_path):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt", orientation=orientation,
+                              web=("pubmed",))
+    decisions = []
+
+    async def client(parts, options):
+        (hook,) = options["hooks"]["PreToolUse"]
+        for n in (1, 2):
+            out = await hook({"tool_name": "mcp__pubmed__search_articles", "tool_input": {"query": "x"},
+                              "tool_use_id": f"c{n}"}, f"c{n}", None)
+            decisions.append(out["hookSpecificOutput"]["permissionDecision"])
+        yield {"result": json.dumps({"verdict": "pass"})}
+
+    _, _, audit = asyncio.run(run_session(layout, client=client, provider="claude-sdk",
+                                          pubmed=FakePubMedServer(tmp_path)))
+    assert decisions == ["deny", "allow"]
+    assert "builtin-pubmed-search" in audit.entries[0]["reason"]

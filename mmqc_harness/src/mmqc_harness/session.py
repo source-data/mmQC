@@ -113,6 +113,7 @@ def runtime_session(
     provider: Optional[str] = None,
     date_limit: Optional[str] = None,
     server_skills: bool = True,
+    builtin_skill_first: bool = True,
 ) -> Iterator[RuntimeLayout]:
     """Assemble a runtime, yield it, and remove it afterwards.
 
@@ -126,7 +127,7 @@ def runtime_session(
         checklist_dir, check, content, root=root, parent=parent, pins=pins,
         assembly=assembly, orientation=orientation, instruction=instruction,
         web=web, provider=provider, date_limit=date_limit,
-        server_skills=server_skills,
+        server_skills=server_skills, builtin_skill_first=builtin_skill_first,
     )
     try:
         yield layout
@@ -560,6 +561,10 @@ async def run_session(
     # Beside the options, not in them: `session_options` is what the cache
     # key hashes, and the grant is derived from the same layout.
     options["grant"] = grant
+    if grant.builtin_skill_first:
+        approver = builtin_skill_first_approver(
+            [s["name"] for s in grant.builtin_skills], host.skill_tools, approver
+        )
     options["hooks"] = {
         "PreToolUse": [
             make_pretooluse_hook(audit, approver)
@@ -884,6 +889,49 @@ def make_pretooluse_hook(
         }
 
     return hook
+
+
+def _is_pubmed_call(tool_name: str) -> bool:
+    from mmqc_harness.runtime import PUBMED_TOOLS
+
+    return tool_name in PUBMED_TOOLS or (
+        tool_name.startswith("mcp__pubmed__") and tool_name[len("mcp__pubmed__"):] in PUBMED_TOOLS
+    )
+
+
+def builtin_skill_first_approver(
+    skills: Sequence[str], skill_tools: Sequence[str], inner: Optional[Any] = None
+):
+    """An approver that refuses the session's first PubMed call if no
+    built-in skill has been loaded yet, saying which to load and with what
+    tool; every later call runs, whether or not it was loaded (Thomas,
+    2026-12-14: once per session, not every time). ``inner``, the caller's
+    approver, decides everything else, and is asked first.
+    """
+    state = {"loaded": False, "reminded": False}
+    loader = skill_tools[0] if skill_tools else "Skill"
+
+    def approve(tool_name: str, tool_input: Any) -> Tuple[bool, str]:
+        if inner is not None:
+            approved, why = inner(tool_name, tool_input)
+            if not approved:
+                return approved, why
+        if tool_name in skill_tools and isinstance(tool_input, Mapping):
+            named = {tool_input.get(k) for k in ("name", "skill", "skill_name", "command")}
+            if named & set(skills):
+                state["loaded"] = True
+            return True, ""
+        if _is_pubmed_call(tool_name) and not state["loaded"] and not state["reminded"]:
+            state["reminded"] = True
+            names = ", ".join(f"`{s}`" for s in skills)
+            return False, (
+                f"Not run: load the {names} skill first, with `{loader}`. It says how to write "
+                "PubMed queries, read the results and report them. This reminder is given once; "
+                "later PubMed calls run whether or not the skill is loaded."
+            )
+        return True, ""
+
+    return approve
 
 
 def interactive_approver(

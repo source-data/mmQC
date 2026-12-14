@@ -55,6 +55,9 @@ class Grant:
     #: The built-in skills staged with the granted servers (name, source,
     #: version, SHA-256), and whether they were turned off.
     builtin_skills: Tuple[Mapping[str, str], ...] = ()
+    #: Whether the first PubMed call before the built-in skill is loaded is
+    #: refused, once per session.
+    builtin_skill_first: bool = False
 
     @property
     def network(self) -> Tuple[str, ...]:
@@ -78,6 +81,7 @@ class Grant:
             record["dropped"] = list(self.dropped)
         if self.builtin_skills:
             record["builtin_skills"] = [dict(s) for s in self.builtin_skills]
+            record["builtin_skill_first"] = "once" if self.builtin_skill_first else False
         return record
 
 
@@ -105,6 +109,7 @@ def grant_for(layout: Any) -> Grant:
         date_limit=getattr(layout, "date_limit", None),
         dropped=tuple(getattr(layout, "web_dropped", ())),
         builtin_skills=tuple(getattr(layout, "builtin_skills", ())),
+        builtin_skill_first=bool(getattr(layout, "builtin_skill_first", False)),
     )
 
 

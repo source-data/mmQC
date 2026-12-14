@@ -42,7 +42,13 @@ Pan-provider plan, Milestone 5, step 5 (2026-12-14). Script:
   task. One session each, on an easy case, where the skill had little to
   add: a citation lookup needs no query syntax.
 
-## For decision
+## Decided (Thomas, 2026-12-14)
+
+The switch is on, once per session: the first PubMed call before the skill
+is loaded is refused with a reminder, and later calls run. "If an agent
+wants to ignore it, maybe not worth making fail every time."
+
+## What was put to the decision
 
 **The enforcement switch** (Milestone 5 decisions, "Use by default"): should
 the approver refuse PubMed calls until `builtin-pubmed-search` has been

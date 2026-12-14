@@ -713,7 +713,16 @@ one server for the three. All three answered correctly with one
 `lookup_article_by_citation` call each. The Claude CLI gives the model the
 result's text, so every host passes one copy. `builtin-pubmed-search` was
 loaded unprompted by `gpt-6.1-sol` only, not by `claude-sonnet-5-5` or
-`gemini-3.8-flash`. The enforcement switch is for Thomas to decide.
+`gemini-3.8-flash`.
+
+**The enforcement switch (Thomas, 2026-12-14): on, once per session.** "Yes,
+at least once per session. If an agent wants to ignore it, maybe not worth
+making fail every time." The first PubMed call before the skill is loaded
+is refused with a reminder naming the skill and the tool that loads it;
+every later call runs. Built as an approver in front of the caller's
+(`session.builtin_skill_first_approver`), on by default
+(`assemble_runtime(builtin_skill_first=True)`), recorded in the grant
+(`"builtin_skill_first": "once"`) and the cache key. Milestone 5 is done.
 
 **Decisions:**
 
