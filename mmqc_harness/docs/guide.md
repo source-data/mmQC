@@ -275,7 +275,7 @@ Errors from the SDK itself, such as a bad API key, no credit or a lost connectio
 - **Run them concurrently.** A `fig-checklist` session, measured on one figure in December 2026 (`docs/explorations/smoke-matrix.md`): `claude-sdk` with Sonnet 5.5, 28 turns, about a minute, $0.18; `openai-sdk` with GPT-6.1 Sol, 24 turns, about three minutes, 393k input tokens (367k cached); `google-sdk` with Gemini 3.8 Flash, 14 turns, about three minutes, 136k input tokens. Only `claude-sdk` reports cost. mmQC runs 38 at a time in a thread pool, each thread running its session's event loop with `asyncio.run`.
 - **One PubMed server per run**, when the checklist uses PubMed (section 4).
 - **Expect some partial dispatch.** In a few percent of sessions the agent answers some checks without invoking them. `trace.invoked` shows it. Decide per application whether to retry such a session.
-- **Caching.** `runtime.session_cache_key(layout, model=…, options=…)` keys a session by everything that can change its answer: content, skill set, model, options, schema, the runtime's `CLAUDE.md` and the opening instruction. Never by its trace.
+- **Caching.** `session_cache_key(layout, model=…, options=…)` keys a session by everything that can change its answer: content, skill set, model, options, schema, the runtime's `CLAUDE.md` and the opening instruction. Never by its trace.
 
 ---
 
@@ -337,6 +337,8 @@ On top of it, the `mmqc-skills` command and its functions:
 
 ### Package `mmqc_harness`
 
+The public interface is what this reference lists: the names below, and the modules `mmqc_harness.publication`, `mmqc_harness.render` and `mmqc_harness.mcp_servers.pubmed`. The other modules (`session`, `runtime`, `skills`, `pinning`, `grant`, `hosts`) are internal: their own `__all__` lists serve mmQC, in the same repository, and can change in any release.
+
 | name | signature, and what it does |
 |---|---|
 | `ExampleContent` | dataclass: `source_root`, `parts`, `files`, `label`, `exclude=()` |
@@ -346,6 +348,7 @@ On top of it, the `mmqc-skills` command and its functions:
 | `assemble_runtime` | `(checklist_dir, check, content, *, root=None, parent=None, pins=None, assembly="closure", orientation=None, instruction=None, web=False, provider=None, date_limit=None, server_skills=True, builtin_skill_first=True) -> RuntimeLayout`. `orientation` is a file copied verbatim as the runtime's `CLAUDE.md`; `instruction` is the text that opens the request; `None` uses the harness's mmQC wording for either, the orientation's chosen by `provider` |
 | `runtime_session` | the same as a context manager, `keep=False`; removes the runtime on exit |
 | `session_options` | `(layout) -> dict`: the permission profile |
+| `session_cache_key` | `(layout, *, model, options, skill_set=None) -> str`: a key for caching a session, from everything that can change its answer (section 6) |
 | `effective_session_options` | `(layout, skills, *, defaults=None) -> dict`: plus the checklist's session defaults |
 | `run_session` | `async (layout, *, client=None, options=None, trace_path=None, versions=None, audit_log=None, approver=None, provider, pubmed=None) -> (answer, trace, audit)`. `client` replaces the SDK, for tests; `versions` labels the trace; `approver` asks a human before each tool call (interactive use only); `pubmed` is the run's PubMed server |
 | `server_skills` | `(server) -> list of dicts`: the built-in skills a granted server brings (name, source, version, SHA-256, text) |

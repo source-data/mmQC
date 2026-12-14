@@ -40,6 +40,7 @@ from mmqc_harness.runtime import (
     RuntimeLayout,
     assemble_runtime,
     effective_session_options,
+    session_cache_key,
     session_options,
 )
 from mmqc_harness.session import (
@@ -71,6 +72,7 @@ __all__ = [
     "runtime_session",
     "session_client",
     "server_skills",
+    "session_cache_key",
     "session_options",
     "skill_content_hash",
     "validate_skills",

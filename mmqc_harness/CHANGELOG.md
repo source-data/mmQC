@@ -4,6 +4,10 @@ All notable changes to this project will be documented here.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
+The pan-provider release (gate 6A): three hosts, our PubMed server, and a named public interface (the guide's reference). Tagged `mmqc-harness-v0.2.0`. Callers of 0.1.0: `docs/dagskill-upgrade.md`.
+
 ### Changed (breaking)
 - **Our OpenAI loop is removed** (pan-provider gate 2B, once `openai-sdk` passed its smoke run with a validated answer): `provider="openai"`, `mmqc_harness.openai_session` and `openai_client` are gone; `provider="openai-sdk"` replaces them. Tag `mmqc-harness-v0.1.0` keeps the loop, for reproducing exp-12 and dagskill's `openai-models` runs. `render_openai` stays (`openai-sdk` uses it). The base install no longer brings the `openai` client: every runtime comes with its extra (`openai-sdk` brings it).
 - **No default provider.** `run_session(..., provider=)` and `session_client(provider)` require it; a missing or unknown one is a `ValueError` that lists `PROVIDERS`. `DEFAULT_PROVIDER` is removed. The example script's `--provider` is required.
@@ -15,6 +19,7 @@ All notable changes to this project will be documented here.
 ### Added
 - `provider="openai-sdk"`: a session on the OpenAI Agents SDK (`pip install "mmqc-harness[openai-sdk]"`), `mmqc_harness.hosts.openai_sdk.openai_sdk_client`. A plain `Agent` with our `Skill` function tool (the same tool, description and catalogue as `provider="openai"`); the SDK's sandbox "harness mode" is not used. Every tool call goes through the `PreToolUse` hooks before the skill is returned, and a denial is the tool's output. `store=False` with encrypted reasoning carried back; tracing off; one API client per session, closed at its end. Records turns with the model that answered and their tokens; cost is left out. The answer is constrained to the entry point's schema as the agent's `output_type` (strict when the schema allows it) and validated by `run_session`; a refusal is no answer (`terminal_reason: "refusal"`, the refusal text as an event). Network: our PubMed server (below).
 - `provider="google-sdk"`: a session on Google's Agent Development Kit (`pip install "mmqc-harness[google-sdk]"`, `GEMINI_API_KEY`), `mmqc_harness.hosts.google_sdk.google_sdk_client`. Skills through ADK's own `SkillToolset` (eager catalogue in the instruction, ADK's guidance text), offering `load_skill` and `load_skill_resource`, not `run_skill_script`. The orientation is sent literally (`static_instruction`). Every tool call goes through the `PreToolUse` hooks in `before_tool_callback`; a denial replaces the tool's result. `max_turns` is ADK's `max_llm_calls`; `reasoning_effort` is sent as Gemini's `thinking_level`. Turns record the model that answered (`model_version`) and their tokens (`output_tokens` includes thinking, as on OpenAI); ADK's own error reports are events; cost is left out. The answer is constrained with Gemini's own `response_json_schema` beside the tools, not ADK's `output_schema`, which on AI Studio does not send a JSON Schema to the model (gate 2A); `run_session` validates it. Network: our PubMed server (below).
+- `session_cache_key` is exported from the package (it was `runtime.session_cache_key`), and `mmqc_harness.mcp_servers.pubmed` exports `pubmed_server` and `PubMedServer`. The public interface is what the guide's reference lists; the other modules are internal.
 - `Host.skill_tools` and `SkillTraceRecorder(..., skill_tools=)`: the tool names that load a skill, recorded in the skill trace (`Skill` by default; `load_skill` on `google-sdk`).
 - A default orientation per provider (Thomas, 2026-12-14): `assemble_runtime(..., provider=)` and `runtime_session(..., provider=)` pick the harness's template that names the provider's skill tools. `CLAUDE.md` (`Skill`) for `claude-sdk`, `openai` and `openai-sdk`, unchanged, with source `"default"`; `CLAUDE-google-sdk.md` (`load_skill`, `load_skill_resource`) for `google-sdk`, source `"default:CLAUDE-google-sdk.md"`. `default_orientation(provider)` and `Host.orientation`. Without `provider=` the default is `CLAUDE.md`, as before; `run_session` refuses a runtime carrying another provider's default orientation.
 - Every host ends the same way (pan-provider Milestone 2, step 1): an answer, no answer, or an answer that is not what the schema asks. `AnswerFailure` (a `ValueError`, so existing handlers still catch it) carries `outcome` (`no_answer`, `invalid_answer`) and `reason` (the terminal reason; `not_json`, `schema` or `constraint`). The audit records it under `outcome`, `"answer"` included; its `usage` keeps the end record's `subtype`.
@@ -51,6 +56,8 @@ All notable changes to this project will be documented here.
 
 ## [0.1.0] - 2026-12-13
 
+First version, separated from mmQC (`soda_mmqc.agentic`), where it was developed and benchmarked.
+
 Tagged `mmqc-harness-v0.1.0`: the last state with our OpenAI Responses loop (`provider="openai"`, the default) and today's interface, pinned by dagskill.
 
 ### Added
@@ -65,19 +72,6 @@ Tagged `mmqc-harness-v0.1.0`: the last state with our OpenAI Responses loop (`pr
 - Each turn in the audit (`tool_audit.json` `turns`) carries its own token `usage` where the runtime reports it (the OpenAI runtime does), so a context's growth over a session can be plotted.
 - A `document` part: a PDF sent as the file itself, named (`{"kind": "document", "path": str}`) or carried (`{"kind": "document", "media_type": "application/pdf", "data": bytes}`). `render_anthropic` sends it as a `document` block and `render_openai` as a `file` part (an `input_file` in the OpenAI session), so the provider extracts each page's text and renders each page. Only PDF is accepted, checked by media type and by the bytes' `%PDF-` header. `render.document_bytes` returns what is sent.
 - `session.MAX_DOCUMENT_BYTES` (18 MB): `run_session` refuses a `claude-sdk` session carrying a document whose documents and images together are over it, before anything is sent, because the Claude Code CLI under the Agent SDK drops the documents of a larger message without notice (measured: one PDF of 18.5 MB arrives, one of 19.5 MB does not, two of 15 MB in one message are both dropped; images unmeasured, counted as a precaution). An OpenAI session is not held to it; the OpenAI API's own limits are not measured.
-
-### Changed
-- `mmqc-skills pull` and `status` take Langfuse credentials missing from the environment from the nearest `.env` (working directory upwards); the environment still wins. The `langfuse` extra brings `python-dotenv`.
-- **The default provider is `openai`.** The Claude Agent SDK moved to the optional extra `claude` (`pip install "mmqc-harness[claude]"`, `provider="claude-sdk"`), still pinned exactly; `openai>=1.68.0` is a dependency. The SDK client is `session._claude_sdk_client` (was `_default_client`).
-- `image_fingerprints` also records document parts, and every entry now has a `kind` (`image` or `document`); `dimensions` is recorded for images only. The audit's `inputs` change accordingly.
-- `session_cache_key` adds `inline_documents`, the SHA-256 of each PDF carried in the request, when there is one; keys for examples without one are unchanged.
-- `session_cache_key` includes the SHA-256 of the runtime's `CLAUDE.md` and of the opening instruction. Keys computed before this change no longer match, including for runs on the default template.
-
-## [0.1.0] - Unreleased
-
-First version, separated from mmQC (`soda_mmqc.agentic`), where it was developed and benchmarked.
-
-### Added
 - Skills and their call graph (`skills`): reading versioned `SKILL.md` files, validating the graph their prose declares, call closure.
 - Version pinning and model defaults (`pinning`): `version-manifest.yaml`, `model-defaults.yaml`, skill sets identified by a content digest.
 - Sealed runtime assembly (`runtime`) from an `ExampleContent`, and the session's permission profile: one tool, `Skill`.
@@ -86,3 +80,10 @@ First version, separated from mmQC (`soda_mmqc.agentic`), where it was developed
 - Figures as the model receives them (`content`): `figure_parts` / `figure_image_part` convert once with `mmqc_utils.convert_to_bounded_jpeg` (300 dpi, 2,048 px, JPEG 80).
 - Publishing a production checklist to a prompt store and loading it back (`publication`), with the production rules; the `mmqc-skills` command (`pull`, `verify`, `status`).
 - Documentation: `docs/guide.md`, `docs/soda-curation-integration.md`, and `examples/run_figure_checklist.py` (with `--mock`).
+
+### Changed
+- `mmqc-skills pull` and `status` take Langfuse credentials missing from the environment from the nearest `.env` (working directory upwards); the environment still wins. The `langfuse` extra brings `python-dotenv`.
+- **The default provider is `openai`.** The Claude Agent SDK moved to the optional extra `claude` (`pip install "mmqc-harness[claude]"`, `provider="claude-sdk"`), still pinned exactly; `openai>=1.68.0` is a dependency. The SDK client is `session._claude_sdk_client` (was `_default_client`).
+- `image_fingerprints` also records document parts, and every entry now has a `kind` (`image` or `document`); `dimensions` is recorded for images only. The audit's `inputs` change accordingly.
+- `session_cache_key` adds `inline_documents`, the SHA-256 of each PDF carried in the request, when there is one; keys for examples without one are unchanged.
+- `session_cache_key` includes the SHA-256 of the runtime's `CLAUDE.md` and of the opening instruction. Keys computed before this change no longer match, including for runs on the default template.

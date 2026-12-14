@@ -838,6 +838,10 @@ a release dagskill can move to.
     pre-step is the one models skipped. The once-per-session gate stays as
     the backstop for callers' own orientations. Files:
     `CLAUDE-pubmed.md`, `CLAUDE-google-sdk-pubmed.md`.
+  - **The smoke matrix: all six sessions** (three hosts, the smoke figure
+    and the PubMed fixture), fresh, on the final code.
+  - **Cost: tokens only** on `openai-sdk` and `google-sdk`. No price table
+    in the harness; dollars are computed outside it when needed.
 
 **Done:**
 
@@ -893,10 +897,18 @@ a release dagskill can move to.
   to copy the constants into its dialogue runtime. Found:
   dagskill's `web.pubmed_ids` reads the year from a `publication_date`
   dict and would drop our server's string date.
-  - **The smoke matrix: all six sessions** (three hosts, the smoke figure
-    and the PubMed fixture), fresh, on the final code.
-  - **Cost: tokens only** on `openai-sdk` and `google-sdk`. No price table
-    in the harness; dollars are computed outside it when needed.
+- **Gate 6A (Thomas, 2026-12-14): approved.** The public interface is what
+  the guide's reference lists: `mmqc_harness.__all__`, plus
+  `publication`, `render` and `mcp_servers.pubmed`; the other modules are
+  internal (their `__all__` lists serve mmQC). `session_cache_key` added
+  to the package's exports, and `pubmed_server`/`PubMedServer` to the
+  PubMed package's (missing before). The automatic gate passed: harness
+  201, mmQC 982.
+- **Step 5, the release (2026-12-14):** version 0.2.0; the CHANGELOG's
+  `[0.2.0]` section (and the two `0.1.0` sections folded into one);
+  `agentic` fast-forwarded to this branch, tagged `mmqc-harness-v0.2.0`,
+  pushed with the branch (Thomas: "yes and yes"). The dagskill note and
+  the soda-curation brief name the release. Milestone 6 done.
 
 ---
 
