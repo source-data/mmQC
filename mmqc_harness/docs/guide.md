@@ -98,7 +98,7 @@ ExampleContent(
 - builds the runtime in a staging directory under `parent`, then renames it into place, so a failed assembly leaves nothing behind. The runtime holds:
   - `.claude/skills/<name>/SKILL.md`, flattened from the version folders, each with its `schema.json` if it has one;
   - `input/`, the content staged from `source_root`, minus `exclude`, plus `inputs.json` naming the supporting files;
-  - `CLAUDE.md`, the session's standing instructions. By default the harness's template, written for mmQC's checks: one tool, nothing to open, follow the skill you were dispatched with. `orientation=Path(...)` copies the caller's file instead, verbatim; a missing file, a directory or a symbolic link is refused. Its source and SHA-256 are on the layout, in the audit (`orientation` in `tool_audit.json`) and in the cache key;
+  - `CLAUDE.md`, the session's standing instructions. By default the harness's template, written for mmQC's checks: one tool, nothing to open, follow the skill you were dispatched with. The template depends on `provider=`, because it names the tools that load a skill: `Skill` (`CLAUDE.md`, the default when no provider is given) or, on `google-sdk`, ADK's `load_skill` and `load_skill_resource` (`CLAUDE-google-sdk.md`, source `"default:CLAUDE-google-sdk.md"`). `run_session` refuses a runtime whose default orientation was assembled for another provider. `orientation=Path(...)` copies the caller's file instead, verbatim; a missing file, a directory or a symbolic link is refused. Its source and SHA-256 are on the layout, in the audit (`orientation` in `tool_audit.json`) and in the cache key;
   - `agent-home/`, where the SDK keeps its transcript, so it never lands in your home directory;
   - `artifacts/`, where the answer and the sidecars are written;
 - **refuses a runtime that leaks:** any `benchmark.json`, `eval-manifest.json`, `checks/` folder or symbolic link, wherever it sits.
@@ -300,10 +300,10 @@ On top of it, the `mmqc-skills` command and its functions:
 | name | signature, and what it does |
 |---|---|
 | `ExampleContent` | dataclass: `source_root`, `parts`, `files`, `label`, `exclude=()` |
-| `RuntimeLayout` | dataclass: the assembled runtime's paths (`root`, `skills_root`, `input_root`, `artifacts_root`, `agent_home`, `orientation_path`, `schema_path`), `entry_point`, `example`, `input_parts`, `orientation_source` (a path, or `"default"`), `orientation_sha256`, `instruction` (the text that opens the request), `instruction_source` (`"default"` or `"caller"`), `instruction_sha256` |
+| `RuntimeLayout` | dataclass: the assembled runtime's paths (`root`, `skills_root`, `input_root`, `artifacts_root`, `agent_home`, `orientation_path`, `schema_path`), `entry_point`, `example`, `input_parts`, `orientation_source` (a path, `"default"`, or `"default:<file>"` for another host's template), `orientation_sha256`, `instruction` (the text that opens the request), `instruction_source` (`"default"` or `"caller"`), `instruction_sha256` |
 | `figure_parts` | `(source, caption) -> tuple of parts`: the caption, then the figure converted once |
 | `figure_image_part` | `(source) -> part`: the figure converted once, as bytes |
-| `assemble_runtime` | `(checklist_dir, check, content, *, root=None, parent=None, pins=None, assembly="closure", orientation=None, instruction=None) -> RuntimeLayout`. `orientation` is a file copied verbatim as the runtime's `CLAUDE.md`; `instruction` is the text that opens the request; `None` uses the harness's mmQC wording for either |
+| `assemble_runtime` | `(checklist_dir, check, content, *, root=None, parent=None, pins=None, assembly="closure", orientation=None, instruction=None, web=False, provider=None) -> RuntimeLayout`. `orientation` is a file copied verbatim as the runtime's `CLAUDE.md`; `instruction` is the text that opens the request; `None` uses the harness's mmQC wording for either, the orientation's chosen by `provider` |
 | `runtime_session` | the same as a context manager, `keep=False`; removes the runtime on exit |
 | `session_options` | `(layout) -> dict`: the permission profile |
 | `effective_session_options` | `(layout, skills, *, defaults=None) -> dict`: plus the checklist's session defaults |

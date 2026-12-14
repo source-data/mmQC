@@ -119,7 +119,8 @@ def main(argv=None) -> int:
 
         # 3. One sealed session.
         with runtime_session(args.checklist_dir, entry, content,
-                             parent=args.runtime_parent, keep=args.keep_runtime) as layout:
+                             parent=args.runtime_parent, keep=args.keep_runtime,
+                             provider=args.provider) as layout:
             options = effective_session_options(layout, skills, defaults=defaults.session)
             options["model"] = args.model or defaults.model_for(args.provider)
             client = mock_client({"outputs": []}) if args.mock else None

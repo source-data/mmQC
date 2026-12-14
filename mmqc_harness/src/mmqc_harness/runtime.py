@@ -45,6 +45,7 @@ __all__ = [
     "ExampleContent",
     "RuntimeLayout",
     "assemble_runtime",
+    "default_orientation",
     "session_options",
     "effective_session_options",
     "describe_permission_profile",
@@ -158,6 +159,30 @@ AGENTIC_CLAUDE_TEMPLATE = Path(__file__).resolve().parent / "CLAUDE.md"
 
 #: How the audit and the layout name the harness's own template.
 DEFAULT_ORIENTATION_SOURCE = "default"
+
+
+def default_orientation(provider: Optional[str] = None) -> Tuple[Path, str]:
+    """The harness's default orientation for ``provider``, and its source.
+
+    Each host's default names the tools that load a skill on it: `Skill` on
+    ``claude-sdk``, ``openai`` and ``openai-sdk``, ADK's `load_skill` and
+    `load_skill_resource` on ``google-sdk``. ``None`` gives the `Skill`
+    wording, :data:`AGENTIC_CLAUDE_TEMPLATE`. The template that is
+    :data:`AGENTIC_CLAUDE_TEMPLATE` keeps the source ``"default"``, so runs
+    made before there was more than one are named as they were; another is
+    ``"default:<file>"``.
+
+    Raises:
+        ValueError: If ``provider`` names no host.
+    """
+    if provider is None:
+        return AGENTIC_CLAUDE_TEMPLATE, DEFAULT_ORIENTATION_SOURCE
+    from mmqc_harness.hosts import get_host
+
+    path = AGENTIC_CLAUDE_TEMPLATE.parent / get_host(provider).orientation
+    if path == AGENTIC_CLAUDE_TEMPLATE:
+        return path, DEFAULT_ORIENTATION_SOURCE
+    return path, f"{DEFAULT_ORIENTATION_SOURCE}:{path.name}"
 
 #: The opening line of the session's request, before the content, unless the
 #: caller supplies its own. Like the template, it is written for mmQC's
@@ -486,7 +511,9 @@ def _write_input_manifest(
     path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
-def _orientation_file(orientation: Optional[Path]) -> Tuple[Path, str]:
+def _orientation_file(
+    orientation: Optional[Path], provider: Optional[str] = None
+) -> Tuple[Path, str]:
     """The file staged as `CLAUDE.md`, and how the audit names it.
 
     A symlink is refused before anything else: it would put a path outside
@@ -494,7 +521,7 @@ def _orientation_file(orientation: Optional[Path]) -> Tuple[Path, str]:
     `_assert_sealed` refuses links anyway -- better to say why up front.
     """
     if orientation is None:
-        return AGENTIC_CLAUDE_TEMPLATE, DEFAULT_ORIENTATION_SOURCE
+        return default_orientation(provider)
     path = Path(orientation)
     if path.is_symlink():
         raise ValueError(f"The orientation file is a symbolic link: {path}")
@@ -552,6 +579,7 @@ def assemble_runtime(
     orientation: Optional[Path] = None,
     instruction: Optional[str] = None,
     web: Union[bool, Iterable[str]] = False,
+    provider: Optional[str] = None,
 ) -> RuntimeLayout:
     """Assemble a sealed runtime directory for one example.
 
@@ -591,8 +619,9 @@ def assemble_runtime(
         assembly: ``"closure"`` (default) or ``"all"``.
         orientation: A file copied verbatim as the runtime's ``CLAUDE.md``,
             the session's standing instructions. Defaults to the harness's
-            template, which is written for mmQC's checks. Its source and
-            SHA-256 are on the layout, in the audit and in the cache key.
+            template for ``provider`` (:func:`default_orientation`), which
+            is written for mmQC's checks. Its source and SHA-256 are on the
+            layout, in the audit and in the cache key.
         instruction: The text that opens the session's request, before the
             content, sent verbatim. Defaults to mmQC's "Apply the `<check>`
             check to the example below, ...". Recorded and hashed like the
@@ -605,6 +634,9 @@ def assemble_runtime(
             such as ``("pubmed",)``. Needs ``orientation``: the default one
             tells the session it has a single tool. On the layout, in the
             session options, the audit and the cache key.
+        provider: The host the session will run on, which picks the default
+            orientation. ``None`` gives the `Skill` wording; ``run_session``
+            refuses a default orientation assembled for another host.
 
     Raises:
         FileNotFoundError: If the checklist or the content's source
@@ -612,6 +644,7 @@ def assemble_runtime(
         ValueError: If the check is not a skill of the checklist, has no
             ``schema.json``, or the skills are invalid; or if the
             orientation is missing, not a regular file, or a symbolic link;
+            or if ``provider`` names no host;
             or if the instruction is empty; or if ``web`` names an unknown
             capability, or grants any with the default orientation.
     """
@@ -659,7 +692,9 @@ def assemble_runtime(
         raise FileNotFoundError(
             f"The content of {content.label} is not a directory: {input_dir}"
         )
-    orientation_file, orientation_source = _orientation_file(orientation)
+    orientation_file, orientation_source = _orientation_file(
+        orientation, provider
+    )
     instruction_text, instruction_source = _instruction_text(instruction, check)
 
     if root is None:

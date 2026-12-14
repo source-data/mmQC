@@ -28,10 +28,12 @@ from mmqc_harness.pinning import checklist_pins
 from mmqc_harness.render import image_fingerprints
 from mmqc_harness.runtime import (
     ASSEMBLY_CLOSURE,
+    DEFAULT_ORIENTATION_SOURCE,
     ExampleContent,
     RuntimeLayout,
     _leaf_schema,
     assemble_runtime,
+    default_orientation,
     session_options,
 )
 from mmqc_harness.skills import (
@@ -101,6 +103,7 @@ def runtime_session(
     orientation: Optional[Path] = None,
     instruction: Optional[str] = None,
     web: Union[bool, Iterable[str]] = False,
+    provider: Optional[str] = None,
 ) -> Iterator[RuntimeLayout]:
     """Assemble a runtime, yield it, and remove it afterwards.
 
@@ -113,7 +116,7 @@ def runtime_session(
     layout = assemble_runtime(
         checklist_dir, check, content, root=root, parent=parent, pins=pins,
         assembly=assembly, orientation=orientation, instruction=instruction,
-        web=web,
+        web=web, provider=provider,
     )
     try:
         yield layout
@@ -443,9 +446,20 @@ async def run_session(
             and images together are over
             :data:`mmqc_harness.hosts.claude_sdk.MAX_DOCUMENT_BYTES`; or if
             the layout grants the web and the provider cannot carry it; or if
-            ``provider`` is missing or unknown.
+            ``provider`` is missing or unknown; or if the runtime carries the
+            default orientation of another provider.
     """
     host = get_host(provider)
+    # A default orientation names one host's skill tools: sent to another,
+    # it would tell the model to call a tool it does not have.
+    if layout.orientation_source.startswith(DEFAULT_ORIENTATION_SOURCE):
+        expected = default_orientation(provider)[1]
+        if layout.orientation_source != expected:
+            raise ValueError(
+                f"The runtime's default orientation ({layout.orientation_source}) "
+                f"is not {provider}'s ({expected}): assemble it with "
+                f"provider={provider!r}"
+            )
     intermediates = layout.artifacts_root / INTERMEDIATES_DIRNAME
     recorder = SkillTraceRecorder(
         trace_path or intermediates / SKILL_TRACE_FILENAME, versions or {},

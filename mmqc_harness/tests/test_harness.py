@@ -207,6 +207,40 @@ def test_the_default_orientation_is_the_template(checklist, content, tmp_path):
     assert layout.orientation_sha256 == _sha256(template)
 
 
+def test_the_default_orientation_names_each_providers_skill_tools(checklist, content, tmp_path):
+    template = AGENTIC_CLAUDE_TEMPLATE.read_bytes()
+    for provider in ("claude-sdk", "openai", "openai-sdk"):
+        layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / provider, provider=provider)
+        assert layout.orientation_path.read_bytes() == template, f"{provider}: the benchmarked text, unchanged"
+        assert layout.orientation_source == "default"
+
+    google = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "google", provider="google-sdk")
+    text = google.orientation_path.read_text(encoding="utf-8")
+    assert google.orientation_source == "default:CLAUDE-google-sdk.md"
+    assert "`load_skill` and `load_skill_resource`" in text and "`Skill`" not in text
+    assert google.orientation_sha256 == _sha256(google.orientation_path.read_bytes())
+    # Only the tool names differ from the template.
+    expected = template.decode("utf-8").replace(
+        "exactly one tool, `Skill`,", "exactly two tools, `load_skill` and `load_skill_resource`,"
+    ).replace("with the `Skill` tool", "with the `load_skill` tool")
+    assert " ".join(text.split()) == " ".join(expected.split())
+
+    with pytest.raises(ValueError, match="unknown provider"):
+        assemble_runtime(checklist, "do-toy", content, root=tmp_path / "x", provider="nope")
+
+
+def test_a_runtime_with_another_providers_default_orientation_is_refused(checklist, content, tmp_path):
+    def never(parts, options):
+        raise AssertionError("refused before anything is sent")
+
+    skill_wording = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "a")
+    with pytest.raises(ValueError, match="provider='google-sdk'"):
+        asyncio.run(run_session(skill_wording, client=never, provider="google-sdk"))
+    adk_wording = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "b", provider="google-sdk")
+    with pytest.raises(ValueError, match="provider='openai'"):
+        asyncio.run(run_session(adk_wording, client=never, provider="openai"))
+
+
 def test_a_custom_orientation_is_copied_verbatim_and_recorded(checklist, content, orientation, tmp_path):
     layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt", orientation=orientation)
     assert layout.orientation_path == layout.root / "CLAUDE.md"
@@ -907,7 +941,7 @@ def _function_responses(request):
 
 
 def test_a_google_sdk_session_loads_skills_with_adk_and_answers(checklist, content, tmp_path, scripted_gemini):
-    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt", provider="google-sdk")
     model = scripted_gemini(
         _gemini_turn(1, calls=["do-toy"]),
         _gemini_turn(2, calls=["check-a", "extra"]),
@@ -927,6 +961,9 @@ def test_a_google_sdk_session_loads_skills_with_adk_and_answers(checklist, conte
         "the catalogue is in the instruction (eager discovery)"
     assert "Look very closely." not in system, "a skill's body is sent only when it is loaded"
     assert "extra" not in system, "only the assembled closure is offered"
+    assert "exactly two tools, `load_skill` and `load_skill_resource`" in system, \
+        "the google-sdk orientation names ADK's tools"
+    assert "`Skill`" not in system, "no tool the session does not have"
     opening = first.contents[0].parts
     assert opening[1].text and opening[2].inline_data.mime_type == "image/png"
 
@@ -951,7 +988,7 @@ def test_a_google_sdk_session_loads_skills_with_adk_and_answers(checklist, conte
 def test_a_google_sdk_tool_call_denied_by_the_operator_runs_nothing(
     checklist, content, tmp_path, scripted_gemini
 ):
-    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt", provider="google-sdk")
     model = scripted_gemini(_gemini_turn(1, calls=["check-a"]),
                             _gemini_turn(2, content=json.dumps({"verdict": "pass"})))
     options = {**session_options(layout), "model": "gemini-test"}
@@ -964,7 +1001,7 @@ def test_a_google_sdk_tool_call_denied_by_the_operator_runs_nothing(
 
 
 def test_a_google_sdk_session_that_never_answers_is_refused(checklist, content, tmp_path, scripted_gemini):
-    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt", provider="google-sdk")
     model = scripted_gemini(*(_gemini_turn(n, calls=["shared"]) for n in range(4)))
     options = {**session_options(layout), "model": "gemini-test", "max_turns": 2}
     with pytest.raises(ValueError, match="no structured result"):
@@ -979,7 +1016,7 @@ def test_a_google_sdk_session_that_never_answers_is_refused(checklist, content, 
 def test_a_google_sdk_session_sends_the_thinking_level_it_is_given(
     checklist, content, tmp_path, scripted_gemini
 ):
-    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt", provider="google-sdk")
     answer = json.dumps({"verdict": "pass"})
     options = {**session_options(layout), "model": "gemini-test"}
     plain = scripted_gemini(_gemini_turn(1, content=answer))
@@ -1007,7 +1044,7 @@ def test_a_google_sdk_orientation_is_sent_literally(checklist, content, tmp_path
 
 
 def test_a_google_sdk_session_needs_a_model(checklist, content, tmp_path, scripted_gemini):
-    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt", provider="google-sdk")
     scripted_gemini()
     with pytest.raises(ValueError, match="needs `model`"):
         asyncio.run(run_session(layout, provider="google-sdk"))

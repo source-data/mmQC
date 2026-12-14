@@ -493,6 +493,7 @@ def run_check_live(
                 example_content(checklist, check, relative_source_path),
                 parent=resolve_agentic_runtime_root(),
                 keep=keep_runtime, pins=versions, assembly=assembly,
+                provider=provider,
             ) as layout:
                 try:
                     options = effective_session_options(

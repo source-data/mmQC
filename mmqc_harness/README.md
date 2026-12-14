@@ -110,9 +110,9 @@ One thing: invoke a skill. It has the `Skill` tool and nothing else:
 
 The content arrives in the request, and the answer is the structured output. `session_options(layout)` returns the exact profile, and the permission profile is not configurable.
 
-**Its standing instructions** are the runtime's `CLAUDE.md`. By default it is the harness's template, written for mmQC's checks. An application whose sessions do something else passes its own file: `runtime_session(..., orientation=Path("review.md"))`, or the same argument to `assemble_runtime`.
+**Its standing instructions** are the runtime's `CLAUDE.md`. By default it is the harness's template, written for mmQC's checks; pass `provider=` to `runtime_session` so it names that provider's skill tools (`Skill`, or `load_skill` and `load_skill_resource` on `google-sdk`). An application whose sessions do something else passes its own file: `runtime_session(..., orientation=Path("review.md"))`, or the same argument to `assemble_runtime`.
 - The file is copied verbatim. A missing file, a directory or a symbolic link is refused.
-- Its source (a path, or `"default"`) and SHA-256 are on the layout (`layout.orientation_source`, `layout.orientation_sha256`), in `tool_audit.json` under `orientation`, and in `session_cache_key`.
+- Its source (a path, `"default"`, or `"default:CLAUDE-google-sdk.md"`) and SHA-256 are on the layout (`layout.orientation_source`, `layout.orientation_sha256`), in `tool_audit.json` under `orientation`, and in `session_cache_key`.
 - It changes what the session is told, not what it may do: the permission profile is the same.
 
 **Its opening instruction** comes before the content in the request. By default it is mmQC's: "Apply the `<entry>` check to the example below, and answer with the structured output you were given a schema for." Pass `instruction="..."` to `runtime_session` or `assemble_runtime` to word the task your own way. It is sent verbatim, and an empty one is refused. Name the entry point in it if the session should start there, because nothing else in the request does. Its source (`"default"` or `"caller"`) and SHA-256 are recorded like the orientation's: on the layout, under `instruction` in `tool_audit.json`, and in the cache key.

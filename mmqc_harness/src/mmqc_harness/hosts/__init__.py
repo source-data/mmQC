@@ -43,6 +43,9 @@ class Host:
         skill_tools: The names of the tools that load a skill, which the
             skill trace records: ``Skill`` unless the host uses its SDK's own
             mechanism under other names.
+        orientation: The harness's default orientation for this host, a
+            file beside the harness staged as the runtime's ``CLAUDE.md``
+            when the caller gives none. It names the host's skill tools.
     """
 
     name: str
@@ -51,6 +54,7 @@ class Host:
     network: bool = False
     requires: str = ""
     skill_tools: Tuple[str, ...] = ("Skill",)
+    orientation: str = "CLAUDE.md"
 
 
 def _claude_sdk() -> SessionClient:
@@ -108,6 +112,9 @@ HOSTS: Dict[str, Host] = {
             # ADK's SkillToolset (gate 1B): the model loads a skill with
             # load_skill(skill_name).
             skill_tools=("load_skill",),
+            # The same orientation, naming ADK's tools instead of `Skill`
+            # (Thomas, 2026-12-14).
+            orientation="CLAUDE-google-sdk.md",
         ),
     )
 }
