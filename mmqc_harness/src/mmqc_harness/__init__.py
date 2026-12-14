@@ -23,11 +23,12 @@ The modules: :mod:`.content` (a figure as the model receives it),
 :mod:`.skills` (reading skills, the call graph),
 :mod:`.pinning` (versions, model defaults), :mod:`.runtime` (assembly and the
 session's permission profile), :mod:`.session` (running and auditing a
-session), :mod:`.hosts` (the runtimes), :mod:`.render` (content parts for a
+session), :mod:`.hosts` (the runtimes), :mod:`.grant` (what a session may use), :mod:`.render` (content parts for a
 provider).
 """
 
 from mmqc_harness.content import figure_image_part, figure_parts
+from mmqc_harness.grant import Grant, grant_for
 from mmqc_harness.pinning import (
     SkillSet,
     checklist_pins,
@@ -54,6 +55,7 @@ __all__ = [
     "PROVIDERS",
     "AnswerFailure",
     "ExampleContent",
+    "Grant",
     "RuntimeLayout",
     "Skill",
     "SkillSet",
@@ -63,6 +65,7 @@ __all__ = [
     "effective_session_options",
     "figure_image_part",
     "figure_parts",
+    "grant_for",
     "load_model_defaults",
     "run_session",
     "runtime_session",

@@ -26,6 +26,7 @@ import yaml
 from mmqc_harness.hosts import PROVIDERS, get_host
 from mmqc_harness.pinning import checklist_pins
 from mmqc_harness.render import image_fingerprints
+from mmqc_harness.grant import grant_for
 from mmqc_harness.runtime import (
     ASSEMBLY_CLOSURE,
     DEFAULT_ORIENTATION_SOURCE,
@@ -532,14 +533,17 @@ async def run_session(
          "sha256": layout.instruction_sha256}
     )
     audit.note_web(layout.web)
-    if layout.web and not host.network:
-        # The session would run without them, silently.
-        raise ValueError(
-            "web= is supported on the claude-sdk provider only; "
-            f"got provider={provider!r}"
-        )
+    # What the session may use, which the host translates; refused here if
+    # the host cannot carry it, since the session would run without it,
+    # silently.
+    grant = grant_for(layout)
+    audit.note_grant(grant.record())
+    host.check_grant(grant)
     run = client or host.load_client()
     options = dict(options if options is not None else session_options(layout))
+    # Beside the options, not in them: `session_options` is what the cache
+    # key hashes, and the grant is derived from the same layout.
+    options["grant"] = grant
     options["hooks"] = {
         "PreToolUse": [
             make_pretooluse_hook(audit, approver)
@@ -682,6 +686,10 @@ class ToolAuditLog:
         self.instruction: Dict[str, Any] = {}
         #: The network capabilities the session was granted (``web=``).
         self.web: List[str] = []
+        #: What the session may use (:class:`mmqc_harness.grant.Grant`):
+        #: skills, MCP servers and vendor tools granted, and whether the
+        #: answer is held to a schema.
+        self.grant: Dict[str, Any] = {}
         #: How the session ended, the same on every host: ``answer``,
         #: ``no_answer`` or ``invalid_answer``, with a reason
         #: (:class:`AnswerFailure`). Empty until it ends.
@@ -717,6 +725,7 @@ class ToolAuditLog:
                     "orientation": self.orientation,
                     "instruction": self.instruction,
                     "web": self.web,
+                    "grant": self.grant,
                     "inputs": self.inputs,
                     "usage": self.usage,
                     "outcome": self.outcome,
@@ -753,6 +762,10 @@ class ToolAuditLog:
 
     def note_usage(self, info: Mapping[str, Any]) -> None:
         self.usage = dict(info)
+        self._flush()
+
+    def note_grant(self, grant: Mapping[str, Any]) -> None:
+        self.grant = dict(grant)
         self._flush()
 
     def note_outcome(self, outcome: Mapping[str, Any]) -> None:

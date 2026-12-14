@@ -1,0 +1,115 @@
+"""What a session may do, as one object every host translates.
+
+Confinement used to mean removing tools from Claude Code until only `Skill`
+remained. That does not carry over to every SDK (ADK loads skills through its
+own tools), so it is stated as capabilities instead (pan-provider plan,
+Milestone 3; ``thinking/harness-own-vs-open-source.md``):
+
+* **reads** only within the runtime: the skill closure and the inputs, which
+  travel in the request;
+* **no writes**: the answer comes back as the session's result, and the
+  runner writes it;
+* **network** only through what is granted: MCP servers by name, or the
+  vendor's own tools by name; nothing by default;
+* **the skill closure and the orientation**, nothing else;
+* **a schema-bound answer**, validated by us;
+* **every tool call audited**, before it runs.
+
+Only the network is granted per session; the rest is fixed. A :class:`Grant`
+says what one session got. Each host offers the model its own tools for
+loading skills (:attr:`mmqc_harness.hosts.Host.skill_tools_offered`) plus
+exactly what the grant names, and refuses a grant it cannot carry before
+anything is sent, rather than running without it.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Dict, Mapping, Optional, Tuple
+
+__all__ = ["Grant", "grant_for", "grant_from_options"]
+
+
+@dataclass(frozen=True)
+class Grant:
+    """What one session may use.
+
+    Attributes:
+        skills: The skill pool, by name: the assembled closure. ``None``
+            only for a host called directly with options that name no pool:
+            every skill in the runtime.
+        servers: The MCP servers granted, by name (none by default).
+        vendor_tools: The vendor's own tools granted, by name (none by
+            default; ``WebSearch`` and ``WebFetch`` on ``claude-sdk``).
+        schema: The JSON Schema the answer is held to.
+    """
+
+    skills: Optional[Tuple[str, ...]]
+    servers: Tuple[str, ...] = ()
+    vendor_tools: Tuple[str, ...] = ()
+    schema: Mapping[str, Any] = field(default_factory=dict)
+
+    @property
+    def network(self) -> Tuple[str, ...]:
+        """Everything granted that reaches the network."""
+        return self.vendor_tools + self.servers
+
+    def record(self) -> Dict[str, Any]:
+        """The grant as the audit keeps it (the schema by its absence or not:
+        its hash is in the cache key already)."""
+        return {
+            "skills": None if self.skills is None else list(self.skills),
+            "servers": list(self.servers),
+            "vendor_tools": list(self.vendor_tools),
+            "schema": bool(self.schema),
+        }
+
+
+def grant_for(layout: Any) -> Grant:
+    """The grant of an assembled runtime.
+
+    The skills are those assembled, the network capabilities those the
+    caller granted with ``web=``, split into MCP servers and vendor tools,
+    and the schema the entry point's.
+    """
+    from mmqc_harness.runtime import (
+        AGENTIC_MCP_SERVERS,
+        AGENTIC_WEB_TOOLS,
+        _leaf_schema,
+    )
+    from mmqc_harness.skills import SKILL_FILENAME
+
+    return Grant(
+        skills=tuple(sorted(
+            path.parent.name for path in layout.skills_root.glob(f"*/{SKILL_FILENAME}")
+        )),
+        servers=tuple(name for name in layout.web if name in AGENTIC_MCP_SERVERS),
+        vendor_tools=tuple(name for name in layout.web if name in AGENTIC_WEB_TOOLS),
+        schema=_leaf_schema(layout),
+    )
+
+
+def grant_from_options(options: Mapping[str, Any], *, provider: str) -> Grant:
+    """The grant a host translates: ``options["grant"]``, which
+    ``run_session`` sets, or for a host called directly the one the options
+    describe (their ``skills`` and ``output_format``, nothing granted).
+
+    For a host that carries no network yet: a grant that names any is
+    refused, though ``run_session`` refuses it first.
+
+    Raises:
+        ValueError: If the grant names a server or a vendor tool.
+    """
+    grant = options.get("grant")
+    if grant is None:
+        pool = options.get("skills")
+        grant = Grant(
+            skills=None if pool is None else tuple(pool),
+            schema=(options.get("output_format") or {}).get("schema") or {},
+        )
+    if grant.network:
+        raise ValueError(
+            f"The {provider} provider carries no network grant; got "
+            + ", ".join(grant.network)
+        )
+    return grant

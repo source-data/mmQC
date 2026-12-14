@@ -168,6 +168,18 @@ Files a check might want but usually does not need (source-data spreadsheets, fo
 
 A session **observes one example and answers**. It changes nothing, fetches nothing unless the caller grants the web (below), and leaves nothing behind.
 
+**As capabilities, on every provider** (`mmqc_harness.grant`): reads only within the runtime (the skill closure and the inputs, which travel in the request); no writes (the answer comes back as the result); network only through what the caller grants; the skill closure and the orientation, nothing else; an answer held to the schema and validated by `run_session`; every tool call audited before it runs. Only the network is granted per session. `run_session` derives the session's `Grant` from the layout (skills, MCP servers and vendor tools granted, schema), records it under `grant` in the audit, refuses it before anything is sent if the provider cannot carry it, and hands it to the provider, which translates it:
+
+| | tools the model is offered | refusing a call before it runs | network it can carry |
+|---|---|---|---|
+| `claude-sdk` | `Skill`, and the CLI's `StructuredOutput` for the answer; plus the granted vendor tools and MCP servers. The profile below is the translation, and the host refuses options that do not match the grant | the `PreToolUse` hook, for every tool (no matcher): a denial is the hook's `permissionDecision: "deny"` | `WebSearch`, `WebFetch`, Anthropic's PubMed server |
+| `openai-sdk` | `Skill`, our function tool on a plain `Agent`; no hosted tool (the answer's schema is the agent's `output_type`, not a tool) | inside our `Skill` tool, before the skill is returned: a denial is the tool's output, `Denied: …` | none yet (Milestone 4) |
+| `google-sdk` | `load_skill` and `load_skill_resource`, from ADK's `SkillToolset` (`run_skill_script` filtered out); no Google-hosted tool (the schema is Gemini's `response_json_schema`, not a tool) | ADK's `before_tool_callback`, for every tool: a denial replaces the tool's result, `{"error": "Denied: …"}` | none yet (Milestone 4) |
+
+On every provider the refusal goes through the same approver (`run_session(..., approver=)`), and the call is in the audit's `calls` with its decision. A tool for which a provider offers no way to refuse a call before it runs is not offered. The contract tests in `tests/test_harness.py` hold each provider to this table.
+
+The `claude-sdk` profile:
+
 | setting | value | why |
 |---|---|---|
 | `tools` | `["Skill"]` | what the session *has*; everything else is absent from its context |
@@ -194,7 +206,7 @@ The web tools are added to `tools` and `allowed_tools` and dropped from `disallo
 - **The session decides when to search.** The tools come with their descriptions; the orientation should say what the web is for, and must not say, as the default `CLAUDE.md` does, that `Skill` is the only tool. So `web=True` without `orientation=` is refused.
 - **`WebFetch` does not return the page.** The session writes a URL and a prompt; a small second model reads the page and answers the prompt, and that answer is what the session sees. Skills that need exact text should say what to ask for.
 - **Recorded, not replayable.** Every query, URL and PubMed call is in the audit's `calls` (the `PreToolUse` hook sees them); what came back is not recorded, and a run cannot be replayed. The granted names are under `web` in the audit and in the cache key.
-- **`claude-sdk` only.** `run_session` refuses a grant on any other provider, before anything is sent, so pass `provider="claude-sdk"` even with a `client`.
+- **`claude-sdk` only, for now.** `run_session` refuses a grant the provider cannot carry (`Host.servers`, `Host.vendor_tools`), before anything is sent, so name the provider even with a `client`.
 - **Egress.** With the grant, text the model writes (a query, a URL) leaves the process. Grant it only for content that may be sent to a search engine.
 
 **Where runtimes go.** Under `parent`, by default the system temp directory. Keep it off synced folders (iCloud, Dropbox, OneDrive and the like), because runtimes hold unpublished figures. Keep it outside any repository that holds skills: the Agent SDK discovers skills from parent directories, and the harness's containment assumes it finds none. The harness does not check either rule itself; mmQC's runner does, with `resolve_agentic_runtime_root`.

@@ -3279,7 +3279,7 @@ class TestToolAudit:
         ToolAuditLog(path)
         assert json.loads(path.read_text()) == {
             "session": {}, "orientation": {}, "instruction": {}, "web": [],
-            "inputs": [], "usage": {}, "outcome": {}, "turns": [], "events": [],
+            "grant": {}, "inputs": [], "usage": {}, "outcome": {}, "turns": [], "events": [],
             "calls": [],
         }
 

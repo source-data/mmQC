@@ -37,6 +37,7 @@ import logging
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List, Mapping, Optional, Sequence
 
+from mmqc_harness.grant import grant_from_options
 from mmqc_harness.render import render_openai
 from mmqc_harness.skills import SKILL_FILENAME, SKILL_TOOL
 
@@ -359,7 +360,7 @@ def _output_type(options: Mapping[str, Any]) -> Any:
     """
     from agents import AgentOutputSchemaBase
 
-    schema = (options.get("output_format") or {}).get("schema")
+    schema = grant_from_options(options, provider=OPENAI_SDK_PROVIDER).schema
     if not schema:
         return None
 
@@ -390,8 +391,10 @@ async def openai_sdk_client(
     The ``client`` contract of :func:`mmqc_harness.session.run_session`. The
     options it reads: ``cwd`` (the runtime), ``model`` (required),
     ``skills`` (the pool), ``max_turns``, ``reasoning_effort`` and
-    ``hooks["PreToolUse"]`` and ``output_format`` (the answer's schema,
-    sent as the agent's ``output_type``).
+    ``hooks["PreToolUse"]`` and ``grant`` (:mod:`mmqc_harness.grant`: the
+    skill pool, and the answer's schema, sent as the agent's
+    ``output_type``; without one, ``skills`` and ``output_format``). A grant
+    of any network is refused.
 
     Raises:
         ValueError: If the options name no model or no runtime.
@@ -410,7 +413,8 @@ async def openai_sdk_client(
     if not options.get("cwd"):
         raise ValueError("The openai-sdk session needs `cwd`: the runtime root")
     root = Path(options["cwd"])
-    skills = _load_skills(root, options.get("skills"))
+    grant = grant_from_options(options, provider=OPENAI_SDK_PROVIDER)
+    skills = _load_skills(root, grant.skills)
     orientation_path = root / _ORIENTATION_FILENAME
     orientation = (
         orientation_path.read_text(encoding="utf-8")

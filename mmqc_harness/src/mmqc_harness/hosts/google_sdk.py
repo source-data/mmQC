@@ -37,6 +37,7 @@ import logging
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List, Mapping, Optional, Sequence
 
+from mmqc_harness.grant import grant_from_options
 from mmqc_harness.render import render_anthropic
 
 __all__ = ["google_sdk_client", "GOOGLE_SDK_PROVIDER", "GOOGLE_SKILL_TOOLS"]
@@ -153,8 +154,10 @@ async def google_sdk_client(
     options it reads: ``cwd`` (the runtime), ``model`` (required),
     ``skills`` (the pool), ``max_turns`` (ADK's ``max_llm_calls``),
     ``reasoning_effort`` (sent as Gemini's ``thinking_level``; the model's
-    default when absent), ``hooks["PreToolUse"]`` and ``output_format``
-    (sent as Gemini's ``response_json_schema``).
+    default when absent), ``hooks["PreToolUse"]`` and ``grant``
+    (:mod:`mmqc_harness.grant`: the skill pool, and the answer's schema,
+    sent as Gemini's ``response_json_schema``; without one, ``skills`` and
+    ``output_format``). A grant of any network is refused.
 
     Raises:
         ValueError: If the options name no model or no runtime.
@@ -176,7 +179,8 @@ async def google_sdk_client(
     if not options.get("cwd"):
         raise ValueError("The google-sdk session needs `cwd`: the runtime root")
     root = Path(options["cwd"])
-    names = _skill_names(root, options.get("skills"))
+    grant = grant_from_options(options, provider="google-sdk")
+    names = _skill_names(root, grant.skills)
     orientation_path = root / _ORIENTATION_FILENAME
     orientation = (
         orientation_path.read_text(encoding="utf-8")
@@ -186,7 +190,7 @@ async def google_sdk_client(
     turn_ceiling = int(options.get("max_turns") or GOOGLE_MAX_TURNS)
     effort = options.get("reasoning_effort")
 
-    schema = (options.get("output_format") or {}).get("schema")
+    schema = grant.schema
     config: Dict[str, Any] = {}
     if effort:
         config["thinking_config"] = types.ThinkingConfig(thinking_level=effort)

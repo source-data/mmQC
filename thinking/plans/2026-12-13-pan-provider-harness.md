@@ -421,6 +421,35 @@ by each host, and a test per host that checks the translation.
 
 **Automatic gate:** the suite, with the three contract tests.
 
+**Decisions:**
+
+- **Steps 1 to 3 (2026-12-14):** done.
+  - The grant: `mmqc_harness.grant.Grant` (skills, MCP servers and vendor
+    tools granted, schema), derived from the layout by `grant_for`, recorded
+    in the audit under `grant`, refused before anything is sent if the
+    provider cannot carry it (`Host.servers`, `Host.vendor_tools`,
+    `Host.check_grant`), and passed to the host in the options, by
+    `run_session` only, so `session_options` and its cache keys are
+    unchanged.
+  - Translation: on `claude-sdk`, `session_options` stays the translation
+    (the profile gate 3B reviewed), and the host checks it against the
+    grant (`check_translation`), refusing options that offer more or less.
+    `openai-sdk` and `google-sdk` read their skills and schema from the
+    grant and refuse any network grant.
+  - Contract tests, one per host: the tools offered are exactly
+    `Host.tools` plus the grant's (`Skill`, plus the CLI's
+    `StructuredOutput`, on Claude; `Skill` on OpenAI; `load_skill` and
+    `load_skill_resource` on Google), no file, shell or web tool, no
+    vendor-hosted tool, and every tool call (not only skill loads) in the
+    audit before it runs. A Google-hosted tool added to the agent makes the
+    Google test fail (checked).
+  - The deny path per host is in `docs/guide.md`, section 4: Claude's
+    `PreToolUse` hook, our `Skill` tool on OpenAI, ADK's
+    `before_tool_callback` on Google, all through the same approver.
+  - Not changed: Claude's `skills` `needs` are still only logged, never
+    granted. ADK did not declare `run_skill_script` even without the
+    filter, our skills having no scripts; the filter stays (gate 1B).
+
 ---
 
 ## Milestone 4: The PubMed MCP server

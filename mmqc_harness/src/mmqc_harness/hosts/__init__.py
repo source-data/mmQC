@@ -36,9 +36,15 @@ class Host:
         check_before_sending: Called with the fingerprints of the images and
             documents about to be sent; raises if this host would lose or
             mangle them. ``None`` when the host has no such limit.
-        network: Whether the host can carry a network grant (``web=``). A
-            session that is granted the network on a host that cannot carry
-            it is refused rather than run without it.
+        tools: The tools the model is offered on this host before anything
+            is granted: those that load a skill, and the SDK's own tool for
+            the structured answer where it has one. The contract tests hold
+            each host to exactly these plus the grant's
+            (:mod:`mmqc_harness.grant`).
+        servers: The MCP servers this host can be granted, by name.
+        vendor_tools: The vendor's own tools this host can be granted, by
+            name. A session granted anything the host cannot carry is
+            refused before anything is sent, rather than run without it.
         requires: The install that brings the host's SDK, for error messages.
         skill_tools: The names of the tools that load a skill, which the
             skill trace records: ``Skill`` unless the host uses its SDK's own
@@ -51,10 +57,33 @@ class Host:
     name: str
     load_client: Callable[[], SessionClient]
     check_before_sending: Optional[Callable[[Sequence[Mapping[str, Any]]], None]] = None
-    network: bool = False
+    tools: Tuple[str, ...] = ("Skill",)
+    servers: Tuple[str, ...] = ()
+    vendor_tools: Tuple[str, ...] = ()
     requires: str = ""
     skill_tools: Tuple[str, ...] = ("Skill",)
     orientation: str = "CLAUDE.md"
+
+    @property
+    def network(self) -> bool:
+        """Whether the host can carry any network grant."""
+        return bool(self.servers or self.vendor_tools)
+
+    def check_grant(self, grant: Any) -> None:
+        """Refuse a grant this host cannot carry.
+
+        Raises:
+            ValueError: Naming what cannot be carried.
+        """
+        missing = [n for n in grant.servers if n not in self.servers] + [
+            n for n in grant.vendor_tools if n not in self.vendor_tools
+        ]
+        if missing:
+            raise ValueError(
+                f"web= grants {', '.join(missing)}, which the {self.name} "
+                "provider cannot carry; the network is supported on the "
+                "claude-sdk provider only, for now"
+            )
 
 
 def _claude_sdk() -> SessionClient:
@@ -88,7 +117,10 @@ HOSTS: Dict[str, Host] = {
             name="claude-sdk",
             load_client=_claude_sdk,
             check_before_sending=_claude_sdk_check,
-            network=True,
+            # The CLI's own tool for the structured answer (`output_format`).
+            tools=("Skill", "StructuredOutput"),
+            servers=("pubmed",),
+            vendor_tools=("WebSearch", "WebFetch"),
             requires='pip install "mmqc-harness[claude]"',
         ),
         Host(
@@ -103,6 +135,7 @@ HOSTS: Dict[str, Host] = {
             # ADK's SkillToolset (gate 1B): the model loads a skill with
             # load_skill(skill_name).
             skill_tools=("load_skill",),
+            tools=("load_skill", "load_skill_resource"),
             # The same orientation, naming ADK's tools instead of `Skill`
             # (Thomas, 2026-12-14).
             orientation="CLAUDE-google-sdk.md",

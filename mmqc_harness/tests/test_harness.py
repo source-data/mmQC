@@ -1632,3 +1632,129 @@ def test_each_provider_is_a_registered_host():
     assert not HOSTS["google-sdk"].network
     assert HOSTS["google-sdk"].skill_tools == ("load_skill",)
     assert HOSTS["claude-sdk"].check_before_sending is not None
+
+
+# --- the contract: each host offers exactly what the grant allows -----------
+#
+# Pan-provider Milestone 3. The tools the model is offered are the host's own
+# for loading skills (and, on claude-sdk, the CLI's tool for the structured
+# answer) plus what the grant names: no file, shell or web tool otherwise.
+# Every tool call goes through the audit before it runs.
+
+_NEVER_OFFERED = {"Read", "Write", "Edit", "Glob", "Grep", "Bash", "WebSearch", "WebFetch",
+                  "Task", "Agent", "NotebookEdit", "google_search", "code_execution", "url_context",
+                  "web_search", "file_search", "run_skill_script", "set_model_response"}
+
+
+def _claude_options_sent(monkeypatch):
+    """Replace the Agent SDK's `query` with one that keeps the options."""
+    sdk = pytest.importorskip("claude_agent_sdk")
+    sent = []
+
+    async def query(prompt, options):
+        sent.append(options)
+        yield _ResultMessage("success", "completed", json.dumps({"verdict": "pass"}))
+
+    monkeypatch.setattr(sdk, "query", query)
+    return sent
+
+
+def test_claude_sdk_offers_skill_and_the_grant_only(checklist, content, orientation, tmp_path, monkeypatch):
+    from mmqc_harness.hosts import HOSTS
+    from mmqc_harness.runtime import AGENTIC_FORBIDDEN_TOOLS
+
+    sent = _claude_options_sent(monkeypatch)
+    plain = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "plain")
+    granted = _web_layout(checklist, content, orientation, tmp_path, ("WebFetch", "pubmed"), "granted")
+    for layout in (plain, granted):
+        asyncio.run(run_session(layout, options=session_options(layout), provider="claude-sdk"))
+    plain_options, granted_options = sent
+
+    assert plain_options.tools == ["Skill"], "StructuredOutput is the CLI's own, from output_format"
+    assert set(HOSTS["claude-sdk"].tools) == {"Skill", "StructuredOutput"}
+    assert plain_options.allowed_tools == ["Skill"]
+    assert set(AGENTIC_FORBIDDEN_TOOLS) <= set(plain_options.disallowed_tools)
+    assert plain_options.permission_mode == "dontAsk", "anything not allowed is refused, not asked"
+    assert not plain_options.mcp_servers
+    assert plain_options.setting_sources == ["project"], "the operator's own settings are not read"
+    assert plain_options.env["CLAUDE_CONFIG_DIR"].startswith(str(plain.root)), "transcripts stay in the runtime"
+    assert [m.matcher for m in plain_options.hooks["PreToolUse"]] == [None], "every tool call is audited"
+    assert not _NEVER_OFFERED & set(plain_options.tools)
+
+    assert granted_options.tools == ["Skill", "WebFetch"]
+    assert sorted(granted_options.allowed_tools) == ["Skill", "WebFetch", "mcp__pubmed"]
+    assert list(granted_options.mcp_servers) == ["pubmed"]
+    assert "WebSearch" in granted_options.disallowed_tools, "granted by name, not as a class"
+
+
+def test_claude_sdk_refuses_options_that_do_not_match_the_grant(checklist, content, tmp_path, monkeypatch):
+    sent = _claude_options_sent(monkeypatch)
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    widened = {**session_options(layout), "tools": ["Skill", "Read"]}
+    with pytest.raises(ValueError, match="do not match the session's grant"):
+        asyncio.run(run_session(layout, options=widened, provider="claude-sdk"))
+    assert not sent, "refused before the SDK is called"
+
+
+def test_openai_sdk_offers_skill_only_and_audits_every_call(checklist, content, tmp_path, scripted_sdk):
+    from mmqc_harness.hosts import HOSTS
+
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    api = scripted_sdk(_turn(1, calls=["do-toy", "nope"]), _turn(2, content=json.dumps({"verdict": "pass"})))
+    options = {**session_options(layout), "model": "gpt-test"}
+    _, _, audit = asyncio.run(run_session(layout, options=options, provider="openai-sdk"))
+
+    for request in api.requests:
+        offered = [tool.get("name") or tool.get("type") for tool in request["tools"]]
+        assert offered == list(HOSTS["openai-sdk"].tools) == ["Skill"]
+        assert not _NEVER_OFFERED & set(offered)
+    assert [e["tool_use_id"] for e in audit.entries] == ["call-1-0", "call-1-1"], \
+        "every call, an unknown skill included, is audited before it runs"
+    assert audit.grant == {"skills": ["check-a", "do-toy", "shared"], "servers": [],
+                           "vendor_tools": [], "schema": True}
+
+
+def test_google_sdk_offers_adk_s_skill_tools_only_and_audits_every_call(
+    checklist, content, tmp_path, scripted_gemini
+):
+    from google.adk.models.llm_response import LlmResponse
+    from google.genai import types
+
+    from mmqc_harness.hosts import HOSTS
+
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt", provider="google-sdk")
+    resource = LlmResponse(
+        content=types.Content(role="model", parts=[types.Part(function_call=types.FunctionCall(
+            id="call-r", name="load_skill_resource",
+            args={"skill_name": "do-toy", "file_path": "references/x.md"}))]),
+        model_version="gemini-test-2026", finish_reason=types.FinishReason.STOP)
+    model = scripted_gemini(_gemini_turn(1, calls=["do-toy"]), resource,
+                            _gemini_turn(3, content=json.dumps({"verdict": "pass"})))
+    options = {**session_options(layout), "model": "gemini-test"}
+    _, _, audit = asyncio.run(run_session(layout, options=options, provider="google-sdk"))
+
+    for request in model.requests:
+        declared = _declared(request)
+        assert declared == sorted(HOSTS["google-sdk"].tools) == ["load_skill", "load_skill_resource"]
+        assert not _NEVER_OFFERED & set(declared)
+        assert all(not (t.google_search or t.code_execution or t.url_context)
+                   for t in request.config.tools or []), "no Google-hosted tool"
+    assert [(e["tool"], e["tool_use_id"]) for e in audit.entries] == [
+        ("load_skill", "call-1-0"), ("load_skill_resource", "call-r")], \
+        "every call, not only those that load a skill, is audited"
+
+
+@pytest.mark.parametrize("provider", ["openai-sdk", "google-sdk"])
+def test_a_network_grant_is_refused_where_the_host_cannot_carry_it(
+    checklist, content, orientation, tmp_path, provider
+):
+    layout = _web_layout(checklist, content, orientation, tmp_path, ("pubmed",))
+    sent = []
+
+    async def client(parts, options):
+        sent.append(parts)
+        yield {"result": json.dumps({"verdict": "pass"})}
+
+    with pytest.raises(ValueError, match=f"grants pubmed, which the {provider} provider cannot carry"):
+        asyncio.run(run_session(layout, client=client, provider=provider))
+    assert not sent, "refused before anything is sent"
