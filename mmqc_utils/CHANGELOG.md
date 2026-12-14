@@ -7,6 +7,8 @@ All notable changes to this project will be documented here.
 ### Added
 - `references.normalize_reference`: one spelling for dashes, quotes, ligatures and whitespace in a reference string (port of VerifiCite's `normalize()`).
 - `references.tei_raw_references`: a GROBID TEI's printed reference list (`raw_reference` notes), normalised, in order.
+- `references.grobid_process_pdf`: one PDF to GROBID's TEI (`processFulltextDocument`), parameters pinned (`GROBID_PARAMS`: raw citations, no consolidation), server from `GROBID_URL`, with a record of the version, parameters and PDF SHA-256. Never uses a proxy; refuses a URL that is not plain http(s) to a host. No new dependency.
+- `tei_raw_references` refuses a TEI that declares a DTD.
 
 ### Fixed
 - `postprocess_html` (and so `document_to_html`, since 0.3.4) turned the doctype into the text `html` at the start of the document, and dropped the delimiters of HTML comments: `str()` of a BeautifulSoup doctype or comment is its bare content.
