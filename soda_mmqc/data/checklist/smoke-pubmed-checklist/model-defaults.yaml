@@ -1,0 +1,12 @@
+# Defaults for an agentic run of `smoke-pubmed-checklist`: the models
+# fig-checklist names, so a smoke run here and there use the same ones.
+# `--model` still wins.
+
+models:
+  openai-sdk: gpt-6.1-sol
+  google-sdk: gemini-3.8-flash
+  claude-sdk: claude-sonnet-5-5
+
+session:
+  # Two skill loads, a search or two and the answer: a guard, not a budget.
+  max_turns: 20

@@ -1,0 +1,11 @@
+# Smoke checklist for PubMed through mmQC's runner (pan-provider plan,
+# Milestone 6). One entry check that searches PubMed with keywords from the
+# figure legend, so a live run exercises the runner's shared PubMed server,
+# the grant from `needs: [pubmed]`, the built-in search skill and the
+# per-example `pubmed.jsonl`. It checks plumbing, not figures: it has no gold
+# and is never published (it is not in production.json).
+checklist: smoke-pubmed-checklist
+
+skills:
+  # Entry point and only check.
+  do-pubmed-legend-search: v1

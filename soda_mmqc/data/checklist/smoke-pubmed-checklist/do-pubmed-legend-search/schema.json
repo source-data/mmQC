@@ -1,0 +1,40 @@
+{
+  "format": {
+    "type": "json_schema",
+    "name": "do-pubmed-legend-search",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "keywords": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "The keywords chosen from the figure legend, as the legend writes them."
+        },
+        "query": {
+          "type": "string",
+          "description": "The query of the search reported, exactly as it was sent to PubMed."
+        },
+        "count": {
+          "type": "integer",
+          "description": "The number of records PubMed reports for that query."
+        },
+        "articles": {
+          "type": "array",
+          "description": "Up to five of the articles the search returned, most relevant first (PubMed's Best Match order).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pmid": {"type": "string", "pattern": "^[0-9]+$", "description": "The article's PMID."},
+              "title": {"type": "string", "description": "The article's title as PubMed records it."},
+              "publication_date": {"type": ["string", "null"], "description": "The publication date as PubMed records it, or null."}
+            },
+            "required": ["pmid", "title", "publication_date"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["keywords", "query", "count", "articles"],
+      "additionalProperties": false
+    }
+  }
+}
