@@ -1,0 +1,256 @@
+{
+  "session": {
+    "tools": [
+      "Skill",
+      "StructuredOutput",
+      "mcp__pubmed__convert_article_ids",
+      "mcp__pubmed__find_related_articles",
+      "mcp__pubmed__get_article_metadata",
+      "mcp__pubmed__get_full_text_article",
+      "mcp__pubmed__lookup_article_by_citation",
+      "mcp__pubmed__lookup_mesh",
+      "mcp__pubmed__search_articles"
+    ],
+    "skills": [
+      "builtin-pubmed-search",
+      "do-citation-lookup",
+      "deep-research",
+      "design",
+      "design-sync",
+      "dataviz",
+      "update-config",
+      "verify",
+      "debug",
+      "code-review",
+      "simplify",
+      "batch",
+      "fewer-permission-prompts",
+      "doctor",
+      "loop",
+      "claude-api",
+      "workflow-authoring",
+      "run",
+      "run-skill-generator",
+      "plugin-authoring"
+    ],
+    "model": "claude-sonnet-5-5",
+    "permissionMode": "dontAsk",
+    "cwd": "/private/tmp/claude-503/s/042474854331/scratchpad/pubmed-smoke/pubmed-smoke-3mpj65j9/soda-mmqc-agentic-yc_sn25r"
+  },
+  "orientation": {
+    "source": "/private/tmp/claude-503/s/042474854331/scratchpad/pubmed-smoke/pubmed-smoke-3mpj65j9/orientation-claude-sdk.md",
+    "sha256": "20d83b2dc11a861730686905d8cfc6399caee442a2905c292b6cb41eb2348fd3"
+  },
+  "instruction": {
+    "source": "default",
+    "sha256": "fc788a65a819522204ade41b527d8c87ef44d115ce479dcc0d257ee82b4ee8f6"
+  },
+  "web": [
+    "pubmed"
+  ],
+  "grant": {
+    "skills": [
+      "builtin-pubmed-search",
+      "do-citation-lookup"
+    ],
+    "servers": [
+      "pubmed"
+    ],
+    "vendor_tools": [],
+    "schema": true,
+    "date_limit": "2026/12/13",
+    "builtin_skills": [
+      {
+        "name": "builtin-pubmed-search",
+        "source": "server:pubmed",
+        "version": "v1",
+        "sha256": "b05b8365336f7dfdf8b8398536d0d975c8529dd8d8495283983e320ffb21da34"
+      }
+    ]
+  },
+  "inputs": [],
+  "usage": {
+    "total_cost_usd": 0.019514800000000002,
+    "num_turns": 5,
+    "duration_ms": 3618,
+    "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 5836,
+      "cache_read_input_tokens": 10374,
+      "output_tokens": 260,
+      "output_tokens_details": {
+        "thinking_tokens": 0
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 5836
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 101,
+          "cache_read_input_tokens": 5344,
+          "cache_creation_input_tokens": 492,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 492,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "model_usage": {
+      "claude-sonnet-5-5": {
+        "inputTokens": 8,
+        "outputTokens": 260,
+        "cacheReadInputTokens": 10374,
+        "cacheCreationInputTokens": 5836,
+        "webSearchRequests": 0,
+        "costUSD": 0.0192808,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 0,
+        "canonicalModel": "claude-sonnet-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      },
+      "claude-haiku-5-5": {
+        "inputTokens": 1260,
+        "outputTokens": 216,
+        "cacheReadInputTokens": 0,
+        "cacheCreationInputTokens": 0,
+        "webSearchRequests": 0,
+        "costUSD": 0.000234,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 190,
+        "canonicalModel": "claude-haiku-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "stop_reason": "tool_use",
+    "terminal_reason": "completed",
+    "subtype": "success"
+  },
+  "outcome": {
+    "outcome": "answer",
+    "reason": null,
+    "detail": null
+  },
+  "turns": [
+    {
+      "model": "claude-sonnet-5-5",
+      "parent_tool_use_id": null,
+      "message_id": "msg_011Ci1gWc6kzTprEX9MSxBkQ",
+      "stop_reason": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 5030,
+        "cache_read_input_tokens": 0,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 5030,
+          "ephemeral_1h_input_tokens": 0
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      }
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "parent_tool_use_id": null,
+      "message_id": "msg_011Ci1gWfRgUFCnjuCMb8QdC",
+      "stop_reason": null,
+      "usage": {
+        "input_tokens": 4,
+        "cache_creation_input_tokens": 314,
+        "cache_read_input_tokens": 5030,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 314,
+          "ephemeral_1h_input_tokens": 0
+        },
+        "output_tokens": 32,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      }
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "parent_tool_use_id": null,
+      "message_id": "msg_011Ci1gWnHRnL7nPfVwyLNHV",
+      "stop_reason": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 492,
+        "cache_read_input_tokens": 5344,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 492,
+          "ephemeral_1h_input_tokens": 0
+        },
+        "output_tokens": 25,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      }
+    }
+  ],
+  "events": [
+    {
+      "subtype": "commands_changed",
+      "data": "{\"type\": \"system\", \"subtype\": \"commands_changed\", \"commands\": [{\"name\": \"builtin-pubmed-search\", \"description\": \"Use whenever you look something up with the PubMed tools (search, article records, related articles, a citation or an ID to resolve, a full text, a MeSH heading), for which tool to use, how to write the query and how to read what comes back. (project)\", \"argumentHint\": \"\"}, {\"name\": \"do-citation-lookup\", \"description\": \"Find one cited article in PubMed and report its PMID and publicat"
+    }
+  ],
+  "calls": [
+    {
+      "tool": "Skill",
+      "input": {
+        "skill": "do-citation-lookup"
+      },
+      "tool_use_id": "toolu_01D5kjgJJn13SAaAeZUdWXfr",
+      "decision": "allow",
+      "reason": "",
+      "timestamp": "2026-12-14T13:16:56.503199+00:00"
+    },
+    {
+      "tool": "mcp__pubmed__lookup_article_by_citation",
+      "input": {
+        "citations": [
+          {
+            "author": "Jumper J",
+            "journal": "Nature",
+            "year": "2021",
+            "volume": "596",
+            "first_page": "583"
+          }
+        ]
+      },
+      "tool_use_id": "toolu_01VunykCUPZsS1cJ3nzUf9Jx",
+      "decision": "allow",
+      "reason": "",
+      "timestamp": "2026-12-14T13:16:57.497682+00:00"
+    },
+    {
+      "tool": "StructuredOutput",
+      "input": {
+        "found": true,
+        "pmid": "34265844",
+        "publication_year": 2021
+      },
+      "tool_use_id": "toolu_01LDhNRjCPRSPdwAspNfaWrt",
+      "decision": "allow",
+      "reason": "",
+      "timestamp": "2026-12-14T13:16:59.140390+00:00"
+    }
+  ]
+}

@@ -1,0 +1,377 @@
+[
+ {
+  "provider": "claude-sdk",
+  "model": "claude-sonnet-5-5",
+  "case": "alphafold-2021",
+  "expected": {
+   "found": true,
+   "pmid": "34265844",
+   "publication_year": 2021
+  },
+  "date_limit": "2026/12/13",
+  "answer": {
+   "found": true,
+   "pmid": "34265844",
+   "publication_year": 2021
+  },
+  "outcome": "answer",
+  "skills_invoked": [
+   "do-citation-lookup"
+  ],
+  "builtin_skill_loaded": false,
+  "tool_calls": [
+   {
+    "tool": "Skill",
+    "input": {
+     "skill": "do-citation-lookup"
+    }
+   },
+   {
+    "tool": "mcp__pubmed__lookup_article_by_citation",
+    "input": {
+     "citations": [
+      {
+       "author": "Jumper J",
+       "journal": "Nature",
+       "year": "2021",
+       "volume": "596",
+       "first_page": "583"
+      }
+     ]
+    }
+   },
+   {
+    "tool": "StructuredOutput",
+    "input": {
+     "found": true,
+     "pmid": "34265844",
+     "publication_year": 2021
+    }
+   }
+  ],
+  "grant": {
+   "skills": [
+    "builtin-pubmed-search",
+    "do-citation-lookup"
+   ],
+   "servers": [
+    "pubmed"
+   ],
+   "vendor_tools": [],
+   "schema": true,
+   "date_limit": "2026/12/13",
+   "builtin_skills": [
+    {
+     "name": "builtin-pubmed-search",
+     "source": "server:pubmed",
+     "version": "v1",
+     "sha256": "b05b8365336f7dfdf8b8398536d0d975c8529dd8d8495283983e320ffb21da34"
+    }
+   ]
+  },
+  "usage": {
+   "total_cost_usd": 0.019514800000000002,
+   "num_turns": 5,
+   "duration_ms": 3618,
+   "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 5836,
+    "cache_read_input_tokens": 10374,
+    "output_tokens": 260,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 5836
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 101,
+      "cache_read_input_tokens": 5344,
+      "cache_creation_input_tokens": 492,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 492,
+       "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "model_usage": {
+    "claude-sonnet-5-5": {
+     "inputTokens": 8,
+     "outputTokens": 260,
+     "cacheReadInputTokens": 10374,
+     "cacheCreationInputTokens": 5836,
+     "webSearchRequests": 0,
+     "costUSD": 0.0192808,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 0,
+     "canonicalModel": "claude-sonnet-5-5",
+     "provider": "firstParty",
+     "costBasis": "list"
+    },
+    "claude-haiku-5-5": {
+     "inputTokens": 1260,
+     "outputTokens": 216,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 0,
+     "webSearchRequests": 0,
+     "costUSD": 0.000234,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 190,
+     "canonicalModel": "claude-haiku-5-5",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "stop_reason": "tool_use",
+   "terminal_reason": "completed",
+   "subtype": "success"
+  },
+  "pubmed_calls": [
+   {
+    "tool": "lookup_article_by_citation",
+    "input": {
+     "citations": [
+      {
+       "journal": "Nature",
+       "year": "2021",
+       "volume": "596",
+       "first_page": "583",
+       "author": "Jumper J",
+       "key": null
+      }
+     ]
+    },
+    "date_limit": "2026/12/13",
+    "error": null
+   }
+  ]
+ },
+ {
+  "provider": "openai-sdk",
+  "model": "gpt-6.1-sol",
+  "case": "alphafold-2021",
+  "expected": {
+   "found": true,
+   "pmid": "34265844",
+   "publication_year": 2021
+  },
+  "date_limit": "2026/12/13",
+  "answer": {
+   "found": true,
+   "pmid": "34265844",
+   "publication_year": 2021
+  },
+  "outcome": "answer",
+  "skills_invoked": [
+   "do-citation-lookup",
+   "builtin-pubmed-search"
+  ],
+  "builtin_skill_loaded": true,
+  "tool_calls": [
+   {
+    "tool": "Skill",
+    "input": {
+     "name": "do-citation-lookup"
+    }
+   },
+   {
+    "tool": "Skill",
+    "input": {
+     "name": "builtin-pubmed-search"
+    }
+   },
+   {
+    "tool": "lookup_article_by_citation",
+    "input": {
+     "citations": [
+      {
+       "journal": "Nature",
+       "year": "2021",
+       "volume": "596",
+       "first_page": "583",
+       "author": "Jumper J"
+      }
+     ]
+    }
+   }
+  ],
+  "grant": {
+   "skills": [
+    "builtin-pubmed-search",
+    "do-citation-lookup"
+   ],
+   "servers": [
+    "pubmed"
+   ],
+   "vendor_tools": [],
+   "schema": true,
+   "date_limit": "2026/12/13",
+   "builtin_skills": [
+    {
+     "name": "builtin-pubmed-search",
+     "source": "server:pubmed",
+     "version": "v1",
+     "sha256": "b05b8365336f7dfdf8b8398536d0d975c8529dd8d8495283983e320ffb21da34"
+    }
+   ]
+  },
+  "usage": {
+   "num_turns": 4,
+   "usage": {
+    "input_tokens": 10250,
+    "output_tokens": 114,
+    "cache_read_input_tokens": 6629,
+    "cache_creation_input_tokens": 3609,
+    "reasoning_tokens": 0
+   },
+   "model_usage": {
+    "gpt-6.1-sol": {
+     "input_tokens": 10250,
+     "output_tokens": 114,
+     "cache_read_input_tokens": 6629,
+     "cache_creation_input_tokens": 3609,
+     "reasoning_tokens": 0
+    }
+   },
+   "stop_reason": "completed",
+   "terminal_reason": "completed"
+  },
+  "pubmed_calls": [
+   {
+    "tool": "lookup_article_by_citation",
+    "input": {
+     "citations": [
+      {
+       "journal": "Nature",
+       "year": "2021",
+       "volume": "596",
+       "first_page": "583",
+       "author": "Jumper J",
+       "key": null
+      }
+     ]
+    },
+    "date_limit": "2026/12/13",
+    "error": null
+   }
+  ]
+ },
+ {
+  "provider": "google-sdk",
+  "model": "gemini-3.8-flash",
+  "case": "alphafold-2021",
+  "expected": {
+   "found": true,
+   "pmid": "34265844",
+   "publication_year": 2021
+  },
+  "date_limit": "2026/12/13",
+  "answer": {
+   "found": true,
+   "pmid": "34265844",
+   "publication_year": 2021
+  },
+  "outcome": "answer",
+  "skills_invoked": [
+   "do-citation-lookup"
+  ],
+  "builtin_skill_loaded": false,
+  "tool_calls": [
+   {
+    "tool": "load_skill",
+    "input": {
+     "skill_name": "do-citation-lookup"
+    }
+   },
+   {
+    "tool": "lookup_article_by_citation",
+    "input": {
+     "citations": [
+      {
+       "year": "2021",
+       "author": "Jumper J",
+       "volume": "596",
+       "journal": "Nature",
+       "first_page": "583"
+      }
+     ]
+    }
+   }
+  ],
+  "grant": {
+   "skills": [
+    "builtin-pubmed-search",
+    "do-citation-lookup"
+   ],
+   "servers": [
+    "pubmed"
+   ],
+   "vendor_tools": [],
+   "schema": true,
+   "date_limit": "2026/12/13",
+   "builtin_skills": [
+    {
+     "name": "builtin-pubmed-search",
+     "source": "server:pubmed",
+     "version": "v1",
+     "sha256": "b05b8365336f7dfdf8b8398536d0d975c8529dd8d8495283983e320ffb21da34"
+    }
+   ]
+  },
+  "usage": {
+   "num_turns": 3,
+   "usage": {
+    "input_tokens": 28802,
+    "output_tokens": 552,
+    "cache_read_input_tokens": 14843,
+    "cache_creation_input_tokens": 0,
+    "reasoning_tokens": 441
+   },
+   "model_usage": {
+    "gemini-3.8-flash": {
+     "input_tokens": 28802,
+     "output_tokens": 552,
+     "cache_read_input_tokens": 14843,
+     "cache_creation_input_tokens": 0,
+     "reasoning_tokens": 441
+    }
+   },
+   "stop_reason": "STOP",
+   "terminal_reason": "completed"
+  },
+  "pubmed_calls": [
+   {
+    "tool": "lookup_article_by_citation",
+    "input": {
+     "citations": [
+      {
+       "journal": "Nature",
+       "year": "2021",
+       "volume": "596",
+       "first_page": "583",
+       "author": "Jumper J",
+       "key": null
+      }
+     ]
+    },
+    "date_limit": "2026/12/13",
+    "error": null
+   }
+  ]
+ }
+]

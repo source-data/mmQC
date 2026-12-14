@@ -707,6 +707,14 @@ and a fake session that calls it.
   (without the audit wrapper on `openai-sdk` or the one-copy callback on
   `google-sdk`, the host tests fail). Harness 188 passed, mmQC 979.
 
+**Step 5, smoke runs (2026-12-14):** `docs/explorations/pubmed-smoke.md`.
+One session per host on the fixture's AlphaFold citation, `web=("pubmed",)`,
+one server for the three. All three answered correctly with one
+`lookup_article_by_citation` call each. The Claude CLI gives the model the
+result's text, so every host passes one copy. `builtin-pubmed-search` was
+loaded unprompted by `gpt-6.1-sol` only, not by `claude-sonnet-5-5` or
+`gemini-3.8-flash`. The enforcement switch is for Thomas to decide.
+
 **Decisions:**
 
 - **Gate 5A (Thomas, 2026-12-14).**
