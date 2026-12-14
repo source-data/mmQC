@@ -554,8 +554,13 @@ Can start after Milestone 0, in parallel with 1 to 3.
       with Thomas's key and email): 17, every tool with and without the
       limit, the key and the rate under 30 simultaneous requests, and one
       call through MCP over HTTP. All passed, 19 s (2026-12-14).
-- **Open:** gate 4B (the search skill) and gate 4C (side by side with
-  Anthropic's server).
+- **Gate 4B (2026-12-14):** the search skill drafted, revised with Thomas
+  (`[TA]` with a wildcard, truncation and its four-letter minimum, dates as
+  parameters of `search_articles` rather than `[PDAT]` in the query; every tag
+  checked live against PubMed's translation) and renamed
+  `builtin-pubmed-search` (see Milestone 5). Its final text awaits Thomas's
+  approval.
+- **Open:** gate 4C (side by side with Anthropic's server).
 
 ---
 
@@ -569,10 +574,10 @@ to a session by name, on every host.
 1. **One server per run.** NCBI's limit is per key, and mmQC runs 38
    sessions at a time, so the server runs once per run as a local Streamable
    HTTP process, not once per session over stdio. A small manager starts
-   it, checks that it answers, gives each session its own address (which
-   carries the session's date limit and where its records go), and stops it
-   at the end. A single session (dagskill, the example script) gets a server
-   of its own the same way.
+   it, checks that it answers, gives each session the two headers its host
+   sends (`Mmqc-Session`, where its records go, and `Mmqc-Date-Limit`; built
+   in Milestone 4), and stops it at the end. A single session (dagskill, the
+   example script) gets a server of its own the same way.
 2. **The grant (gate 5A).** Today `web=True` grants Claude Code's web tools
    and Anthropic's PubMed server together. Recommended: grant by name, with
    `pubmed` meaning our server and `pubmed-anthropic` kept while dagskill
@@ -583,10 +588,62 @@ to a session by name, on every host.
    `tool_filter`; `google-sdk` uses `McpToolset` with `tool_filter`. The
    trace and the audit record the calls as any tool call. The contract tests
    of Milestone 3 cover the granted case.
-4. **Smoke runs:** the PubMed fixture checklist, one session per host.
+4. **The server's skill comes with the grant** (decided 2026-12-14, below).
+   A `pubmed` grant stages `builtin-pubmed-search` beside the checklist's
+   skills, records it, and lets checklists name it through `needs`.
+5. **Smoke runs:** the PubMed fixture checklist, one session per host. The
+   skill trace shows whether each model loads `builtin-pubmed-search`
+   unprompted; that decides whether the enforcement switch is turned on.
 
 **Automatic gate:** the suite, with a test that starts and stops the server
 and a fake session that calls it.
+
+**Decisions:**
+
+- **Built-in skills (Thomas, 2026-12-14).** A capability is its tools and
+  its skill, granted together and shown wherever the session is recorded.
+  - **The skill belongs to the server.** It lives in the server package
+    (`mcp_servers/pubmed/skills/builtin-pubmed-search/v<n>/SKILL.md`). It
+    changes only with a harness release.
+  - **The server also offers it over MCP, as a prompt,** for other clients
+    such as Claude Code. Our hosts take the file from the package, not
+    over MCP.
+  - **A `pubmed` grant brings the skill.** The harness stages it beside
+    the checklist's skills, so the model sees it in its catalogue.
+    Turning it off is explicit and recorded (for example
+    `server_skills=False`).
+  - **It is shown wherever the session is recorded:**
+    - the grant in `tool_audit.json` lists each skill with its source (the
+      checklist, or `server:pubmed`), its version and its SHA-256;
+    - the cache key includes the skill's hash;
+    - `search_articles`'s description and the server's instructions name
+      the skill;
+    - the skill trace shows whether the model loaded it;
+    - the guide, section 4, says what a `pubmed` grant brings.
+  - **Naming.** Built-in skills are named `builtin-<server>-<what>`: this
+    one is `builtin-pubmed-search`. They use hyphens, because Claude allows
+    only lowercase letters, digits and hyphens in skill names and ADK
+    requires kebab-case by default. The `builtin-` prefix is reserved: the
+    harness refuses any checklist skill whose name starts with it, so a
+    checklist cannot shadow a built-in skill.
+  - **In a checklist, the DAG stays the checklist's.** `requires` names
+    only the checklist's skills, as now. `needs` names capabilities, such as
+    `needs: [pubmed]`, and is now granted, no longer only logged. The text
+    mentions a built-in skill by its name ("search PubMed with the
+    `builtin-pubmed-search` skill"). The checks require a capability in
+    `needs` for every `builtin-…` skill the text mentions. A published
+    checklist records the version of each built-in skill it was benchmarked
+    with.
+  - **dagskill.** `server_skills("pubmed")` gives the names, versions and
+    texts. dagskill shows them to its skill-writing agent as fixed parts of
+    the platform: it can name them, not rewrite them.
+  - **Use by default.** Two levels are on by default:
+    - the skill is in the catalogue, and the tool descriptions point to it;
+    - calling skills name it at their search step.
+
+    A third level is a switch, recorded in the grant: the approver refuses
+    PubMed calls until the skill has been loaded, saying why. The smoke runs
+    decide whether to turn it on.
 
 ---
 
