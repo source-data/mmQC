@@ -36,7 +36,11 @@ requires: []
    | `[TA]` | journal title, abbreviated as in PubMed | `"EMBO J"[TA] OR Nature*[TA]` |
    | `[PT]` | publication type | `review[PT]` |
 
-   Write author names last name first, then initials, with no comma. Initials find more articles than the full first name, and also more namesakes.
+   **Author names:** last name first, no comma.
+   - **Best:** the full first name, `Smith Jim[LASTAU]`.
+   - **For someone with a middle initial:** two initials, `Smith JC[LASTAU]`, are as good or better. They also find papers from before 2002, which PubMed records with initials only.
+   - **A single initial** (`Smith J`) brings in every namesake: 10,259 last-author records for Smith J, against 41 for Smith Jim.
+   - **Never the first name first.** `Jim Smith[LASTAU]` tags only `Smith` and searches `Jim` in every field.
 4. **Combine** with `AND`, `OR` and `NOT` in capitals, and use parentheses. A phrase in quotes is searched exactly as written.
 5. **Truncate with `*`** to find every ending of a word: `neurodegenerat*[TIAB]`, `"tau protein*"[TIAB]`, `Nature*[TA]` (every journal whose title starts with "Nature"). The stem needs at least four letters. PubMed silently ignores a shorter one: `tau*` is searched as `tau`.
 6. **Find the MeSH heading with `lookup_mesh`** before searching with `[MH]`. Search with the heading itself (`"Tauopathies"[MH]`), not the word you started from.
