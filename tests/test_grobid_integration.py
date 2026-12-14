@@ -13,26 +13,28 @@ import urllib.request
 
 import pytest
 from mmqc_utils import GROBID_PARAMS, grobid_process_pdf, tei_raw_references
+from mmqc_utils.references import _grobid_url
 from rapidfuzz import fuzz
 
 from soda_mmqc.config import EXAMPLES_DIR
 
 EXAMPLE = EXAMPLES_DIR / "10.1038_s44320-026-00243-4"
-GROBID_URL = os.environ.get("GROBID_URL", "http://localhost:8070")
 
 
-def _grobid_answers() -> bool:
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+@pytest.fixture
+def grobid_url() -> str:
+    """The GROBID to use; skips the test unless it answers. Runs only when selected."""
     try:
-        with opener.open(f"{GROBID_URL}/api/version", timeout=2):
-            return True
-    except OSError:
-        return False
+        url = _grobid_url(os.environ.get("GROBID_URL"))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(f"{url}/api/version", timeout=2):
+            return url
+    except (ValueError, OSError) as exc:
+        pytest.skip(f"no usable GROBID: {exc}")
 
 
 @pytest.mark.integration
-@pytest.mark.skipif(not _grobid_answers(), reason=f"no GROBID at {GROBID_URL}")
-def test_msb02_through_grobid():
+def test_msb02_through_grobid(grobid_url):
     pdf = (EXAMPLE / "content" / "s44320-026-00243-4.pdf").read_bytes()
     gold = [
         row["reference"]
@@ -41,7 +43,7 @@ def test_msb02_through_grobid():
         )["outputs"]
     ]
 
-    tei, record = grobid_process_pdf(pdf, url=GROBID_URL)
+    tei, record = grobid_process_pdf(pdf, url=grobid_url)
     refs = tei_raw_references(tei)
 
     assert record["grobid"]["version"] == "0.8.2"
