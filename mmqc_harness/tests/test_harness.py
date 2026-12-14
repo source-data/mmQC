@@ -35,6 +35,7 @@ from mmqc_harness.runtime import (
     AGENTIC_FORBIDDEN_TOOLS,
     AGENTIC_INPUT_MANIFEST_FILENAME,
     ASSEMBLY_ALL,
+    _leaf_schema,
     session_cache_key,
 )
 
@@ -956,6 +957,40 @@ def test_an_openai_sdk_session_is_not_traced(checklist, content, tmp_path, scrip
     assert seen == [], "a session would otherwise be exported to OpenAI's trace store"
 
 
+def test_an_openai_sdk_session_constrains_its_answer_to_the_schema(checklist, content, tmp_path, scripted_sdk):
+    from mmqc_harness.openai_session import _is_strict_compatible
+
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    api = scripted_sdk(_turn(1, calls=["do-toy"]), _turn(2, content=json.dumps({"verdict": "pass"})))
+    options = {**session_options(layout), "model": "gpt-test"}
+    prediction, _, audit = asyncio.run(run_session(layout, options=options, provider="openai-sdk"))
+
+    schema = _leaf_schema(layout)
+    for request in api.requests:
+        assert request["text"]["format"] == {
+            "type": "json_schema", "name": "final_output", "schema": schema,  # the SDK's name
+            "strict": _is_strict_compatible(schema),
+        }, "the schema on every turn, beside the Skill tool"
+        assert [tool["name"] for tool in request["tools"]] == ["Skill"]
+    assert prediction == {"verdict": "pass"}
+    assert audit.outcome["outcome"] == "answer"
+
+
+def test_an_openai_sdk_refusal_is_no_answer(checklist, content, tmp_path, scripted_sdk):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    refusal = _turn(1)
+    refusal["output"].append({"type": "message", "role": "assistant",
+                              "content": [{"type": "refusal", "refusal": "I cannot help with that."}]})
+    scripted_sdk(refusal)
+    options = {**session_options(layout), "model": "gpt-test"}
+    with pytest.raises(AnswerFailure) as caught:
+        asyncio.run(run_session(layout, options=options, provider="openai-sdk"))
+    assert (caught.value.outcome, caught.value.reason) == ("no_answer", "refusal")
+    audit = json.loads((layout.artifacts_root / "intermediates" / "tool_audit.json").read_text())
+    assert audit["events"] == [{"subtype": "refusal",
+                                "data": json.dumps({"refusal": "I cannot help with that."})}]
+
+
 def test_an_openai_sdk_session_needs_a_model(checklist, content, tmp_path, scripted_sdk):
     layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
     scripted_sdk()
@@ -1121,6 +1156,25 @@ def test_a_google_sdk_orientation_is_sent_literally(checklist, content, tmp_path
     system = model.requests[0].config.system_instruction
     text = "".join(p.text or "" for p in system.parts) if hasattr(system, "parts") else str(system)
     assert "{verdict: ...}; keep {name} as written." in text, "ADK substitutes braces in `instruction`"
+
+
+def test_a_google_sdk_session_constrains_its_answer_with_gemini_s_own_schema(
+    checklist, content, tmp_path, scripted_gemini
+):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt", provider="google-sdk")
+    model = scripted_gemini(_gemini_turn(1, calls=["do-toy"]),
+                            _gemini_turn(2, content=json.dumps({"verdict": "pass"})))
+    options = {**session_options(layout), "model": "gemini-test"}
+    prediction, _, audit = asyncio.run(run_session(layout, options=options, provider="google-sdk"))
+
+    for request in model.requests:
+        assert request.config.response_json_schema == _leaf_schema(layout)
+        assert request.config.response_mime_type == "application/json"
+        assert request.config.response_schema is None
+        assert _declared(request) == ["load_skill", "load_skill_resource"], \
+            "no set_model_response: ADK's own route does not send the schema on AI Studio"
+    assert prediction == {"verdict": "pass"}
+    assert audit.outcome["outcome"] == "answer"
 
 
 def test_a_google_sdk_session_needs_a_model(checklist, content, tmp_path, scripted_gemini):

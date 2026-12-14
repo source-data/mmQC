@@ -338,6 +338,27 @@ failure reports. Our OpenAI loop removed.
 
 **Automatic gate:** the suite.
 
+**Decisions:**
+
+- **Steps 1 and 2 (2026-12-14):** done (`56348fd2e`). `run_session` decides
+  the outcome from the end record on every host: `answer`, `no_answer`
+  (reason: the terminal reason) or `invalid_answer` (`not_json`, `schema`,
+  `constraint`). `AnswerFailure` is a `ValueError` carrying both; the audit
+  records `outcome`, mmQC's `failure.json` keeps it. On `claude-sdk`,
+  `error_max_turns` and `error_max_structured_output_retries` are outcomes,
+  not `ResultError`; API errors are still raised.
+- **Step 3 (2026-12-14):** explored
+  (`mmqc_harness/docs/explorations/structured-output.md`), one
+  `plot-axis-units` session per mechanism. `openai-sdk` with the schema as
+  `output_type`: skills, then a valid answer. `google-sdk` with Gemini's
+  `response_json_schema` beside the `SkillToolset`: skills, then a valid
+  answer, on AI Studio. ADK's `output_schema`: on AI Studio it becomes a
+  `set_model_response` tool whose parameter is an untyped object for a
+  dict schema, so the model never sees the schema; the answer had the
+  wrong shape. Built in the hosts for the exploration, with
+  `google_sdk._ANSWER_MODE` choosing the Google mechanism (default
+  `native`). Gate 2A: open.
+
 ---
 
 ## Milestone 3: Confinement as capabilities

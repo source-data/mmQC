@@ -38,6 +38,7 @@ from typing import Any, AsyncIterator, Dict, Mapping, Optional, Sequence
 from mmqc_harness.openai_session import (
     OPENAI_MAX_TURNS,
     _invoke_skill,
+    _is_strict_compatible,
     _load_skills,
     _parse_arguments,
     _responses_content,
@@ -178,6 +179,39 @@ def _turn_hooks(queue: "asyncio.Queue[Any]", usage: _Usage, requested: str,
     return _Turns()
 
 
+def _output_type(options: Mapping[str, Any]) -> Any:
+    """The entry point's schema as the agent's ``output_type``, or ``None``.
+
+    The SDK takes a Python type, or an ``AgentOutputSchemaBase``: ours
+    hands it the JSON Schema as is, ``strict`` whenever the schema allows
+    it (as our OpenAI loop does), and passes the answer on as text, so that
+    ``run_session`` parses and validates it as on every host.
+    """
+    from agents import AgentOutputSchemaBase
+
+    schema = (options.get("output_format") or {}).get("schema")
+    if not schema:
+        return None
+
+    class _JsonSchemaOutput(AgentOutputSchemaBase):
+        def is_plain_text(self) -> bool:
+            return False
+
+        def name(self) -> str:
+            return "answer"
+
+        def json_schema(self) -> Dict[str, Any]:
+            return dict(schema)
+
+        def is_strict_json_schema(self) -> bool:
+            return _is_strict_compatible(schema)
+
+        def validate_json(self, json_str: str) -> Any:
+            return json_str
+
+    return _JsonSchemaOutput()
+
+
 async def openai_sdk_client(
     parts: Sequence[Mapping[str, Any]], options: Mapping[str, Any]
 ) -> AsyncIterator[Dict[str, Any]]:
@@ -186,13 +220,14 @@ async def openai_sdk_client(
     The ``client`` contract of :func:`mmqc_harness.session.run_session`. The
     options it reads: ``cwd`` (the runtime), ``model`` (required),
     ``skills`` (the pool), ``max_turns``, ``reasoning_effort`` and
-    ``hooks["PreToolUse"]``. ``output_format`` is not sent yet (Milestone 2).
+    ``hooks["PreToolUse"]`` and ``output_format`` (the answer's schema,
+    sent as the agent's ``output_type``).
 
     Raises:
         ValueError: If the options name no model or no runtime.
     """
     from agents import Agent, ModelSettings, RunConfig, Runner
-    from agents.exceptions import MaxTurnsExceeded
+    from agents.exceptions import MaxTurnsExceeded, ModelRefusalError
     from agents.models.openai_responses import OpenAIResponsesModel
     from openai.types.shared import Reasoning
 
@@ -236,6 +271,7 @@ async def openai_sdk_client(
         instructions=_system_prompt(orientation, skills),
         model=OpenAIResponsesModel(model=model, openai_client=client),
         tools=[_skill_tool(skills, hooks)],
+        output_type=_output_type(options),
         model_settings=ModelSettings(
             reasoning=Reasoning(effort=effort) if effort else None,
             store=False,
@@ -257,6 +293,8 @@ async def openai_sdk_client(
     run.add_done_callback(lambda _: queue.put_nowait(_DONE))
 
     result: Optional[str] = None
+    terminal = "completed"
+    refusal: Optional[str] = None
     try:
         while True:
             record = await queue.get()
@@ -267,9 +305,16 @@ async def openai_sdk_client(
             outcome = run.result()
         except MaxTurnsExceeded:
             logger.warning("Session hit the %d-turn ceiling", turn_ceiling)
+            terminal = "max_turns"
+        except ModelRefusalError as exc:
+            # The model declined to answer within the schema: no answer,
+            # with its words kept as an event.
+            terminal, refusal = "refusal", exc.refusal
         else:
             final = outcome.final_output
             result = final if isinstance(final, str) or final is None else json.dumps(final)
+            if result is None:
+                terminal = "no_answer"
     finally:
         if not run.done():
             run.cancel()
@@ -279,12 +324,14 @@ async def openai_sdk_client(
         if close is not None:
             await close()
 
+    if refusal is not None:
+        yield {"subtype": "refusal", "data": {"refusal": refusal}}
     end: Dict[str, Any] = {
         "num_turns": state["turns"],
         "usage": usage.totals,
         "model_usage": usage.per_model,
         "stop_reason": state["stop_reason"],
-        "terminal_reason": "completed" if result is not None else "max_turns",
+        "terminal_reason": terminal,
     }
     if result is not None:
         end["result"] = result

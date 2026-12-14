@@ -61,6 +61,11 @@ _APP_NAME = "mmqc-check"
 _USER_ID = "mmqc"
 
 
+#: How the answer is constrained (exploration, gate 2A): "native" (Gemini's
+#: response_json_schema), "adk" (LlmAgent.output_schema) or "none".
+_ANSWER_MODE = "native"
+
+
 def _make_model(name: str):
     """The model, one per session. One function so tests can replace it."""
     from google.adk.models.google_llm import Gemini
@@ -185,6 +190,20 @@ async def google_sdk_client(
     turn_ceiling = int(options.get("max_turns") or GOOGLE_MAX_TURNS)
     effort = options.get("reasoning_effort")
 
+    schema = (options.get("output_format") or {}).get("schema")
+    config: Dict[str, Any] = {}
+    if effort:
+        config["thinking_config"] = types.ThinkingConfig(thinking_level=effort)
+    output_schema = None
+    if schema and _ANSWER_MODE == "native":
+        # Gemini's own constraint, with the JSON Schema as is, beside the
+        # skill tools. ADK sets this only on Vertex AI.
+        config["response_mime_type"] = "application/json"
+        config["response_json_schema"] = schema
+    elif schema and _ANSWER_MODE == "adk":
+        # ADK's route on AI Studio: a `set_model_response` tool.
+        output_schema = schema
+
     toolset = SkillToolset(
         skills=[load_skill_from_dir(root / _SKILLS_SUBDIR / name) for name in names],
         discovery_mode=SkillDiscoveryMode.EAGER,
@@ -195,9 +214,8 @@ async def google_sdk_client(
         model=_make_model(model),
         static_instruction=types.Content(role="system", parts=[types.Part(text=orientation)]),
         tools=[toolset],
-        generate_content_config=types.GenerateContentConfig(
-            thinking_config=types.ThinkingConfig(thinking_level=effort)
-        ) if effort else None,
+        generate_content_config=types.GenerateContentConfig(**config) if config else None,
+        output_schema=output_schema,
         before_tool_callback=_before_tool(hooks),
     )
 
