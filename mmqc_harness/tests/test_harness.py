@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from mmqc_harness import (
+    AnswerFailure,
     ExampleContent,
     assemble_runtime,
     run_session,
@@ -530,6 +531,85 @@ def test_a_prose_answer_is_refused(checklist, content, tmp_path):
     client = _client({"result": "I cannot answer within this schema."})
     with pytest.raises(ValueError, match="not JSON"):
         asyncio.run(run_session(layout, client=client, provider="openai"))
+
+
+# --- the outcomes every host reports the same way ---------------------------
+
+
+def _audit_outcome(layout):
+    return json.loads((layout.artifacts_root / "intermediates" / "tool_audit.json").read_text())["outcome"]
+
+
+@pytest.mark.parametrize("messages, outcome, reason", [
+    ([{"num_turns": 3, "terminal_reason": "max_turns", "subtype": "error_max_turns"}], "no_answer", "max_turns"),
+    ([{"num_turns": 3}], "no_answer", None),
+    ([{"result": "```json\n{\"verdict\": \"pass\"}\n```", "num_turns": 1}], "invalid_answer", "not_json"),
+    ([{"result": json.dumps({"verdict": "maybe"}), "num_turns": 1}], "invalid_answer", "schema"),
+    ([{"num_turns": 4, "subtype": "error_max_structured_output_retries", "terminal_reason": "completed"}],
+     "invalid_answer", "constraint"),
+])
+def test_a_session_without_a_usable_answer_fails_the_same_way_on_every_host(
+    checklist, content, tmp_path, messages, outcome, reason
+):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    with pytest.raises(AnswerFailure) as caught:
+        asyncio.run(run_session(layout, client=_client(*messages), provider="openai"))
+    assert isinstance(caught.value, ValueError), "callers that caught ValueError still do"
+    assert (caught.value.outcome, caught.value.reason) == (outcome, reason)
+    recorded = _audit_outcome(layout)
+    assert (recorded["outcome"], recorded["reason"]) == (outcome, reason)
+    assert recorded["detail"] == str(caught.value)[:500]
+    if reason == "schema":
+        assert (layout.artifacts_root / "prediction.json").is_file(), "kept for inspection"
+
+
+def test_an_answer_is_recorded_as_the_outcome(checklist, content, tmp_path):
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    asyncio.run(run_session(layout, client=_client({"result": json.dumps({"verdict": "pass"})}),
+                            provider="openai"))
+    assert _audit_outcome(layout) == {"outcome": "answer", "reason": None, "detail": None}
+
+
+class _ResultMessage:
+    """The Claude Agent SDK's end record, as far as `run_session` reads it."""
+
+    def __init__(self, subtype, terminal_reason, result=None):
+        self.subtype, self.terminal_reason, self.result = subtype, terminal_reason, result
+        self.num_turns, self.is_error = 5, subtype != "success" or result is None
+
+
+def _fake_claude_query(monkeypatch, record, error_subtype):
+    sdk = pytest.importorskip("claude_agent_sdk")
+
+    async def query(prompt, options):
+        yield record
+        if error_subtype is not None:
+            raise sdk.ResultError("Claude Code returned an error result",
+                                  data={"subtype": error_subtype, "is_error": True})
+
+    monkeypatch.setattr(sdk, "query", query)
+    return sdk
+
+
+@pytest.mark.parametrize("subtype, terminal, outcome, reason", [
+    ("error_max_structured_output_retries", "completed", "invalid_answer", "constraint"),
+    ("error_max_turns", "max_turns", "no_answer", "max_turns"),
+])
+def test_a_claude_sdk_session_without_an_answer_is_an_outcome_not_a_crash(
+    checklist, content, tmp_path, monkeypatch, subtype, terminal, outcome, reason
+):
+    _fake_claude_query(monkeypatch, _ResultMessage(subtype, terminal), subtype)
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    with pytest.raises(AnswerFailure) as caught:
+        asyncio.run(run_session(layout, options=session_options(layout), provider="claude-sdk"))
+    assert (caught.value.outcome, caught.value.reason) == (outcome, reason)
+
+
+def test_a_claude_sdk_api_error_is_still_raised(checklist, content, tmp_path, monkeypatch):
+    sdk = _fake_claude_query(monkeypatch, _ResultMessage("success", "api_error", "API Error: 529"), "success")
+    layout = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "rt")
+    with pytest.raises(sdk.ResultError):
+        asyncio.run(run_session(layout, options=session_options(layout), provider="claude-sdk"))
 
 
 # --- the OpenAI runtime -----------------------------------------------------

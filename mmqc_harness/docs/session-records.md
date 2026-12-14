@@ -100,10 +100,30 @@ One record with the final answer and the totals.
 | `terminal_reason` | why the session ended (`completed`, `max_turns`, …) | yes | yes |
 | `total_cost_usd` | cost | from the CLI | not reported (left out, never zero) |
 | `duration_ms` | wall time | yes | — |
+| `subtype` | how it ended, in the Claude Agent SDK's words: `success`, `error_max_turns`, `error_max_structured_output_retries` (the SDK's own structured output gave up) | yes | — |
 
-Goes to `tool_audit.json` `usage`. A session that ends without `result`, or
-with a `result` that is not JSON, raises; a JSON answer that fails the schema
-raises after it is written, so it can be inspected.
+Goes to `tool_audit.json` `usage`. A host whose SDK constrains the answer and
+gives up reports `subtype: "error_max_structured_output_retries"`, whatever
+its SDK calls it.
+
+### 6. The outcome
+
+`run_session` decides it from the end record, the same way on every host, and
+records it in `tool_audit.json` under `outcome` (`outcome`, `reason`,
+`detail`):
+
+| `outcome` | `reason` | when |
+|---|---|---|
+| `answer` | — | JSON that satisfies the entry point's schema |
+| `no_answer` | the host's `terminal_reason` (`max_turns`, …) | no `result` |
+| `invalid_answer` | `constraint` | `subtype` is `error_max_structured_output_retries` |
+| `invalid_answer` | `not_json` | a `result` that is not JSON (prose, a fenced block) |
+| `invalid_answer` | `schema` | JSON that fails the schema; written to `prediction.json` first, so it can be inspected |
+
+Both failures raise `AnswerFailure`, a `ValueError` carrying `outcome` and
+`reason`. On `claude-sdk` the CLI's non-zero exit after `error_max_turns` or
+`error_max_structured_output_retries` is not raised: the end record already
+says it. Other errors (an API error) are raised as before.
 
 ## Open for the new hosts
 

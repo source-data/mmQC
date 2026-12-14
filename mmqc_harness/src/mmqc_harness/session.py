@@ -69,6 +69,8 @@ SKILL_SET_FILENAME = "skill_set.json"
 
 __all__ = [
     "run_session",
+    "AnswerFailure",
+    "STRUCTURED_OUTPUT_FAILED",
     "runtime_session",
     "session_client",
     "PROVIDERS",
@@ -383,6 +385,10 @@ def _extract_usage(message: Any) -> Optional[Dict[str, Any]]:
     captured = {key: get(message, key) for key in fields}
     if all(value is None for value in captured.values()):
         return None
+    # The end record's subtype (``success``, ``error_max_turns``,
+    # :data:`STRUCTURED_OUTPUT_FAILED`): how the session ended, in the
+    # SDK's words.
+    captured["subtype"] = get(message, "subtype")
     return {key: value for key, value in captured.items() if value is not None}
 
 
@@ -410,6 +416,48 @@ def _extract_tool_calls(message: Any) -> Iterator[Tuple[str, Any, Any]]:
             use_id = getattr(block, "id", None)
         if isinstance(name, str):
             yield name, payload, use_id
+
+
+#: The end record's ``subtype`` when the SDK's own constraint on the answer
+#: gave up: the Claude Agent SDK's name for it, which every host uses.
+STRUCTURED_OUTPUT_FAILED = "error_max_structured_output_retries"
+
+
+class AnswerFailure(ValueError):
+    """A session that ended without a usable answer, the same on every host.
+
+    Two outcomes, beside an answer:
+
+    * ``"no_answer"``: the session ended without one (``reason`` is the
+      host's ``terminal_reason``, such as ``max_turns``);
+    * ``"invalid_answer"``: it answered, but not with what the schema asks
+      for. ``reason`` is ``"not_json"`` (prose, a fenced block),
+      ``"schema"`` (JSON that fails the schema; the prediction is written
+      first, so it can be inspected) or ``"constraint"`` (the SDK's own
+      structured output gave up).
+
+    A ``ValueError``, as before, so callers that caught that still do. The
+    outcome is in the audit too, under ``outcome``.
+    """
+
+    NO_ANSWER = "no_answer"
+    INVALID_ANSWER = "invalid_answer"
+
+    def __init__(self, message: str, *, outcome: str, reason: Optional[str] = None):
+        super().__init__(message)
+        self.outcome = outcome
+        self.reason = reason
+
+    def record(self) -> Dict[str, Any]:
+        """The outcome as the audit keeps it."""
+        return {"outcome": self.outcome, "reason": self.reason, "detail": str(self)[:500]}
+
+
+def _answer_failure(audit: "ToolAuditLog", message: str, *, outcome: str,
+                    reason: Optional[str]) -> AnswerFailure:
+    failure = AnswerFailure(message, outcome=outcome, reason=reason)
+    audit.note_outcome(failure.record())
+    return failure
 
 
 async def run_session(
@@ -440,8 +488,10 @@ async def run_session(
     write it as a prediction.
 
     Raises:
-        ValueError: If the session wrote no prediction, or wrote one that
-            does not satisfy the leaf schema; or, before anything is sent, if
+        AnswerFailure: A ``ValueError``: the session ended without an
+            answer, or answered with something that is not JSON or does not
+            satisfy the leaf schema. Recorded in the audit under ``outcome``.
+        ValueError: Before anything is sent, if
             a ``claude-sdk`` session carries a document and its documents
             and images together are over
             :data:`mmqc_harness.hosts.claude_sdk.MAX_DOCUMENT_BYTES`; or if
@@ -520,12 +570,22 @@ async def run_session(
     # The structured result is the answer; the runner serialises it. Asking
     # the session to write the file made "forgot to write it" and "wrote
     # something that is not JSON" into failure modes of the measurement
-    # rather than of the model's judgement.
+    # rather than of the model's judgement. Every host ends the same way:
+    # an answer, no answer, or an answer that is not what the schema asks.
+    if audit.usage.get("subtype") == STRUCTURED_OUTPUT_FAILED:
+        raise _answer_failure(
+            audit,
+            "The session's answer does not match the schema: the SDK's "
+            "structured output gave up after its retries.",
+            outcome=AnswerFailure.INVALID_ANSWER, reason="constraint",
+        )
     if result_text is None:
-        raise ValueError(
-            "The session returned no structured result. `output_format` "
-            "constrains the answer to the leaf schema, so its absence means "
-            "the session ended without answering."
+        ended = audit.usage.get("terminal_reason")
+        raise _answer_failure(
+            audit,
+            "The session returned no structured result: it ended without "
+            f"answering (terminal reason: {ended or 'not reported'}).",
+            outcome=AnswerFailure.NO_ANSWER, reason=ended,
         )
     try:
         prediction = json.loads(result_text)
@@ -533,15 +593,23 @@ async def run_session(
         # Documented behaviour: asked for something the schema cannot express,
         # the model explains itself in prose instead. That is a real outcome,
         # and the decode failure is how it is detected.
-        raise ValueError(
+        raise _answer_failure(
+            audit,
             f"The session's result is not JSON, which means it declined to "
             f"answer within the schema: {exc}. First 200 characters: "
-            f"{result_text[:200]!r}"
+            f"{result_text[:200]!r}",
+            outcome=AnswerFailure.INVALID_ANSWER, reason="not_json",
         ) from exc
     output_path = layout.artifacts_root / PREDICTION_FILENAME
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(prediction, indent=2) + "\n", encoding="utf-8")
-    validate_against_schema(prediction, _leaf_schema(layout))
+    try:
+        validate_against_schema(prediction, _leaf_schema(layout))
+    except ValueError as exc:
+        raise _answer_failure(
+            audit, str(exc), outcome=AnswerFailure.INVALID_ANSWER, reason="schema",
+        ) from exc
+    audit.note_outcome({"outcome": "answer", "reason": None, "detail": None})
     return prediction, recorder, audit
 
 
@@ -614,6 +682,10 @@ class ToolAuditLog:
         self.instruction: Dict[str, Any] = {}
         #: The network capabilities the session was granted (``web=``).
         self.web: List[str] = []
+        #: How the session ended, the same on every host: ``answer``,
+        #: ``no_answer`` or ``invalid_answer``, with a reason
+        #: (:class:`AnswerFailure`). Empty until it ends.
+        self.outcome: Dict[str, Any] = {}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._flush()
 
@@ -647,6 +719,7 @@ class ToolAuditLog:
                     "web": self.web,
                     "inputs": self.inputs,
                     "usage": self.usage,
+                    "outcome": self.outcome,
                     "turns": self.turns,
                     "events": self.events,
                     "calls": self.entries,
@@ -680,6 +753,10 @@ class ToolAuditLog:
 
     def note_usage(self, info: Mapping[str, Any]) -> None:
         self.usage = dict(info)
+        self._flush()
+
+    def note_outcome(self, outcome: Mapping[str, Any]) -> None:
+        self.outcome = dict(outcome)
         self._flush()
 
     def note_turn(self, turn: Mapping[str, Any]) -> None:

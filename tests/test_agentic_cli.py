@@ -3279,7 +3279,8 @@ class TestToolAudit:
         ToolAuditLog(path)
         assert json.loads(path.read_text()) == {
             "session": {}, "orientation": {}, "instruction": {}, "web": [],
-            "inputs": [], "usage": {}, "turns": [], "events": [], "calls": [],
+            "inputs": [], "usage": {}, "outcome": {}, "turns": [], "events": [],
+            "calls": [],
         }
 
     def test_the_audit_records_what_the_sdk_reported_at_startup(
@@ -4763,6 +4764,8 @@ class TestTheRunRecordsWhatItCost:
             "num_turns": 4,
             "duration_ms": 9000,
             "usage": {"input_tokens": 1},
+            # How the session ended, in the SDK's words.
+            "subtype": "success",
         }
 
     def test_a_message_without_cost_yields_nothing(self):

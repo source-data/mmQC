@@ -645,6 +645,10 @@ def _keep_failed_session(layout, example_dir: Path, exc: Exception, *, concurren
         target.mkdir(parents=True, exist_ok=True)
         (target / FAILURE_FILENAME).write_text(
             json.dumps({"error": str(exc), "type": type(exc).__name__,
+                        # The harness's outcome, the same on every provider:
+                        # no_answer or invalid_answer, and why.
+                        "outcome": getattr(exc, "outcome", None),
+                        "reason": getattr(exc, "reason", None),
                         # Not the model's doing: rerun even when failures are kept.
                         "transient": is_connection_error(exc)}, indent=2,
                        ensure_ascii=False) + "\n", encoding="utf-8")

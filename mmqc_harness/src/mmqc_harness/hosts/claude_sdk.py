@@ -53,6 +53,11 @@ def check_document_ceiling(inputs: Sequence[Mapping[str, Any]]) -> None:
         )
 
 
+#: The end records after which the CLI's non-zero exit says nothing more:
+#: the session ran out of turns, or the SDK's structured output gave up.
+_ENDINGS_WITHOUT_AN_ANSWER = frozenset({"error_max_turns", "error_max_structured_output_retries"})
+
+
 async def claude_sdk_client(
     parts: Sequence[Mapping[str, Any]], options: Mapping[str, Any]
 ):
@@ -68,7 +73,7 @@ async def claude_sdk_client(
     blocks are how an image gets into an opening message.
     """
     try:
-        from claude_agent_sdk import ClaudeAgentOptions, HookMatcher, query
+        from claude_agent_sdk import ClaudeAgentOptions, HookMatcher, ResultError, query
     except ImportError as exc:  # pragma: no cover - depends on the install
         raise ImportError(
             "The claude-sdk provider needs the Claude Agent SDK: "
@@ -97,7 +102,19 @@ async def claude_sdk_client(
             },
         }
 
-    async for message in query(
-        prompt=message_stream(), options=ClaudeAgentOptions(**payload)
-    ):
-        yield message
+    # The CLI reports a session that ended without an answer -- out of
+    # turns, or its structured output given up -- in its last record, then
+    # exits non-zero, which the SDK raises as `ResultError`. The record says
+    # it all, and `run_session` reads the outcome from it as on every host;
+    # the exception is dropped for those two endings only. Anything else (an
+    # API error, a crash) is raised as before.
+    ended = None
+    try:
+        async for message in query(
+            prompt=message_stream(), options=ClaudeAgentOptions(**payload)
+        ):
+            ended = getattr(message, "subtype", None) if getattr(message, "num_turns", None) is not None else ended
+            yield message
+    except ResultError as exc:
+        if ended is None or exc.subtype != ended or ended not in _ENDINGS_WITHOUT_AN_ANSWER:
+            raise
