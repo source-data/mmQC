@@ -9,6 +9,7 @@ written on every call rather than only on success.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import logging
@@ -66,6 +67,8 @@ AUDIT_INPUT_MAX_BYTES = 1024
 #: Sidecars written beside every prediction.
 SKILL_TRACE_FILENAME = "skill_trace.json"
 TOOL_AUDIT_FILENAME = "tool_audit.json"
+#: Our PubMed server's record of the session's calls, beside the trace.
+PUBMED_RECORD_FILENAME = "pubmed.jsonl"
 SKILL_SET_FILENAME = "skill_set.json"
 
 __all__ = [
@@ -85,6 +88,7 @@ __all__ = [
     "INTERMEDIATES_DIRNAME",
     "PREDICTION_FILENAME",
     "SKILL_TRACE_FILENAME",
+    "PUBMED_RECORD_FILENAME",
     "TOOL_AUDIT_FILENAME",
     "SKILL_SET_FILENAME",
 ]
@@ -107,6 +111,8 @@ def runtime_session(
     instruction: Optional[str] = None,
     web: Union[bool, Iterable[str]] = False,
     provider: Optional[str] = None,
+    date_limit: Optional[str] = None,
+    server_skills: bool = True,
 ) -> Iterator[RuntimeLayout]:
     """Assemble a runtime, yield it, and remove it afterwards.
 
@@ -119,7 +125,8 @@ def runtime_session(
     layout = assemble_runtime(
         checklist_dir, check, content, root=root, parent=parent, pins=pins,
         assembly=assembly, orientation=orientation, instruction=instruction,
-        web=web, provider=provider,
+        web=web, provider=provider, date_limit=date_limit,
+        server_skills=server_skills,
     )
     try:
         yield layout
@@ -471,6 +478,7 @@ async def run_session(
     approver: Optional[Any] = None,
     options: Optional[Mapping[str, Any]] = None,
     provider: str,
+    pubmed: Optional[Any] = None,
 ) -> Tuple[Dict[str, Any], SkillTraceRecorder, ToolAuditLog]:
     """Run one session against an assembled runtime and return its output.
 
@@ -483,6 +491,14 @@ async def run_session(
     runtime's run function, for tests; ``provider`` is still required with
     it, because the checks that depend on the runtime (the CLI's document
     ceiling, the web grant) read it.
+
+    ``pubmed`` is the run's PubMed server
+    (:class:`mmqc_harness.mcp_servers.pubmed.PubMedServer`, running), for a
+    session granted ``pubmed``: the host connects to it, naming the session
+    and its date limit in headers. A session granted ``pubmed`` and given
+    none starts and stops a server of its own. The server's record of the
+    session's calls is copied beside the trace and the audit, as
+    ``pubmed.jsonl``.
 
     The prediction is read from the artifacts directory and **validated
     before it is returned**, so an invalid output fails before any caller can
@@ -550,26 +566,47 @@ async def run_session(
         ]
     }
 
+    server, own_server, session_name = None, None, layout.root.name
+    if "pubmed" in grant.servers:
+        server = pubmed
+        if server is None:
+            from mmqc_harness.mcp_servers.pubmed.manager import PubMedServer
+
+            # A single session gets a server of its own (gate 5A).
+            own_server = server = await asyncio.to_thread(PubMedServer().start)
+        elif not server.running:
+            raise ValueError("The PubMed server given to run_session is not running")
+        options["mcp"] = {"pubmed": {
+            "url": server.url,
+            "headers": server.headers(session_name, layout.date_limit),
+        }}
+
     read_paths: Set[str] = set()
     result_text: Optional[str] = None
-    async for message in run(_session_message(layout), options):
-        info = _extract_session_info(message)
-        if info:
-            audit.note_session(info)
-        spent = _extract_usage(message)
-        if spent:
-            audit.note_usage(spent)
-        turn = _extract_turn(message)
-        if turn:
-            audit.note_turn(turn)
-        event = _extract_event(message)
-        if event:
-            audit.note_event(event)
-        result_text = _extract_result_text(message) or result_text
-        for tool_name, tool_input, tool_use_id in _extract_tool_calls(message):
-            recorder.record(tool_name, tool_input, tool_use_id)
-            if tool_name == "Read" and isinstance(tool_input, Mapping):
-                read_paths.add(str(tool_input.get("file_path") or ""))
+    try:
+        async for message in run(_session_message(layout), options):
+            info = _extract_session_info(message)
+            if info:
+                audit.note_session(info)
+            spent = _extract_usage(message)
+            if spent:
+                audit.note_usage(spent)
+            turn = _extract_turn(message)
+            if turn:
+                audit.note_turn(turn)
+            event = _extract_event(message)
+            if event:
+                audit.note_event(event)
+            result_text = _extract_result_text(message) or result_text
+            for tool_name, tool_input, tool_use_id in _extract_tool_calls(message):
+                recorder.record(tool_name, tool_input, tool_use_id)
+                if tool_name == "Read" and isinstance(tool_input, Mapping):
+                    read_paths.add(str(tool_input.get("file_path") or ""))
+    finally:
+        if server is not None:
+            server.copy_record(session_name, intermediates / PUBMED_RECORD_FILENAME)
+        if own_server is not None:
+            await asyncio.to_thread(own_server.stop)
 
     # The structured result is the answer; the runner serialises it. Asking
     # the session to write the file made "forgot to write it" and "wrote

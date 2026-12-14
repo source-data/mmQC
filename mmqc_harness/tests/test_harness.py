@@ -371,15 +371,37 @@ def test_the_session_has_one_tool_and_no_way_out(checklist, content, tmp_path):
 # --- the web, when the caller grants it --------------------------------------
 
 
+class FakePubMedServer:
+    """Stands in for a running `PubMedServer`: its URL and headers, and the
+    record it would keep."""
+
+    def __init__(self, root, url="http://127.0.0.1:9/mcp"):
+        self.url, self.running, self.record_dir = url, True, Path(root) / "pubmed-records"
+
+    def headers(self, session, date_limit=None):
+        return {"mmqc-session": session, **({"mmqc-date-limit": date_limit} if date_limit else {})}
+
+    def copy_record(self, session, destination):
+        source = self.record_dir / session / "pubmed.jsonl"
+        if not source.is_file():
+            return False
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(source.read_bytes())
+        return True
+
+
 def _web_layout(checklist, content, orientation, tmp_path, web, name="rt"):
     return assemble_runtime(checklist, "do-toy", content, root=tmp_path / name,
                             orientation=orientation, web=web)
 
 
-def test_web_true_grants_every_network_capability_and_nothing_else(checklist, content, orientation, tmp_path):
+def test_web_true_grants_the_web_tools_and_anthropic_s_pubmed_as_before(checklist, content, orientation, tmp_path):
+    """Gate 5A: `web=True` keeps the set it had, options and all, so its cache
+    keys hold; Anthropic's server is `pubmed` inside the session."""
     plain = session_options(assemble_runtime(checklist, "do-toy", content, root=tmp_path / "a"))
     layout = _web_layout(checklist, content, orientation, tmp_path, True, "b")
-    assert layout.web == ("WebSearch", "WebFetch", "pubmed")
+    assert layout.web == ("WebSearch", "WebFetch", "pubmed-anthropic")
+    assert not layout.builtin_skills, "Anthropic's server brings no skill of ours"
     options = session_options(layout)
     assert options["tools"] == ["Skill", "WebSearch", "WebFetch"]
     assert options["allowed_tools"] == ["Skill", "WebSearch", "WebFetch", "mcp__pubmed"]
@@ -396,14 +418,16 @@ def test_web_false_means_no_network_at_all(checklist, content, tmp_path):
     assert "mcp_servers" not in options
 
 
-def test_web_can_grant_pubmed_alone(checklist, content, orientation, tmp_path):
+def test_web_can_grant_our_pubmed_alone(checklist, content, orientation, tmp_path):
+    from mmqc_harness.runtime import LOCAL_PUBMED_URL
+
     layout = _web_layout(checklist, content, orientation, tmp_path, ["pubmed"])
     options = session_options(layout)
     assert layout.web == ("pubmed",)
     assert options["tools"] == ["Skill"]
     assert options["allowed_tools"] == ["Skill", "mcp__pubmed"]
     assert set(options["disallowed_tools"]) == set(AGENTIC_FORBIDDEN_TOOLS)
-    assert list(options["mcp_servers"]) == ["pubmed"]
+    assert options["mcp_servers"] == {"pubmed": {"type": "http", "url": LOCAL_PUBMED_URL}}
 
 
 def test_web_can_grant_search_and_fetch_without_pubmed(checklist, content, orientation, tmp_path):
@@ -438,10 +462,12 @@ def test_the_cache_key_follows_the_web_grant(checklist, content, orientation, tm
 
 
 def test_the_audit_records_the_web_grant(checklist, content, orientation, tmp_path):
-    for web, recorded in ((False, []), (True, ["WebSearch", "WebFetch", "pubmed"]), (("pubmed",), ["pubmed"])):
+    for web, recorded in ((False, []), (True, ["WebSearch", "WebFetch", "pubmed-anthropic"]),
+                          (("pubmed",), ["pubmed"])):
         layout = _web_layout(checklist, content, orientation, tmp_path, web, f"rt-{len(recorded)}")
         client = _client({"result": json.dumps({"verdict": "pass"})})
-        _, _, audit = asyncio.run(run_session(layout, client=client, provider="claude-sdk"))
+        _, _, audit = asyncio.run(run_session(layout, client=client, provider="claude-sdk",
+                                              pubmed=FakePubMedServer(tmp_path)))
         assert json.loads(audit.path.read_text(encoding="utf-8"))["web"] == recorded
 
 
@@ -465,15 +491,15 @@ def test_model_defaults_cannot_set_tools_or_servers(checklist, key):
         load_model_defaults(checklist)
 
 
-def test_the_web_is_refused_off_claude_sdk(checklist, content, orientation, tmp_path):
-    layout = _web_layout(checklist, content, orientation, tmp_path, ("pubmed",))
+def test_the_web_tools_and_anthropic_s_pubmed_are_refused_off_claude_sdk(checklist, content, orientation, tmp_path):
+    layout = _web_layout(checklist, content, orientation, tmp_path, ("pubmed-anthropic",))
     sent = []
 
     async def client(parts, options):
         sent.append(parts)
         yield {"result": json.dumps({"verdict": "pass"})}
 
-    with pytest.raises(ValueError, match="claude-sdk provider only"):
+    with pytest.raises(ValueError, match="cannot carry pubmed-anthropic|grants pubmed-anthropic"):
         asyncio.run(run_session(layout, client=client, provider="openai-sdk"))
     assert not sent, "refused before anything is sent"
 
@@ -1627,9 +1653,9 @@ def test_each_provider_is_a_registered_host():
     from mmqc_harness.hosts import HOSTS
 
     assert PROVIDERS == ("claude-sdk", "openai-sdk", "google-sdk")
-    assert HOSTS["claude-sdk"].network and not HOSTS["openai-sdk"].network
-    assert not HOSTS["openai-sdk"].network, "no network grant until Milestone 5"
-    assert not HOSTS["google-sdk"].network
+    assert HOSTS["claude-sdk"].network_names == ("WebSearch", "WebFetch", "pubmed", "pubmed-anthropic")
+    assert HOSTS["openai-sdk"].network_names == ("pubmed",), "our PubMed server, since Milestone 5"
+    assert HOSTS["google-sdk"].network_names == ("pubmed",)
     assert HOSTS["google-sdk"].skill_tools == ("load_skill",)
     assert HOSTS["claude-sdk"].check_before_sending is not None
 
@@ -1666,8 +1692,9 @@ def test_claude_sdk_offers_skill_and_the_grant_only(checklist, content, orientat
     sent = _claude_options_sent(monkeypatch)
     plain = assemble_runtime(checklist, "do-toy", content, root=tmp_path / "plain")
     granted = _web_layout(checklist, content, orientation, tmp_path, ("WebFetch", "pubmed"), "granted")
+    server = FakePubMedServer(tmp_path)
     for layout in (plain, granted):
-        asyncio.run(run_session(layout, options=session_options(layout), provider="claude-sdk"))
+        asyncio.run(run_session(layout, options=session_options(layout), provider="claude-sdk", pubmed=server))
     plain_options, granted_options = sent
 
     assert plain_options.tools == ["Skill"], "StructuredOutput is the CLI's own, from output_format"
@@ -1683,7 +1710,10 @@ def test_claude_sdk_offers_skill_and_the_grant_only(checklist, content, orientat
 
     assert granted_options.tools == ["Skill", "WebFetch"]
     assert sorted(granted_options.allowed_tools) == ["Skill", "WebFetch", "mcp__pubmed"]
-    assert list(granted_options.mcp_servers) == ["pubmed"]
+    assert granted_options.mcp_servers == {"pubmed": {
+        "type": "http", "url": server.url, "headers": {"mmqc-session": granted.root.name}}}, \
+        "the run's own server, the session named in a header"
+    assert "builtin-pubmed-search" in granted_options.skills, "the server's skill comes with it"
     assert "WebSearch" in granted_options.disallowed_tools, "granted by name, not as a class"
 
 
@@ -1748,13 +1778,13 @@ def test_google_sdk_offers_adk_s_skill_tools_only_and_audits_every_call(
 def test_a_network_grant_is_refused_where_the_host_cannot_carry_it(
     checklist, content, orientation, tmp_path, provider
 ):
-    layout = _web_layout(checklist, content, orientation, tmp_path, ("pubmed",))
+    layout = _web_layout(checklist, content, orientation, tmp_path, ("pubmed-anthropic",))
     sent = []
 
     async def client(parts, options):
         sent.append(parts)
         yield {"result": json.dumps({"verdict": "pass"})}
 
-    with pytest.raises(ValueError, match=f"grants pubmed, which the {provider} provider cannot carry"):
+    with pytest.raises(ValueError, match=f"grants pubmed-anthropic, which the {provider} provider cannot carry"):
         asyncio.run(run_session(layout, client=client, provider=provider))
     assert not sent, "refused before anything is sent"

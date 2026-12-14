@@ -14,10 +14,12 @@ benchmark from its example store, an application from its own data.
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import tempfile
 from dataclasses import dataclass
@@ -263,20 +265,59 @@ AGENTIC_ALLOWED_TOOL_NAMES = ("Skill",)
 #: thinking/harness-web-access.md.
 AGENTIC_WEB_TOOLS = ("WebSearch", "WebFetch")
 
-#: Remote MCP servers a session may be granted, by name, through ``web=``.
-#: A caller chooses from this list and cannot add to it. Each server's tools
-#: are allowed by the server-level rule ``mcp__<name>``.
+#: Where a session's host puts the URL of the run's own PubMed server
+#: (:class:`mmqc_harness.mcp_servers.pubmed.PubMedServer`), which is known
+#: only once the server runs. A placeholder in the options, so the cache key
+#: does not change with the port.
+LOCAL_PUBMED_URL = "<mmqc-pubmed-server>"
+
+#: MCP servers a session may be granted, by name, through ``web=`` (or, for
+#: ``pubmed``, a skill's ``needs``). A caller chooses from this list and
+#: cannot add to it. Each server's tools are allowed by the server-level rule
+#: ``mcp__<name>``, where the name is :data:`MCP_SESSION_NAMES`'s.
 #:
-#: `pubmed`: Anthropic's PubMed server (search, metadata, related articles,
-#: citation lookup, ID conversion, PMC full text), read-only, no credentials:
-#: an unauthenticated MCP `initialize` answered 200 on 2026-11-30.
+#: `pubmed`: our own server (``mmqc_harness.mcp_servers.pubmed``), on NCBI's
+#: E-utilities, with a per-session date limit; one process per run, on every
+#: host (pan-provider gate 5A).
+#:
+#: `pubmed-anthropic`: Anthropic's PubMed server, read-only, no credentials
+#: (an unauthenticated MCP `initialize` answered 200 on 2026-11-30); on
+#: `claude-sdk` only. What ``web=True`` and ``web=("pubmed",)`` granted
+#: before gate 5A.
 AGENTIC_MCP_SERVERS: Dict[str, Dict[str, str]] = {
-    "pubmed": {"type": "http", "url": "https://pubmed.mcp.claude.com/mcp"},
+    "pubmed": {"type": "http", "url": LOCAL_PUBMED_URL},
+    "pubmed-anthropic": {"type": "http", "url": "https://pubmed.mcp.claude.com/mcp"},
 }
 
-#: Everything ``web=True`` grants: every capability that reaches the
-#: network. ``web=False``, the default, means none of them.
+#: The name each server has inside a session, which its tools carry
+#: (``mcp__pubmed__search_articles`` on ``claude-sdk``). Both PubMed servers
+#: are `pubmed` there: they are never granted together, they share their
+#: tool names, and a ``web=True`` session keeps the options, and so the
+#: cache keys, it had before gate 5A.
+MCP_SESSION_NAMES: Dict[str, str] = {"pubmed": "pubmed", "pubmed-anthropic": "pubmed"}
+
+#: The tools our PubMed server offers; a host offers the model these and no
+#: other.
+PUBMED_TOOLS = (
+    "search_articles", "get_article_metadata", "find_related_articles",
+    "convert_article_ids", "lookup_article_by_citation",
+    "get_full_text_article", "lookup_mesh",
+)
+
+#: Every network capability a session may be granted, in canonical order.
 AGENTIC_NETWORK_CAPABILITIES = AGENTIC_WEB_TOOLS + tuple(AGENTIC_MCP_SERVERS)
+
+#: What ``web=True`` grants: Claude Code's web tools and Anthropic's PubMed
+#: server, as before gate 5A. Our server is granted only by name.
+AGENTIC_WEB_TRUE = AGENTIC_WEB_TOOLS + ("pubmed-anthropic",)
+
+#: What a skill's ``needs`` may grant: the capabilities that come with a
+#: built-in skill. Anything else a skill asks for is logged, never granted.
+GRANTABLE_NEEDS = ("pubmed",)
+
+#: Granted together, the first wins and the others are dropped, recorded
+#: (gate 5A: ours over Anthropic's).
+EXCLUSIVE_CAPABILITIES = (("pubmed", "pubmed-anthropic"),)
 
 #: Tools removed from the model's context entirely, each for a specific
 #: reason. Bare names are required: a scoped rule leaves the tool available.
@@ -435,8 +476,17 @@ class RuntimeLayout:
 
     #: The network capabilities the session was granted, in the order of
     #: :data:`AGENTIC_NETWORK_CAPABILITIES`. Empty unless the caller grants
-    #: them.
+    #: them, or a skill's ``needs`` does.
     web: Tuple[str, ...] = ()
+    #: Capabilities asked for but not granted, because another excludes them
+    #: (:data:`EXCLUSIVE_CAPABILITIES`).
+    web_dropped: Tuple[str, ...] = ()
+    #: The latest date a PubMed record may have entered PubMed for this
+    #: session (YYYY/MM/DD), held by our PubMed server.
+    date_limit: Optional[str] = None
+    #: The built-in skills staged with a granted server: name, source,
+    #: version and SHA-256 of each.
+    builtin_skills: Tuple[Dict[str, str], ...] = ()
 
 
 
@@ -532,24 +582,36 @@ def _orientation_file(
     return path, str(path.absolute())
 
 
-def _network_grant(web: Union[bool, Iterable[str], None]) -> Tuple[str, ...]:
-    """The network capabilities ``web=`` grants, in canonical order."""
+def _network_grant(
+    web: Union[bool, Iterable[str], None], needs: Iterable[str] = ()
+) -> Tuple[Tuple[str, ...], Tuple[str, ...]]:
+    """The network capabilities ``web=`` and the skills' ``needs`` grant, in
+    canonical order, and those dropped because another excludes them."""
     if web is None or web is False:
-        return ()
-    if web is True:
-        return AGENTIC_NETWORK_CAPABILITIES
-    if isinstance(web, str):
+        names: Set[str] = set()
+    elif web is True:
+        names = set(AGENTIC_WEB_TRUE)
+    elif isinstance(web, str):
         raise ValueError(
             f"web= takes True, False or a collection of names, not {web!r}"
         )
-    names = set(web)
-    unknown = sorted(names - set(AGENTIC_NETWORK_CAPABILITIES))
-    if unknown:
-        raise ValueError(
-            f"Unknown network capability {', '.join(unknown)}; known: "
-            f"{', '.join(AGENTIC_NETWORK_CAPABILITIES)}"
-        )
-    return tuple(n for n in AGENTIC_NETWORK_CAPABILITIES if n in names)
+    else:
+        names = set(web)
+        unknown = sorted(names - set(AGENTIC_NETWORK_CAPABILITIES))
+        if unknown:
+            raise ValueError(
+                f"Unknown network capability {', '.join(unknown)}; known: "
+                f"{', '.join(AGENTIC_NETWORK_CAPABILITIES)}"
+            )
+    names |= set(needs) & set(GRANTABLE_NEEDS)
+    dropped: Set[str] = set()
+    for winner, *others in EXCLUSIVE_CAPABILITIES:
+        if winner in names:
+            dropped |= names & set(others)
+    names -= dropped
+    order = AGENTIC_NETWORK_CAPABILITIES
+    return (tuple(n for n in order if n in names),
+            tuple(n for n in order if n in dropped))
 
 
 def _instruction_text(
@@ -580,6 +642,8 @@ def assemble_runtime(
     instruction: Optional[str] = None,
     web: Union[bool, Iterable[str]] = False,
     provider: Optional[str] = None,
+    date_limit: Optional[str] = None,
+    server_skills: bool = True,
 ) -> RuntimeLayout:
     """Assemble a sealed runtime directory for one example.
 
@@ -627,16 +691,25 @@ def assemble_runtime(
             check to the example below, ...". Recorded and hashed like the
             orientation. Name the entry point in it if the session should
             start there: nothing else in the request does.
-        web: Network access (``claude-sdk`` sessions only). ``False``, the
-            default: none. ``True``: every capability in
-            :data:`AGENTIC_NETWORK_CAPABILITIES` (``WebSearch``,
-            ``WebFetch``, the ``pubmed`` MCP server). Or a subset by name,
-            such as ``("pubmed",)``. Needs ``orientation``: the default one
-            tells the session it has a single tool. On the layout, in the
-            session options, the audit and the cache key.
+        web: Network access. ``False``, the default: none. ``True``:
+            :data:`AGENTIC_WEB_TRUE` (``WebSearch``, ``WebFetch`` and
+            Anthropic's PubMed server, ``claude-sdk`` only). Or names from
+            :data:`AGENTIC_NETWORK_CAPABILITIES`, such as ``("pubmed",)``,
+            our PubMed server, on every host. A skill's ``needs: [pubmed]``
+            grants it too. Granted together, our PubMed server wins over
+            Anthropic's, which is dropped and recorded. Needs
+            ``orientation``: the default one tells the session it has a
+            single tool. On the layout, in the session options, the audit
+            and the cache key.
         provider: The host the session will run on, which picks the default
             orientation. ``None`` gives the `Skill` wording; ``run_session``
             refuses a default orientation assembled for another host.
+        date_limit: ``YYYY/MM/DD``: the latest date a record may have
+            entered PubMed for this session, held by our PubMed server. Only
+            with ``pubmed`` granted. In the audit and the cache key.
+        server_skills: Stage the built-in skills of the granted servers
+            (``builtin-pubmed-search`` with ``pubmed``) beside the
+            checklist's. ``False`` leaves them out, recorded in the audit.
 
     Raises:
         FileNotFoundError: If the checklist or the content's source
@@ -646,15 +719,9 @@ def assemble_runtime(
             orientation is missing, not a regular file, or a symbolic link;
             or if ``provider`` names no host;
             or if the instruction is empty; or if ``web`` names an unknown
-            capability, or grants any with the default orientation.
+            capability, or grants any with the default orientation; or if
+            ``date_limit`` is not a full date or comes without ``pubmed``.
     """
-    web = _network_grant(web)
-    if web and orientation is None:
-        raise ValueError(
-            "web= needs an orientation: the default CLAUDE.md tells the "
-            "session that Skill is its only tool and that nothing has to be "
-            "found. Pass orientation= with text that says what the web is for."
-        )
     checklist_dir = Path(checklist_dir)
     if not checklist_dir.is_dir():
         raise FileNotFoundError(f"Checklist not found: {checklist_dir}")
@@ -687,6 +754,27 @@ def assemble_runtime(
         raise ValueError(
             f"assembly must be one of {ASSEMBLY_MODES}, got {assembly!r}"
         )
+    # What the session reaches: the caller's grant, and the capabilities the
+    # assembled skills declare in `needs` (gate 5A).
+    web, web_dropped = _network_grant(
+        web, (need for skill in selected.values() for need in skill.needs)
+    )
+    if web and orientation is None:
+        raise ValueError(
+            "A network grant needs an orientation (web= "
+            f"{', '.join(web)}): the default CLAUDE.md tells the "
+            "session that Skill is its only tool and that nothing has to be "
+            "found. Pass orientation= with text that says what the network "
+            "is for."
+        )
+    if date_limit is not None:
+        if "pubmed" not in web:
+            raise ValueError(
+                "date_limit= is held by our PubMed server: grant it with "
+                "web=('pubmed',) or a skill's needs: [pubmed]"
+            )
+        date_limit = _full_date(date_limit)
+    builtin = _builtin_skills(web) if server_skills else {}
     input_dir = Path(content.source_root)
     if not input_dir.is_dir():
         raise FileNotFoundError(
@@ -716,6 +804,11 @@ def assemble_runtime(
         skills_root.mkdir(parents=True)
         for name, skill in selected.items():
             _copy_skill(skill, skills_root / name)
+        builtin_records = []
+        for name, (path, record) in builtin.items():
+            (skills_root / name).mkdir(parents=True)
+            shutil.copy2(path, skills_root / name / SKILL_FILENAME)
+            builtin_records.append(record)
 
         # The content is copied whole, minus what the caller excludes. For
         # mmQC's benchmark that is any nested answer key: a document-level
@@ -761,6 +854,9 @@ def assemble_runtime(
                 instruction_text.encode("utf-8")
             ).hexdigest(),
             web=web,
+            web_dropped=web_dropped,
+            date_limit=date_limit,
+            builtin_skills=tuple(builtin_records),
         )
 
         _assert_sealed(staging)
@@ -775,6 +871,33 @@ def assemble_runtime(
         assembly,
     )
     return layout
+
+
+def _full_date(value: str) -> str:
+    """``YYYY/MM/DD`` (dashes or dots accepted), or a ``ValueError``."""
+    match = re.fullmatch(r"(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})", str(value).strip())
+    if not match:
+        raise ValueError(f"date_limit must be a full date, YYYY/MM/DD; got {value!r}")
+    year, month, day = (int(g) for g in match.groups())
+    try:
+        datetime.date(year, month, day)
+    except ValueError as exc:
+        raise ValueError(f"date_limit {value!r}: {exc}") from exc
+    return f"{year:04d}/{month:02d}/{day:02d}"
+
+
+def _builtin_skills(web: Iterable[str]) -> Dict[str, Tuple[Path, Dict[str, str]]]:
+    """The built-in skills of the granted servers: for each, the file to
+    stage and its record (name, source, version, SHA-256)."""
+    from mmqc_harness.skills import builtin_skills
+
+    staged: Dict[str, Tuple[Path, Dict[str, str]]] = {}
+    for server in web:
+        for skill in builtin_skills(server):
+            staged[skill["name"]] = (Path(skill["path"]), {
+                k: skill[k] for k in ("name", "source", "version", "sha256")
+            })
+    return staged
 
 
 def _assert_sealed(staging: Path) -> None:
@@ -841,7 +964,7 @@ def session_options(layout: RuntimeLayout) -> Dict[str, Any]:
     """
     web = tuple(n for n in layout.web if n in AGENTIC_WEB_TOOLS)
     servers = {
-        n: dict(AGENTIC_MCP_SERVERS[n])
+        MCP_SESSION_NAMES[n]: dict(AGENTIC_MCP_SERVERS[n])
         for n in layout.web if n in AGENTIC_MCP_SERVERS
     }
     options = {
@@ -1057,6 +1180,13 @@ def session_cache_key(
     # Added only when granted, so a key without the web is what it was.
     if layout.web:
         parts["web"] = list(AGENTIC_WEB_TOOLS)
+    # Our PubMed server: what it returns and the limit it holds. Which server
+    # ran is in the options already (its URL, or the placeholder for ours).
+    if "pubmed" in layout.web:
+        parts["pubmed"] = {
+            "schema_version": _pubmed_schema_version(),
+            "date_limit": layout.date_limit,
+        }
     # Images and documents carried in the request are not files in the
     # runtime. Added only when present, so a key for an all-file example is
     # what it always was.
@@ -1072,6 +1202,14 @@ def session_cache_key(
     return hashlib.sha256(
         json.dumps(parts, sort_keys=True).encode()
     ).hexdigest()
+
+
+def _pubmed_schema_version() -> str:
+    """Our PubMed server's ``SCHEMA_VERSION``, read without importing the
+    server (its extra may not be installed where keys are computed)."""
+    path = Path(__file__).parent / "mcp_servers" / "pubmed" / "models.py"
+    match = re.search(r'^SCHEMA_VERSION = "([^"]+)"', path.read_text(encoding="utf-8"), re.M)
+    return match.group(1) if match else "unknown"
 
 
 def runtime_skill_set(

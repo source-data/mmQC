@@ -81,9 +81,15 @@ class Host:
         if missing:
             raise ValueError(
                 f"web= grants {', '.join(missing)}, which the {self.name} "
-                "provider cannot carry; the network is supported on the "
-                "claude-sdk provider only, for now"
+                "provider cannot carry"
+                + (f"; it carries {', '.join(self.network_names)}"
+                   if self.network_names else "; it carries no network")
             )
+
+    @property
+    def network_names(self) -> Tuple[str, ...]:
+        """Every network capability this host can carry."""
+        return self.vendor_tools + self.servers
 
 
 def _claude_sdk() -> SessionClient:
@@ -119,19 +125,24 @@ HOSTS: Dict[str, Host] = {
             check_before_sending=_claude_sdk_check,
             # The CLI's own tool for the structured answer (`output_format`).
             tools=("Skill", "StructuredOutput"),
-            servers=("pubmed",),
+            # Our PubMed server, and Anthropic's (gate 5A).
+            servers=("pubmed", "pubmed-anthropic"),
             vendor_tools=("WebSearch", "WebFetch"),
             requires='pip install "mmqc-harness[claude]"',
         ),
         Host(
             name="openai-sdk",
             load_client=_openai_sdk,
+            # Our PubMed server, through the SDK's MCP client.
+            servers=("pubmed",),
             requires='pip install "mmqc-harness[openai-sdk]"',
         ),
         Host(
             name="google-sdk",
             load_client=_google_sdk,
             requires='pip install "mmqc-harness[google-sdk]"',
+            # Our PubMed server, through ADK's McpToolset.
+            servers=("pubmed",),
             # ADK's SkillToolset (gate 1B): the model loads a skill with
             # load_skill(skill_name).
             skill_tools=("load_skill",),

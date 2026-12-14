@@ -49,7 +49,7 @@ from mmqc_harness.session import (
     runtime_session,
     session_client,
 )
-from mmqc_harness.skills import Skill, call_closure, validate_skills
+from mmqc_harness.skills import Skill, call_closure, server_skills, validate_skills
 
 __all__ = [
     "PROVIDERS",
@@ -70,6 +70,7 @@ __all__ = [
     "run_session",
     "runtime_session",
     "session_client",
+    "server_skills",
     "session_options",
     "skill_content_hash",
     "validate_skills",

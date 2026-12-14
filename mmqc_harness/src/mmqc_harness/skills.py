@@ -52,6 +52,17 @@ _FRONTMATTER = re.compile(r"\A---\r?\n(?P<yaml>.*?)\r?\n---[ \t]*\r?\n?(?P<body>
 #: Frontmatter keys that hold a list of names.
 _LIST_KEYS = ("requires", "produces", "needs")
 
+#: The prefix of a built-in skill's name: a skill that comes with a granted
+#: server, not with a checklist (pan-provider plan, Milestone 5). Reserved: a
+#: checklist skill may not start with it, so it cannot shadow one.
+BUILTIN_PREFIX = "builtin-"
+
+#: The built-in skills of each server, by the capability that grants them,
+#: and where each lives in the package: ``<dir>/<name>/v<n>/SKILL.md``.
+BUILTIN_SKILLS: Dict[str, Tuple[Tuple[str, str], ...]] = {
+    "pubmed": (("builtin-pubmed-search", "mcp_servers/pubmed/skills"),),
+}
+
 
 
 @dataclass(frozen=True)
@@ -292,6 +303,39 @@ def find_cycle(graph: Mapping[str, Set[str]]) -> Optional[List[str]]:
     return None
 
 
+def builtin_skills(server: str) -> List[Dict[str, str]]:
+    """The built-in skills a granted server brings: for each, its name, its
+    source (``server:<name>``), its latest version, the path of its
+    ``SKILL.md`` and its SHA-256. None for a server without any.
+
+    dagskill shows these to its skill-writing agent as fixed parts of the
+    platform: to name, not to rewrite.
+    """
+    import hashlib
+
+    package = Path(__file__).parent
+    found = []
+    for name, directory in BUILTIN_SKILLS.get(server, ()):
+        versions = sorted(
+            (p for p in (package / directory / name).iterdir() if _VERSION_DIR.match(p.name)),
+            key=lambda p: int(p.name[1:]),
+        )
+        path = versions[-1] / SKILL_FILENAME
+        text = path.read_text(encoding="utf-8")
+        found.append({
+            "name": name, "source": f"server:{server}", "version": versions[-1].name,
+            "path": str(path), "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+            "text": text,
+        })
+    return found
+
+
+def server_skills(server: str) -> List[Dict[str, str]]:
+    """:func:`builtin_skills` without the path: name, source, version,
+    SHA-256 and text."""
+    return [{k: v for k, v in s.items() if k != "path"} for s in builtin_skills(server)]
+
+
 def invoked_skills(skill: Skill, known_names: Sequence[str]) -> Set[str]:
     """Return the known skill names that ``skill``'s prose mentions.
 
@@ -412,6 +456,27 @@ def validate_skills(checklist_dir: Path) -> Dict[str, Dict[str, Skill]]:
                     f"{skill.path}: prose invokes {invoked!r} but it is "
                     "missing from requires"
                 )
+
+    # Built-in skills come with a granted server (pan-provider Milestone 5):
+    # a checklist cannot shadow one, and a skill that sends the model to one
+    # declares the capability that brings it.
+    builtins = {
+        name: server for server, entries in BUILTIN_SKILLS.items() for name, _ in entries
+    }
+    for name in known:
+        for version in sorted(skills[name]):
+            skill = skills[name][version]
+            if name.startswith(BUILTIN_PREFIX):
+                problems.append(
+                    f"{skill.path}: {name!r} starts with {BUILTIN_PREFIX!r}, which is "
+                    "reserved for the skills that come with a granted server"
+                )
+            for builtin, server in sorted(builtins.items()):
+                if _mentions(skill.body, builtin) and server not in skill.needs:
+                    problems.append(
+                        f"{skill.path}: names the built-in skill {builtin!r} but "
+                        f"does not declare needs: [{server}], which brings it"
+                    )
 
     cycle = find_cycle(_without_self_edges(build_graph(skills)))
     if cycle is not None:

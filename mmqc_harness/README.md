@@ -118,7 +118,7 @@ The content arrives in the request, and the answer is the structured output. `se
 
 **Its opening instruction** comes before the content in the request. By default it is mmQC's: "Apply the `<entry>` check to the example below, and answer with the structured output you were given a schema for." Pass `instruction="..."` to `runtime_session` or `assemble_runtime` to word the task your own way. It is sent verbatim, and an empty one is refused. Name the entry point in it if the session should start there, because nothing else in the request does. Its source (`"default"` or `"caller"`) and SHA-256 are recorded like the orientation's: on the layout, under `instruction` in `tool_audit.json`, and in the cache key.
 
-**Network access** is off unless the caller grants it, with one switch: `runtime_session(..., orientation=Path("review.md"), web=True)` gives a `claude-sdk` session Claude Code's `WebSearch` and `WebFetch` and Anthropic's PubMed MCP server; `web=("pubmed",)` grants a subset; `web=False` (the default) means no network at all. Nothing else in the profile changes. The grant needs your own orientation, since the default one says `Skill` is the only tool; it is refused on other providers; the granted names are recorded under `web` in `tool_audit.json` and in the cache key. See the [guide](docs/guide.md#4-containment-what-a-session-can-do) for what `WebFetch` returns and what leaves the process.
+**Network access** is off unless the caller grants it, with one switch: `runtime_session(..., orientation=Path("review.md"), web=True)` gives a `claude-sdk` session Claude Code's `WebSearch` and `WebFetch` and Anthropic's PubMed MCP server (`"pubmed-anthropic"`); `web=("pubmed",)` grants our own PubMed server, on every provider; `web=False` (the default) means no network at all. Nothing else in the profile changes. The grant needs your own orientation, since the default one says `Skill` is the only tool; it is refused on a provider that cannot carry it; the granted names are recorded under `web` in `tool_audit.json` and in the cache key. See the [guide](docs/guide.md#4-containment-what-a-session-can-do) for what `WebFetch` returns and what leaves the process.
 
 Checklist defaults (`model-defaults.yaml`) may set the model and session knobs such as `max_turns`, nothing else.
 
@@ -130,7 +130,16 @@ Checklist defaults (`model-defaults.yaml`) may set the model and session knobs s
 - **Cache.** NCBI's responses can be cached.
 - **One server per run.** It serves every session of a run within NCBI's rate limit.
 
-Sessions are not granted it yet. See the [guide](docs/guide.md#module-mmqc_harnessmcp_serverspubmed).
+A session gets it with `web=("pubmed",)` or a skill's `needs: [pubmed]`, on `claude-sdk`, `openai-sdk` and `google-sdk`, with its date limit (`assemble_runtime(..., date_limit="2019/08/22")`) and its built-in skill, `builtin-pubmed-search`. A run opens one server for all its sessions:
+
+```python
+from mmqc_harness.mcp_servers.pubmed import pubmed_server
+
+with pubmed_server(cache_dir=Path("cache/pubmed")) as pubmed:
+    prediction, trace, audit = asyncio.run(run_session(layout, provider="openai-sdk", pubmed=pubmed))
+```
+
+See the [guide](docs/guide.md#4-containment-what-a-session-can-do) and its [module reference](docs/guide.md#module-mmqc_harnessmcp_serverspubmed).
 
 ## The production rules
 

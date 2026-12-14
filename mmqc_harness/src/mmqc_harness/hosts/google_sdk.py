@@ -18,6 +18,11 @@ What the host adds to ADK:
 * **every tool call goes through the ``PreToolUse`` hooks** in
   ``before_tool_callback``, with the model's call id, before the tool runs;
   a denial is returned in place of the tool's result, and nothing runs;
+* **a granted PubMed server** through ADK's own ``McpToolset`` (the
+  session's headers on every request), its tools under their own names,
+  audited like any tool; the model reads one copy of each result, its text
+  (the server's compact JSON), where ADK would pass the whole MCP result,
+  text and structured content both;
 * **the turn ceiling** as ADK's ``max_llm_calls``;
 * **the records** ``run_session`` reads (``docs/session-records.md``), from
   ADK's events as the session goes: the model that answered each turn
@@ -145,6 +150,50 @@ def _before_tool(hooks: Sequence[Any]):
     return before_tool
 
 
+def _one_copy(tool: Any, args: Dict[str, Any], tool_context: Any,
+              response: Any) -> Optional[Dict[str, Any]]:
+    """ADK's ``after_tool_callback``: an MCP result as its text only.
+
+    ADK hands the model the whole dumped ``CallToolResult``: the text and the
+    structured content, the same JSON twice for our server. Only the text is
+    kept, as on the other hosts; a failure stays a failure.
+    """
+    if not isinstance(response, dict) or not isinstance(response.get("content"), list):
+        return None
+    text = "\n".join(
+        block.get("text", "") for block in response["content"]
+        if isinstance(block, dict) and block.get("type") == "text"
+    )
+    failed = response.get("isError") or response.get("is_error")
+    return {"error": text} if failed else {"result": text}
+
+
+def _server_toolsets(grant: Any, options: Mapping[str, Any]) -> List[Any]:
+    """The granted PubMed server as ADK's ``McpToolset``, its tools only.
+
+    Raises:
+        ValueError: If the grant names the server and the options carry no
+            connection to it (``run_session`` sets one).
+    """
+    if "pubmed" not in grant.servers:
+        return []
+    from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnectionParams
+    from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
+
+    from mmqc_harness.runtime import PUBMED_TOOLS
+
+    connection = (options.get("mcp") or {}).get("pubmed")
+    if not connection:
+        raise ValueError("The session is granted our pubmed server but was given no connection to it")
+    return [McpToolset(
+        connection_params=StreamableHTTPConnectionParams(
+            url=connection["url"], headers=dict(connection.get("headers") or {}),
+            # NCBI can be slow; the server retries before it answers.
+            timeout=30.0, sse_read_timeout=300.0),
+        tool_filter=list(PUBMED_TOOLS),
+    )]
+
+
 async def google_sdk_client(
     parts: Sequence[Mapping[str, Any]], options: Mapping[str, Any]
 ) -> AsyncIterator[Dict[str, Any]]:
@@ -156,8 +205,10 @@ async def google_sdk_client(
     ``reasoning_effort`` (sent as Gemini's ``thinking_level``; the model's
     default when absent), ``hooks["PreToolUse"]`` and ``grant``
     (:mod:`mmqc_harness.grant`: the skill pool, and the answer's schema,
-    sent as Gemini's ``response_json_schema``; without one, ``skills`` and
-    ``output_format``). A grant of any network is refused.
+    sent as Gemini's ``response_json_schema``, and the servers granted;
+    without one, ``skills`` and ``output_format``) and ``mcp`` (the
+    connection to each granted server). A grant of any network but our
+    PubMed server is refused.
 
     Raises:
         ValueError: If the options name no model or no runtime.
@@ -205,6 +256,7 @@ async def google_sdk_client(
         config["response_mime_type"] = "application/json"
         config["response_json_schema"] = schema
 
+    servers = _server_toolsets(grant, options)
     toolset = SkillToolset(
         skills=[load_skill_from_dir(root / _SKILLS_SUBDIR / name) for name in names],
         discovery_mode=SkillDiscoveryMode.EAGER,
@@ -214,29 +266,15 @@ async def google_sdk_client(
         name="mmqc_check",
         model=_make_model(model),
         static_instruction=types.Content(role="system", parts=[types.Part(text=orientation)]),
-        tools=[toolset],
+        tools=[toolset, *servers],
         generate_content_config=types.GenerateContentConfig(**config) if config else None,
         before_tool_callback=_before_tool(hooks),
+        after_tool_callback=_one_copy,
     )
 
-    yield {
-        "subtype": "init",
-        "data": {
-            "tools": sorted(tool.name for tool in await toolset.get_tools()),
-            "skills": names,
-            "model": model,
-            "reasoning_effort": effort,
-            "cwd": str(root),
-            # ADK does not report what a session got; this is what the host
-            # configured (docs/session-records.md, "Init read back").
-            "source": "configured",
-        },
-    }
-
+    # Created first: closing it closes the toolsets, the server connection
+    # included, however the session ends.
     runner = InMemoryRunner(agent=agent, app_name=_APP_NAME)
-    session = await runner.session_service.create_session(app_name=_APP_NAME, user_id=_USER_ID)
-    message = types.Content(role="user", parts=_gemini_parts(parts, root))
-
     totals: Dict[str, int] = {}
     per_model: Dict[str, Dict[str, int]] = {}
     turns = 0
@@ -244,6 +282,24 @@ async def google_sdk_client(
     result: Optional[str] = None
     terminal: Optional[str] = None
     try:
+        offered: List[str] = []
+        for each in (toolset, *servers):
+            offered += [tool.name for tool in await each.get_tools()]
+        yield {
+            "subtype": "init",
+            "data": {
+                "tools": sorted(offered),
+                "skills": names,
+                "model": model,
+                "reasoning_effort": effort,
+                "cwd": str(root),
+                # ADK does not report what a session got; this is what the
+                # host configured (docs/session-records.md, "Init read back").
+                "source": "configured",
+            },
+        }
+        session = await runner.session_service.create_session(app_name=_APP_NAME, user_id=_USER_ID)
+        message = types.Content(role="user", parts=_gemini_parts(parts, root))
         async for event in runner.run_async(
             user_id=_USER_ID,
             session_id=session.id,

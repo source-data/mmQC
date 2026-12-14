@@ -67,18 +67,19 @@ def check_translation(options: Mapping[str, Any], grant: Any) -> None:
     Raises:
         ValueError: Naming the mismatch.
     """
-    from mmqc_harness.runtime import AGENTIC_FORBIDDEN_TOOLS, AGENTIC_PERMISSION_MODE
+    from mmqc_harness.runtime import AGENTIC_FORBIDDEN_TOOLS, AGENTIC_PERMISSION_MODE, MCP_SESSION_NAMES
 
+    in_session = sorted({MCP_SESSION_NAMES[name] for name in grant.servers})
     expected_tools = ["Skill", *grant.vendor_tools]
-    expected_allowed = [*expected_tools, *(f"mcp__{name}" for name in grant.servers)]
+    expected_allowed = [*expected_tools, *(f"mcp__{name}" for name in in_session)]
     problems = []
     if list(options.get("tools") or []) != expected_tools:
         problems.append(f"tools {options.get('tools')} (expected {expected_tools})")
     if sorted(options.get("allowed_tools") or []) != sorted(expected_allowed):
         problems.append(f"allowed_tools {options.get('allowed_tools')} (expected {expected_allowed})")
-    if sorted(options.get("mcp_servers") or {}) != sorted(grant.servers):
+    if sorted(options.get("mcp_servers") or {}) != in_session:
         problems.append(f"mcp_servers {sorted(options.get('mcp_servers') or {})} "
-                        f"(expected {list(grant.servers)})")
+                        f"(expected {in_session})")
     removed = set(AGENTIC_FORBIDDEN_TOOLS) - set(grant.vendor_tools)
     if not removed <= set(options.get("disallowed_tools") or []):
         problems.append(f"disallowed_tools misses {sorted(removed - set(options.get('disallowed_tools') or []))}")
@@ -91,6 +92,28 @@ def check_translation(options: Mapping[str, Any], grant: Any) -> None:
             "The claude-sdk options do not match the session's grant: "
             + "; ".join(problems)
         )
+
+
+def _connect_local_servers(options: Mapping[str, Any], connections: Mapping[str, Any]) -> dict:
+    """Put the URL of the run's own PubMed server, and the session's headers,
+    where the options hold a placeholder (``LOCAL_PUBMED_URL``): the options
+    the cache key hashes do not change with the port.
+
+    Raises:
+        ValueError: If a local server is granted and no connection was
+            given for it.
+    """
+    from mmqc_harness.runtime import LOCAL_PUBMED_URL
+
+    servers = dict(options.get("mcp_servers") or {})
+    for name, config in servers.items():
+        if config.get("url") != LOCAL_PUBMED_URL:
+            continue
+        connection = connections.get(name)
+        if not connection:
+            raise ValueError(f"The session is granted our {name} server but was given no connection to it")
+        servers[name] = {"type": "http", "url": connection["url"], "headers": dict(connection.get("headers") or {})}
+    return {**options, "mcp_servers": servers} if servers else dict(options)
 
 
 #: The end records after which the CLI's non-zero exit says nothing more:
@@ -122,8 +145,10 @@ async def claude_sdk_client(
 
     payload = dict(options)
     grant = payload.pop("grant", None)
+    connections = payload.pop("mcp", None) or {}
     if grant is not None:
         check_translation(payload, grant)
+    payload = _connect_local_servers(payload, connections)
     # `hooks` travels through session_options() as plain callables so the
     # profile stays reviewable and testable without importing the SDK. Only
     # here, at the boundary, does it become SDK types.

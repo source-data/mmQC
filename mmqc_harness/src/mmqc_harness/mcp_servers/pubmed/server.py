@@ -49,7 +49,13 @@ _SESSION = re.compile(r"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")
 
 INSTRUCTIONS = """PubMed, on NCBI's E-utilities: search the literature, read article records and abstracts, find
 related articles, resolve citations and IDs, read open-access full text from PubMed Central, and look up MeSH
-headings. When the session has a date limit, every tool keeps to it and says so in its result."""
+headings. When the session has a date limit, every tool keeps to it and says so in its result. How to write
+queries, read the results and report them: the `builtin-pubmed-search` skill (also this server's prompt of that
+name)."""
+
+#: The server's skill, offered as an MCP prompt for clients that do not stage it
+#: (our hosts stage the file from the package with a `pubmed` grant).
+SKILL_NAME = "builtin-pubmed-search"
 
 
 @dataclass
@@ -157,11 +163,20 @@ def build_server(settings: Settings) -> MCPServer:
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(data, ensure_ascii=False))],
                               structured_content=data)
 
+    @server.prompt(name=SKILL_NAME, title="PubMed search", description=(
+        "How to search PubMed with this server's tools: writing queries, reading the results, reporting them."))
+    def pubmed_search_skill() -> str:
+        from mmqc_harness.skills import builtin_skills
+
+        (skill,) = [s for s in builtin_skills("pubmed") if s["name"] == SKILL_NAME]
+        return skill["text"]
+
     @server.tool(description=(
         "Search PubMed. The query takes PubMed's syntax: AND/OR/NOT, quoted phrases, field tags such as [tiab], "
         "[au], [mh], [ta], [dp]. Returns the total count, a page of short records (PMID, title, authors, journal, "
         "dates, DOI, PMC ID) and PubMed's translation of the query. Dates filter by publication (pdat), entry "
-        "(edat) or modification (mdat) date; give either end or both."))
+        "(edat) or modification (mdat) date; give either end or both. How to write queries and read the results: "
+        "the builtin-pubmed-search skill."))
     async def search_articles(
         query: Annotated[str, Field(description="The PubMed query.")],
         ctx: Context,

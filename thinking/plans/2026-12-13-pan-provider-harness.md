@@ -674,8 +674,60 @@ to a session by name, on every host.
 **Automatic gate:** the suite, with a test that starts and stops the server
 and a fake session that calls it.
 
+**Done (2026-12-14), steps 1 to 4:**
+
+- **Step 1:** `mcp_servers/pubmed/manager.py`, `pubmed_server(...)` /
+  `PubMedServer`. It starts `mmqc-pubmed-server` on a free loopback port
+  (the key and email from the inherited environment), waits for an MCP
+  `initialize` answer, stops it at the end. `run_session(..., pubmed=)`
+  connects a session; a session given none starts its own. The server's
+  record of the session is copied to `intermediates/pubmed.jsonl`.
+- **Step 2:** the grant as gate 5A decided. Both PubMed servers are `pubmed`
+  inside a session (they are never granted together and share their tool
+  names), so `web=True` keeps byte-identical options and cache keys. Ours
+  sits in the options as a placeholder URL, filled in at run time, so the
+  port is not in the key; the key adds the server's `SCHEMA_VERSION` and
+  the date limit. `needs` grants `pubmed` only (`GRANTABLE_NEEDS`).
+- **Step 3, a change from the plan's wording:** the SDKs' own MCP clients
+  are used, as planned, but neither offers what the audit needs on its own.
+  - `openai-sdk`: the Agents SDK has no pre-call hook for MCP tools, so
+    each tool (`MCPUtil.to_function_tool`) is wrapped to run the
+    `PreToolUse` hooks first; the SDK passes the model the text copy.
+  - `google-sdk`: ADK's `before_tool_callback` audits MCP tools as any
+    other; an `after_tool_callback` replaces ADK's whole dumped result
+    with its text.
+  - Tool names: `mcp__pubmed__<tool>` on `claude-sdk` (the CLI's), the
+    bare names on the other two.
+- **Step 4:** the built-in skill staged with a `pubmed` grant and recorded;
+  the `builtin-` prefix reserved; `needs` required for a skill that names
+  a built-in skill; `server_skills()`; the skill as the server's MCP
+  prompt; `search_articles` and the server's instructions name it.
+- Tests: `tests/test_pubmed_manager.py` (5), `tests/test_pubmed_hosts.py`
+  (16), each host calling a real local server offline; mutation-checked
+  (without the audit wrapper on `openai-sdk` or the one-copy callback on
+  `google-sdk`, the host tests fail). Harness 188 passed, mmQC 979.
+
 **Decisions:**
 
+- **Gate 5A (Thomas, 2026-12-14).**
+  - **Grant by name in `web=`.** `"pubmed"` means our server, on every
+    host; `"pubmed-anthropic"` is Anthropic's, on `claude-sdk` only, kept
+    while dagskill compares the two. The cache key records which server
+    ran.
+  - **`web=True` keeps today's set:** `WebSearch`, `WebFetch` and
+    Anthropic's server (`claude-sdk` only). Our server is granted only by
+    name: `"pubmed"` in `web=`, or a checklist's `needs: [pubmed]`.
+  - **The two PubMed servers are mutually exclusive, ours winning.** When
+    both are granted (for example `web=True` and a `pubmed` need), the
+    session gets ours only, and the audit records that Anthropic's was
+    dropped.
+  - **The date limit:** `assemble_runtime(date_limit="YYYY/MM/DD")`, on the
+    layout beside the grant, in the audit and the cache key, sent to the
+    server as `Mmqc-Date-Limit`. Refused without a `pubmed` grant. It
+    replaces dagskill's PubMed approver.
+  - **Lifetime:** a run opens `with pubmed_server(cache_dir=...,
+    record_dir=...) as pubmed:` and passes it to each `run_session`; a
+    session given none starts and stops a server of its own.
 - **Built-in skills (Thomas, 2026-12-14).** A capability is its tools and
   its skill, granted together and shown wherever the session is recorded.
   - **The skill belongs to the server.** It lives in the server package

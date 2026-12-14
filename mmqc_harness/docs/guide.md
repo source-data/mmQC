@@ -194,19 +194,39 @@ The `claude-sdk` profile:
 
 The profile is **not configurable**. A checklist's `model-defaults.yaml` may set the model and session knobs such as `max_turns`, but a key that touches permissions is refused with a warning. A skill's `needs` can only narrow the profile. Widening it is a deliberate change to `runtime.py`, reviewed like one. The one exception is the caller's network grant, below.
 
-**The network, when the caller grants it.** `web=` on `runtime_session` and `assemble_runtime` is the one switch for everything that reaches the network, on `claude-sdk` sessions:
+**The network, when the caller grants it.** `web=` on `runtime_session` and `assemble_runtime` is the one switch for everything that reaches the network:
 
-| `web=` | the session gets |
-|---|---|
-| `False` (default) | no network at all |
-| `True` | every network capability: Claude Code's `WebSearch` and `WebFetch`, and Anthropic's PubMed MCP server |
-| a subset, e.g. `("pubmed",)` or `("WebSearch", "WebFetch")` | those only |
+| `web=` | the session gets | hosts |
+|---|---|---|
+| `False` (default) | no network at all | all |
+| `True` | Claude Code's `WebSearch` and `WebFetch`, and Anthropic's PubMed server | `claude-sdk` |
+| `("pubmed",)` | our PubMed server (`mmqc_harness.mcp_servers.pubmed`), with its built-in skill | all three |
+| other names: `"WebSearch"`, `"WebFetch"`, `"pubmed-anthropic"` | those only | `claude-sdk` |
 
-The web tools are added to `tools` and `allowed_tools` and dropped from `disallowed_tools`; a granted MCP server goes into `mcp_servers` (`runtime.AGENTIC_MCP_SERVERS`, which a caller chooses from and cannot add to), its tools allowed by `mcp__<name>`. Nothing else in the profile changes, and a checklist's `model-defaults.yaml` can set neither `tools` nor `mcp_servers`. All domains are allowed. PubMed (`https://pubmed.mcp.claude.com/mcp`, no credentials) offers search, metadata, related articles, citation lookup, ID conversion and PMC full text, read-only.
-- **The session decides when to search.** The tools come with their descriptions; the orientation should say what the web is for, and must not say, as the default `CLAUDE.md` does, that `Skill` is the only tool. So `web=True` without `orientation=` is refused.
+A skill's `needs: [pubmed]` grants our PubMed server too: the one capability a skill can grant, because it comes with a built-in skill. Our server and Anthropic's are never granted together: when both are asked for (say `web=True` and a skill that needs `pubmed`), the session gets ours, and the audit's grant lists Anthropic's under `dropped`.
+
+On `claude-sdk`, the web tools are added to `tools` and `allowed_tools` and dropped from `disallowed_tools`; a granted MCP server goes into `mcp_servers` (`runtime.AGENTIC_MCP_SERVERS`, which a caller chooses from and cannot add to), its tools allowed by `mcp__pubmed`. Both PubMed servers are named `pubmed` inside the session, so their tools have the same names. On `openai-sdk` and `google-sdk`, our server's seven tools are offered under their own names (`search_articles` ...), through each SDK's MCP client. Nothing else in the profile changes, and a checklist's `model-defaults.yaml` can set neither `tools` nor `mcp_servers`. All domains are allowed for the web tools.
+
+**Our PubMed server, in a session.**
+- **One server per run.** NCBI's rate limit is per key, so a run opens one server and passes it to every session:
+
+  ```python
+  from mmqc_harness.mcp_servers.pubmed import pubmed_server
+
+  with pubmed_server(cache_dir=Path("cache/pubmed")) as pubmed:
+      ...  # await run_session(layout, provider=..., pubmed=pubmed)
+  ```
+
+  A session granted `pubmed` and given no server starts and stops one of its own (a single session needs no extra code). The key and the contact email come from `NCBI_API_KEY` and `NCBI_EMAIL` in the environment.
+- **The date limit.** `assemble_runtime(..., date_limit="2019/08/22")`: no record that entered PubMed after that date reaches the session; the server holds it, every tool says so in its result. It is refused without a `pubmed` grant, and it is in the audit's grant and in the cache key.
+- **The headers.** The host sends `Mmqc-Session` (the runtime's name) and `Mmqc-Date-Limit` with every request; the model never sees or sets them.
+- **The built-in skill.** A `pubmed` grant stages `builtin-pubmed-search` beside the checklist's skills, so the model finds it in its catalogue. The audit's grant lists it under `builtin_skills` with its source (`server:pubmed`), version and SHA-256, and it is in the cache key. `server_skills=False` leaves it out. Checklist skills may not start with `builtin-`, and a skill whose text names `builtin-pubmed-search` must declare `needs: [pubmed]`. `server_skills("pubmed")` gives the names, versions and texts (dagskill shows them to its skill-writing agent, to name, not to rewrite).
+- **The record.** The server's record of the session's calls, with every request it sent to NCBI, is copied to `artifacts/intermediates/pubmed.jsonl`.
+- **One copy of each result.** The server's result carries the same compact JSON as text and as structured content; each host passes the model one of them (ADK would pass both: the host keeps the text).
+- **The session decides when to search.** The tools come with their descriptions; the orientation should say what the network is for, and must not say, as the default `CLAUDE.md` does, that `Skill` is the only tool. So any network grant without `orientation=` is refused.
 - **`WebFetch` does not return the page.** The session writes a URL and a prompt; a small second model reads the page and answers the prompt, and that answer is what the session sees. Skills that need exact text should say what to ask for.
 - **Recorded, not replayable.** Every query, URL and PubMed call is in the audit's `calls` (the `PreToolUse` hook sees them); what came back is not recorded, and a run cannot be replayed. The granted names are under `web` in the audit and in the cache key.
-- **`claude-sdk` only, for now.** `run_session` refuses a grant the provider cannot carry (`Host.servers`, `Host.vendor_tools`), before anything is sent, so name the provider even with a `client`.
+- **Refused where it cannot be carried.** `run_session` refuses a grant the provider cannot carry (`Host.servers`, `Host.vendor_tools`), before anything is sent, so name the provider even with a `client`.
 - **Egress.** With the grant, text the model writes (a query, a URL) leaves the process. Grant it only for content that may be sent to a search engine.
 
 **Where runtimes go.** Under `parent`, by default the system temp directory. Keep it off synced folders (iCloud, Dropbox, OneDrive and the like), because runtimes hold unpublished figures. Keep it outside any repository that holds skills: the Agent SDK discovers skills from parent directories, and the harness's containment assumes it finds none. The harness does not check either rule itself; mmQC's runner does, with `resolve_agentic_runtime_root`.
@@ -315,11 +335,12 @@ On top of it, the `mmqc-skills` command and its functions:
 | `RuntimeLayout` | dataclass: the assembled runtime's paths (`root`, `skills_root`, `input_root`, `artifacts_root`, `agent_home`, `orientation_path`, `schema_path`), `entry_point`, `example`, `input_parts`, `orientation_source` (a path, `"default"`, or `"default:<file>"` for another host's template), `orientation_sha256`, `instruction` (the text that opens the request), `instruction_source` (`"default"` or `"caller"`), `instruction_sha256` |
 | `figure_parts` | `(source, caption) -> tuple of parts`: the caption, then the figure converted once |
 | `figure_image_part` | `(source) -> part`: the figure converted once, as bytes |
-| `assemble_runtime` | `(checklist_dir, check, content, *, root=None, parent=None, pins=None, assembly="closure", orientation=None, instruction=None, web=False, provider=None) -> RuntimeLayout`. `orientation` is a file copied verbatim as the runtime's `CLAUDE.md`; `instruction` is the text that opens the request; `None` uses the harness's mmQC wording for either, the orientation's chosen by `provider` |
+| `assemble_runtime` | `(checklist_dir, check, content, *, root=None, parent=None, pins=None, assembly="closure", orientation=None, instruction=None, web=False, provider=None, date_limit=None, server_skills=True) -> RuntimeLayout`. `orientation` is a file copied verbatim as the runtime's `CLAUDE.md`; `instruction` is the text that opens the request; `None` uses the harness's mmQC wording for either, the orientation's chosen by `provider` |
 | `runtime_session` | the same as a context manager, `keep=False`; removes the runtime on exit |
 | `session_options` | `(layout) -> dict`: the permission profile |
 | `effective_session_options` | `(layout, skills, *, defaults=None) -> dict`: plus the checklist's session defaults |
-| `run_session` | `async (layout, *, client=None, options=None, trace_path=None, versions=None, audit_log=None, approver=None) -> (answer, trace, audit)`. `client` replaces the SDK, for tests; `versions` labels the trace; `approver` asks a human before each tool call (interactive use only) |
+| `run_session` | `async (layout, *, client=None, options=None, trace_path=None, versions=None, audit_log=None, approver=None, provider, pubmed=None) -> (answer, trace, audit)`. `client` replaces the SDK, for tests; `versions` labels the trace; `approver` asks a human before each tool call (interactive use only); `pubmed` is the run's PubMed server |
+| `server_skills` | `(server) -> list of dicts`: the built-in skills a granted server brings (name, source, version, SHA-256, text) |
 | `validate_skills` | `(checklist_dir) -> {name: {version: Skill}}`, or `ValueError` naming every problem |
 | `call_closure` | `(entry, selected) -> set of names` |
 | `checklist_pins` | `(checklist_dir) -> {name: version}`, or `None` without a manifest |
@@ -343,7 +364,7 @@ A `client` needs only `get_prompt(name, label=...)`, returning an object with `p
 
 ### Module `mmqc_harness.mcp_servers.pubmed`
 
-PubMed as an MCP server of our own, on NCBI's E-utilities (`pip install "mmqc-harness[pubmed-server]"`). It is not yet granted to any session: that is Milestone 5 of the pan-provider plan.
+PubMed as an MCP server of our own, on NCBI's E-utilities (`pip install "mmqc-harness[pubmed-server]"`). Sessions get it with `web=("pubmed",)` or a skill's `needs: [pubmed]` (section 4); `pubmed_server(...)` runs it for a run (`PubMedServer`: started on a free loopback port, checked to answer, stopped at the end). It also runs on its own:
 
 ```
 mmqc-pubmed-server --transport streamable-http --port 8791 --cache-dir cache/pubmed --record-dir runs/x
@@ -362,6 +383,8 @@ mmqc-pubmed-server --transport streamable-http --port 8791 --cache-dir cache/pub
 The names and parameters are those of Anthropic's PubMed server where the function is the same; `lookup_mesh` is ours. One default differs: searches sort by publication date, most recent first, where Anthropic's sort by relevance. PubMed's relevance order changes from one identical request to the next; its date order does not. Full text comes only from PMC's open-access subset and author manuscripts; other articles come back with `available: false`.
 
 **Results.** Each tool declares its result (`mmqc_harness.mcp_servers.pubmed.models`, `SCHEMA_VERSION` 1): the MCP SDK publishes it as the tool's `outputSchema`, and the server checks every result against it: a result that does not match fails the call ("did not match its schema"), and the record keeps the schema errors. The checked result is written out once, without fields left at their defaults (no nulls, no empty lists, except the list the result is about, such as `articles`), and that one JSON is both the result's text and its structured content: whichever a host passes to the model, the model reads the same thing. Shared pieces have one form in every tool: an author always has a `name` ("Christopher MA"), a journal is an object, dates are YYYY/MM/DD, and `entry_date` is when the record entered PubMed. A citation match nests its article under `article`.
+
+**Its skill.** `builtin-pubmed-search` lives in the package (`mcp_servers/pubmed/skills/`), changes only with a release, and is also offered as the server's MCP prompt of that name, for clients that do not stage it. The server's instructions and `search_articles`'s description name it.
 
 **Sessions.** One server serves every session of a run. A session names itself, and its date limit, in two HTTP headers its host sends: `Mmqc-Session` (a relative path) and `Mmqc-Date-Limit` (YYYY/MM/DD). The model never sees or sets them. The server's `--date-limit` is a ceiling a session cannot lift. Over stdio, `--session` and `--date-limit` give both.
 

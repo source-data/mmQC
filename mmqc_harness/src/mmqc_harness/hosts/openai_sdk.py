@@ -20,6 +20,10 @@ What the host adds to the SDK:
   session under its own ``asyncio.run`` would otherwise fail on the second;
 * **the records** ``run_session`` reads (``docs/session-records.md``),
   yielded as the session goes, so a failed session still leaves its trace;
+* **a granted PubMed server** through the SDK's own MCP client
+  (``MCPServerStreamableHttp``, the session's headers on every request),
+  its tools under their own names, each wrapped so the ``PreToolUse`` hooks
+  run first; the model reads the result's text, the server's compact JSON;
 * **the answer constrained to the entry point's schema**, as the agent's
   ``output_type`` (strict when the schema allows it), passed on as text for
   ``run_session`` to validate; a refusal ends the session without an answer
@@ -317,6 +321,56 @@ def _skill_tool(skills: Mapping[str, Mapping[str, str]], hooks: Sequence[Any]):
     )
 
 
+def _audited(tool: Any, hooks: Sequence[Any]) -> Any:
+    """``tool`` with the ``PreToolUse`` hooks run before it, as for ``Skill``."""
+    import dataclasses
+
+    original = tool.on_invoke_tool
+
+    async def invoke(ctx: Any, raw_arguments: str) -> Any:
+        denied = await _pre_tool_use(
+            hooks, tool.name, _parse_arguments(raw_arguments), getattr(ctx, "tool_call_id", None)
+        )
+        if denied is not None:
+            return f"Denied: {denied}"
+        return await original(ctx, raw_arguments)
+
+    return dataclasses.replace(tool, on_invoke_tool=invoke)
+
+
+async def _server_tools(grant: Any, options: Mapping[str, Any], hooks: Sequence[Any],
+                        stack: contextlib.AsyncExitStack) -> List[Any]:
+    """The granted PubMed server's tools, connected for the session's life.
+
+    Raises:
+        ValueError: If the grant names the server and the options carry no
+            connection to it (``run_session`` sets one).
+    """
+    if "pubmed" not in grant.servers:
+        return []
+    from agents.mcp import MCPServerStreamableHttp
+    from agents.mcp.util import MCPUtil
+
+    from mmqc_harness.runtime import PUBMED_TOOLS
+
+    connection = (options.get("mcp") or {}).get("pubmed")
+    if not connection:
+        raise ValueError("The session is granted our pubmed server but was given no connection to it")
+    server = MCPServerStreamableHttp(
+        params={"url": connection["url"], "headers": dict(connection.get("headers") or {}),
+                "timeout": 30, "sse_read_timeout": 300},
+        name="pubmed",
+        cache_tools_list=True,
+        # NCBI can be slow; the server retries before it answers.
+        client_session_timeout_seconds=120,
+    )
+    await stack.enter_async_context(server)
+    return [
+        _audited(MCPUtil.to_function_tool(tool, server, convert_schemas_to_strict=False), hooks)
+        for tool in await server.list_tools() if tool.name in PUBMED_TOOLS
+    ]
+
+
 def _turn_hooks(queue: "asyncio.Queue[Any]", usage: _Usage, requested: str,
                 answered: Mapping[str, str], state: Dict[str, Any]):
     """``RunHooks`` that put one turn record on the queue per model response."""
@@ -392,9 +446,10 @@ async def openai_sdk_client(
     options it reads: ``cwd`` (the runtime), ``model`` (required),
     ``skills`` (the pool), ``max_turns``, ``reasoning_effort`` and
     ``hooks["PreToolUse"]`` and ``grant`` (:mod:`mmqc_harness.grant`: the
-    skill pool, and the answer's schema, sent as the agent's
-    ``output_type``; without one, ``skills`` and ``output_format``). A grant
-    of any network is refused.
+    skill pool, the answer's schema, sent as the agent's ``output_type``,
+    and the servers granted; without one, ``skills`` and ``output_format``)
+    and ``mcp`` (the connection to each granted server). A grant of any
+    network but our PubMed server is refused.
 
     Raises:
         ValueError: If the options name no model or no runtime.
@@ -423,90 +478,101 @@ async def openai_sdk_client(
     hooks = (options.get("hooks") or {}).get("PreToolUse") or []
     turn_ceiling = int(options.get("max_turns") or OPENAI_MAX_TURNS)
     effort = options.get("reasoning_effort")
-
-    yield {
-        "subtype": "init",
-        "data": {
-            "tools": [SKILL_TOOL],
-            "skills": sorted(skills),
-            "model": model,
-            "reasoning_effort": effort,
-            "cwd": str(root),
-            # The SDK does not report what a session got; this is what the
-            # host configured (docs/session-records.md, "Init read back").
-            "source": "configured",
-        },
-    }
-
-    api = _make_api()
-    client = _AnsweringModels(api)
-    agent = Agent(
-        name="mmqc-check",
-        instructions=_system_prompt(orientation, skills),
-        model=OpenAIResponsesModel(model=model, openai_client=client),
-        tools=[_skill_tool(skills, hooks)],
-        output_type=_output_type(options),
-        model_settings=ModelSettings(
-            reasoning=Reasoning(effort=effort) if effort else None,
-            store=False,
-            # Reasoning must travel with the conversation when nothing is
-            # stored; models without reasoning return none.
-            response_include=["reasoning.encrypted_content"],
-        ),
-    )
-    queue: "asyncio.Queue[Any]" = asyncio.Queue()
-    usage = _Usage()
-    state: Dict[str, Any] = {"turns": 0, "stop_reason": None}
-    run = asyncio.create_task(Runner.run(
-        agent,
-        input=[{"role": "user", "content": _responses_content(parts, root)}],
-        max_turns=turn_ceiling,
-        hooks=_turn_hooks(queue, usage, model, client.answered, state),
-        run_config=RunConfig(tracing_disabled=True, workflow_name="mmqc-check"),
-    ))
-    run.add_done_callback(lambda _: queue.put_nowait(_DONE))
-
-    result: Optional[str] = None
-    terminal = "completed"
-    refusal: Optional[str] = None
+    stack = contextlib.AsyncExitStack()
     try:
-        while True:
-            record = await queue.get()
-            if record is _DONE:
-                break
-            yield record
-        try:
-            outcome = run.result()
-        except MaxTurnsExceeded:
-            logger.warning("Session hit the %d-turn ceiling", turn_ceiling)
-            terminal = "max_turns"
-        except ModelRefusalError as exc:
-            # The model declined to answer within the schema: no answer,
-            # with its words kept as an event.
-            terminal, refusal = "refusal", exc.refusal
-        else:
-            final = outcome.final_output
-            result = final if isinstance(final, str) or final is None else json.dumps(final)
-            if result is None:
-                terminal = "no_answer"
-    finally:
-        if not run.done():
-            run.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await run
-        close = getattr(api, "close", None)
-        if close is not None:
-            await close()
+        server_tools = await _server_tools(grant, options, hooks, stack)
+    except BaseException:
+        await stack.aclose()
+        raise
 
-    if refusal is not None:
-        yield {"subtype": "refusal", "data": {"refusal": refusal}}
-    end: Dict[str, Any] = {
-        "num_turns": state["turns"],
-        "usage": usage.totals,
-        "model_usage": usage.per_model,
-        "stop_reason": state["stop_reason"],
-        "terminal_reason": terminal,
-    }
-    if result is not None:
-        end["result"] = result
-    yield end
+    # The server connection closes however the session ends, even if the
+    # caller stops reading after the first record.
+    try:
+        yield {
+            "subtype": "init",
+            "data": {
+                "tools": [SKILL_TOOL, *(tool.name for tool in server_tools)],
+                "skills": sorted(skills),
+                "model": model,
+                "reasoning_effort": effort,
+                "cwd": str(root),
+                # The SDK does not report what a session got; this is what the
+                # host configured (docs/session-records.md, "Init read back").
+                "source": "configured",
+            },
+        }
+
+        api = _make_api()
+        client = _AnsweringModels(api)
+        agent = Agent(
+            name="mmqc-check",
+            instructions=_system_prompt(orientation, skills),
+            model=OpenAIResponsesModel(model=model, openai_client=client),
+            tools=[_skill_tool(skills, hooks), *server_tools],
+            output_type=_output_type(options),
+            model_settings=ModelSettings(
+                reasoning=Reasoning(effort=effort) if effort else None,
+                store=False,
+                # Reasoning must travel with the conversation when nothing is
+                # stored; models without reasoning return none.
+                response_include=["reasoning.encrypted_content"],
+            ),
+        )
+        queue: "asyncio.Queue[Any]" = asyncio.Queue()
+        usage = _Usage()
+        state: Dict[str, Any] = {"turns": 0, "stop_reason": None}
+        run = asyncio.create_task(Runner.run(
+            agent,
+            input=[{"role": "user", "content": _responses_content(parts, root)}],
+            max_turns=turn_ceiling,
+            hooks=_turn_hooks(queue, usage, model, client.answered, state),
+            run_config=RunConfig(tracing_disabled=True, workflow_name="mmqc-check"),
+        ))
+        run.add_done_callback(lambda _: queue.put_nowait(_DONE))
+
+        result: Optional[str] = None
+        terminal = "completed"
+        refusal: Optional[str] = None
+        try:
+            while True:
+                record = await queue.get()
+                if record is _DONE:
+                    break
+                yield record
+            try:
+                outcome = run.result()
+            except MaxTurnsExceeded:
+                logger.warning("Session hit the %d-turn ceiling", turn_ceiling)
+                terminal = "max_turns"
+            except ModelRefusalError as exc:
+                # The model declined to answer within the schema: no answer,
+                # with its words kept as an event.
+                terminal, refusal = "refusal", exc.refusal
+            else:
+                final = outcome.final_output
+                result = final if isinstance(final, str) or final is None else json.dumps(final)
+                if result is None:
+                    terminal = "no_answer"
+        finally:
+            if not run.done():
+                run.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await run
+            close = getattr(api, "close", None)
+            if close is not None:
+                await close()
+
+        if refusal is not None:
+            yield {"subtype": "refusal", "data": {"refusal": refusal}}
+        end: Dict[str, Any] = {
+            "num_turns": state["turns"],
+            "usage": usage.totals,
+            "model_usage": usage.per_model,
+            "stop_reason": state["stop_reason"],
+            "terminal_reason": terminal,
+        }
+        if result is not None:
+            end["result"] = result
+        yield end
+    finally:
+        await stack.aclose()

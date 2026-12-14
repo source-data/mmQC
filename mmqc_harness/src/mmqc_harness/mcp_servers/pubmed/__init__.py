@@ -10,6 +10,7 @@ cached (`eutils`). See `server` for how a session names itself.
 """
 
 from .dates import DateLimit
+from .manager import PubMedServer, pubmed_server
 from .eutils import Cache, EUtils, EUtilsError
 from .server import LIMIT_HEADER, SESSION_HEADER, Settings, build_server, main
 from .tools import Call, ToolFailure

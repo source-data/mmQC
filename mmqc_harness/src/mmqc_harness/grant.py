@@ -48,6 +48,13 @@ class Grant:
     servers: Tuple[str, ...] = ()
     vendor_tools: Tuple[str, ...] = ()
     schema: Mapping[str, Any] = field(default_factory=dict)
+    #: The latest entry date our PubMed server shows this session.
+    date_limit: Optional[str] = None
+    #: Capabilities asked for and dropped because another excludes them.
+    dropped: Tuple[str, ...] = ()
+    #: The built-in skills staged with the granted servers (name, source,
+    #: version, SHA-256), and whether they were turned off.
+    builtin_skills: Tuple[Mapping[str, str], ...] = ()
 
     @property
     def network(self) -> Tuple[str, ...]:
@@ -57,12 +64,21 @@ class Grant:
     def record(self) -> Dict[str, Any]:
         """The grant as the audit keeps it (the schema by its absence or not:
         its hash is in the cache key already)."""
-        return {
+        record: Dict[str, Any] = {
             "skills": None if self.skills is None else list(self.skills),
             "servers": list(self.servers),
             "vendor_tools": list(self.vendor_tools),
             "schema": bool(self.schema),
         }
+        # Only when there is something to say, so a grant without our
+        # server is recorded as before.
+        if self.date_limit:
+            record["date_limit"] = self.date_limit
+        if self.dropped:
+            record["dropped"] = list(self.dropped)
+        if self.builtin_skills:
+            record["builtin_skills"] = [dict(s) for s in self.builtin_skills]
+        return record
 
 
 def grant_for(layout: Any) -> Grant:
@@ -86,6 +102,9 @@ def grant_for(layout: Any) -> Grant:
         servers=tuple(name for name in layout.web if name in AGENTIC_MCP_SERVERS),
         vendor_tools=tuple(name for name in layout.web if name in AGENTIC_WEB_TOOLS),
         schema=_leaf_schema(layout),
+        date_limit=getattr(layout, "date_limit", None),
+        dropped=tuple(getattr(layout, "web_dropped", ())),
+        builtin_skills=tuple(getattr(layout, "builtin_skills", ())),
     )
 
 
@@ -94,11 +113,12 @@ def grant_from_options(options: Mapping[str, Any], *, provider: str) -> Grant:
     ``run_session`` sets, or for a host called directly the one the options
     describe (their ``skills`` and ``output_format``, nothing granted).
 
-    For a host that carries no network yet: a grant that names any is
-    refused, though ``run_session`` refuses it first.
+    A grant the host cannot carry is refused, though ``run_session``
+    refuses it first.
 
     Raises:
-        ValueError: If the grant names a server or a vendor tool.
+        ValueError: If the grant names a server or a vendor tool the host
+            cannot carry.
     """
     grant = options.get("grant")
     if grant is None:
@@ -107,9 +127,7 @@ def grant_from_options(options: Mapping[str, Any], *, provider: str) -> Grant:
             skills=None if pool is None else tuple(pool),
             schema=(options.get("output_format") or {}).get("schema") or {},
         )
-    if grant.network:
-        raise ValueError(
-            f"The {provider} provider carries no network grant; got "
-            + ", ".join(grant.network)
-        )
+    from mmqc_harness.hosts import get_host
+
+    get_host(provider).check_grant(grant)
     return grant
