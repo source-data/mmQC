@@ -43,11 +43,37 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List, Mapping, Optional, Sequence
 
 from mmqc_harness.grant import grant_from_options
+from mmqc_harness.hosts import import_sdk
 from mmqc_harness.render import render_anthropic
 
 __all__ = ["google_sdk_client", "GOOGLE_SDK_PROVIDER", "GOOGLE_SKILL_TOOLS"]
 
 logger = logging.getLogger(__name__)
+
+#: Every SDK module this host's functions import, imported together under the
+#: harness's import lock when a session starts (:func:`mmqc_harness.hosts.import_sdk`).
+#: ``test_sdk_imports_are_listed`` keeps this in step with the code.
+SDK_MODULES = (
+    "google.genai",
+    "google.adk.agents",
+    "google.adk.agents.invocation_context",
+    "google.adk.agents.run_config",
+    "google.adk.models.google_llm",
+    "google.adk.runners",
+    "google.adk.skills",
+    "google.adk.tools.mcp_tool.mcp_session_manager",
+    "google.adk.tools.mcp_tool.mcp_toolset",
+    "google.adk.tools.skill_toolset",
+)
+#: What the ``google-sdk`` extra installs: a missing one is a missing extra.
+SDK_PACKAGES = ("google.adk", "google.genai", "mcp")
+SDK_HINT = "The google-sdk provider needs Google's Agent Development Kit: pip install \"mmqc-harness[google-sdk]\""
+
+
+def load_sdk() -> None:
+    """Import this host's SDK, under the harness's import lock."""
+    import_sdk(SDK_MODULES, provides=SDK_PACKAGES, hint=SDK_HINT)
+
 
 #: The provider's name, as `model-defaults.yaml` keys it.
 GOOGLE_SDK_PROVIDER = "google-sdk"
@@ -213,6 +239,7 @@ async def google_sdk_client(
     Raises:
         ValueError: If the options name no model or no runtime.
     """
+    load_sdk()
     from google.adk.agents import LlmAgent
     from google.adk.agents.invocation_context import LlmCallsLimitExceededError
     from google.adk.agents.run_config import RunConfig

@@ -14,10 +14,50 @@ a vendor nobody chose.
 
 from __future__ import annotations
 
+import importlib
+import threading
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple
 
-__all__ = ["Host", "HOSTS", "PROVIDERS", "get_host"]
+__all__ = ["Host", "HOSTS", "PROVIDERS", "get_host", "import_sdk"]
+
+
+#: Held while a session imports an SDK. The imports are lazy -- the harness
+#: and a ``--mock`` run need no SDK -- so it is a run's first sessions that
+#: import them, and runs start sessions on several threads at once. The MCP
+#: SDK's modules import one another in a cycle (``mcp.server`` -> ``mcp`` ->
+#: ``mcp.client`` -> ``mcp.server``): two threads importing it together
+#: deadlock, or one is handed a partly initialised module. Under the lock the
+#: first import completes before another starts, and later ones find the
+#: modules in ``sys.modules``. Reentrant, because a host's loader takes it
+#: and its client takes it again.
+_IMPORTING = threading.RLock()
+
+
+def import_sdk(modules: Sequence[str], *, provides: Sequence[str], hint: str) -> None:
+    """Import ``modules``, one thread at a time.
+
+    Args:
+        modules: Every SDK module the caller's functions import.
+        provides: The packages the install extra provides. When one of them
+            is missing, raises ``ImportError(hint)``. Any other failure (a
+            missing dependency of the SDK, a broken install, an error raised
+            while importing) is raised unchanged, so its cause stays visible.
+        hint: What to install, such as
+            ``pip install "mmqc-harness[claude]"``.
+    """
+    with _IMPORTING:
+        for module in modules:
+            try:
+                importlib.import_module(module)
+            except ModuleNotFoundError as exc:
+                missing = exc.name or ""
+                if missing and any(
+                    package == missing or package.startswith(missing + ".")
+                    for package in provides
+                ):
+                    raise ImportError(hint) from exc
+                raise
 
 
 #: The signature of a host's run function: ``client(parts, options)`` is an
@@ -93,7 +133,8 @@ class Host:
 
 
 def _claude_sdk() -> SessionClient:
-    from mmqc_harness.hosts.claude_sdk import claude_sdk_client
+    with _IMPORTING:
+        from mmqc_harness.hosts.claude_sdk import claude_sdk_client
 
     return claude_sdk_client
 
@@ -105,13 +146,15 @@ def _claude_sdk_check(inputs: Sequence[Mapping[str, Any]]) -> None:
 
 
 def _openai_sdk() -> SessionClient:
-    from mmqc_harness.hosts.openai_sdk import openai_sdk_client
+    with _IMPORTING:
+        from mmqc_harness.hosts.openai_sdk import openai_sdk_client
 
     return openai_sdk_client
 
 
 def _google_sdk() -> SessionClient:
-    from mmqc_harness.hosts.google_sdk import google_sdk_client
+    with _IMPORTING:
+        from mmqc_harness.hosts.google_sdk import google_sdk_client
 
     return google_sdk_client
 

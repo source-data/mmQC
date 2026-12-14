@@ -24,7 +24,7 @@ from typing import (
 
 import yaml
 
-from mmqc_harness.hosts import PROVIDERS, get_host
+from mmqc_harness.hosts import PROVIDERS, get_host, import_sdk
 from mmqc_harness.pinning import checklist_pins
 from mmqc_harness.render import image_fingerprints
 from mmqc_harness.grant import grant_for
@@ -469,6 +469,22 @@ def _answer_failure(audit: "ToolAuditLog", message: str, *, outcome: str,
     return failure
 
 
+def _pubmed_server_class() -> Any:
+    """Our PubMed server's manager, imported under the harness's import lock.
+
+    The server's package imports the MCP SDK, which threads must not import
+    together (:func:`mmqc_harness.hosts.import_sdk`).
+    """
+    import_sdk(
+        ("mmqc_harness.mcp_servers.pubmed.manager",),
+        provides=("mcp", "httpx"),
+        hint='Our PubMed server needs the MCP SDK: pip install "mmqc-harness[pubmed-server]"',
+    )
+    from mmqc_harness.mcp_servers.pubmed.manager import PubMedServer
+
+    return PubMedServer
+
+
 async def run_session(
     layout: RuntimeLayout,
     *,
@@ -575,8 +591,7 @@ async def run_session(
     if "pubmed" in grant.servers:
         server = pubmed
         if server is None:
-            from mmqc_harness.mcp_servers.pubmed.manager import PubMedServer
-
+            PubMedServer = _pubmed_server_class()
             # A single session gets a server of its own (gate 5A).
             own_server = server = await asyncio.to_thread(PubMedServer().start)
         elif not server.running:

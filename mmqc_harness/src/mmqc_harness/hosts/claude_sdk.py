@@ -12,9 +12,24 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from mmqc_harness.hosts import import_sdk
 from mmqc_harness.render import render_anthropic
 
 __all__ = ["MAX_DOCUMENT_BYTES", "check_document_ceiling", "check_translation", "claude_sdk_client"]
+
+#: Every SDK module this host's functions import, imported together under the
+#: harness's import lock when a session starts (:func:`mmqc_harness.hosts.import_sdk`).
+#: ``test_sdk_imports_are_listed`` keeps this in step with the code.
+SDK_MODULES = ("claude_agent_sdk",)
+#: What the ``claude`` extra installs: a missing one is a missing extra.
+SDK_PACKAGES = ("claude_agent_sdk", "mcp")
+SDK_HINT = 'The claude-sdk provider needs the Claude Agent SDK: pip install "mmqc-harness[claude]"'
+
+
+def load_sdk() -> None:
+    """Import this host's SDK, under the harness's import lock."""
+    import_sdk(SDK_MODULES, provides=SDK_PACKAGES, hint=SDK_HINT)
+
 
 #: The most a ``claude-sdk`` session carrying a PDF is sent, in bytes: the
 #: documents and images of its message together.
@@ -135,13 +150,8 @@ async def claude_sdk_client(
     because the example's content travels with the request, and content
     blocks are how an image gets into an opening message.
     """
-    try:
-        from claude_agent_sdk import ClaudeAgentOptions, HookMatcher, ResultError, query
-    except ImportError as exc:  # pragma: no cover - depends on the install
-        raise ImportError(
-            "The claude-sdk provider needs the Claude Agent SDK: "
-            'pip install "mmqc-harness[claude]"'
-        ) from exc
+    load_sdk()
+    from claude_agent_sdk import ClaudeAgentOptions, HookMatcher, ResultError, query
 
     payload = dict(options)
     grant = payload.pop("grant", None)

@@ -42,12 +42,35 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List, Mapping, Optional, Sequence
 
 from mmqc_harness.grant import grant_from_options
+from mmqc_harness.hosts import import_sdk
 from mmqc_harness.render import render_openai
 from mmqc_harness.skills import SKILL_FILENAME, SKILL_TOOL
 
 __all__ = ["openai_sdk_client", "OPENAI_SDK_PROVIDER"]
 
 logger = logging.getLogger(__name__)
+
+#: Every SDK module this host's functions import, imported together under the
+#: harness's import lock when a session starts (:func:`mmqc_harness.hosts.import_sdk`).
+#: ``test_sdk_imports_are_listed`` keeps this in step with the code.
+SDK_MODULES = (
+    "openai",
+    "openai.types.shared",
+    "agents",
+    "agents.exceptions",
+    "agents.mcp",
+    "agents.mcp.util",
+    "agents.models.openai_responses",
+)
+#: What the ``openai-sdk`` extra installs: a missing one is a missing extra.
+SDK_PACKAGES = ("agents", "openai", "mcp")
+SDK_HINT = 'The openai-sdk provider needs the OpenAI Agents SDK: pip install "mmqc-harness[openai-sdk]"'
+
+
+def load_sdk() -> None:
+    """Import this host's SDK, under the harness's import lock."""
+    import_sdk(SDK_MODULES, provides=SDK_PACKAGES, hint=SDK_HINT)
+
 
 #: The provider's name, as `model-defaults.yaml` keys it.
 OPENAI_SDK_PROVIDER = "openai-sdk"
@@ -454,6 +477,7 @@ async def openai_sdk_client(
     Raises:
         ValueError: If the options name no model or no runtime.
     """
+    load_sdk()
     from agents import Agent, ModelSettings, RunConfig, Runner
     from agents.exceptions import MaxTurnsExceeded, ModelRefusalError
     from agents.models.openai_responses import OpenAIResponsesModel
