@@ -74,5 +74,5 @@ python_files = ["test_*.py"]
 # tend to have keys. Run them with: pytest -m integration
 addopts = "-v -m 'not integration'"
 markers = [
-    "integration: calls a real provider API; opt-in, gated on its own provider's key (see tests/conftest.py)",
+    "integration: calls a real provider API or service (GROBID); opt-in, gated on its key or on the service answering (see tests/conftest.py)",
 ] 

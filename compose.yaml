@@ -1,0 +1,9 @@
+# GROBID for ref-checklist: development, and making stored TEI.
+#   docker compose up -d grobid        then GROBID_URL=http://localhost:8070
+# Bound to localhost only: PDFs sent to it may be confidential.
+# The image is the one VerifiCite's numbers were measured with; mmqc_utils pins the parameters.
+services:
+  grobid:
+    image: lfoppiano/grobid:0.8.2
+    ports:
+      - "127.0.0.1:${GROBID_PORT:-8070}:8070"
