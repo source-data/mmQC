@@ -838,6 +838,28 @@ a release dagskill can move to.
     pre-step is the one models skipped. The once-per-session gate stays as
     the backstop for callers' own orientations. Files:
     `CLAUDE-pubmed.md`, `CLAUDE-google-sdk-pubmed.md`.
+
+**Done:**
+
+- **Step 1 (2026-12-14, `326ef712d`):** mmQC's runner starts one PubMed
+  server per run (`_RunPubMed`: lazy, shared by the workers, stopped in a
+  `finally`; NCBI's cache in `CACHE_DIR/pubmed`), each example keeps its
+  `pubmed.jsonl`; the harness's PubMed default orientation. `--provider`
+  and the three hosts' keys in `model-defaults.yaml` were already in place.
+- **Step 2, the smoke matrix (2026-12-14):**
+  `mmqc_harness/docs/explorations/smoke-matrix.md`. Six sessions, six valid
+  answers.
+  - Smoke figure, mmQC's runner: `claude-sdk` 28 turns, 61 s, $0.18;
+    `openai-sdk` 24 turns, 167 s, 393k in (367k cached) / 7.2k out;
+    `google-sdk` 14 turns, 189 s, 136k in (111k cached) / 16.9k out. Every
+    check invoked on each host; no PubMed server started (none granted).
+  - PubMed fixture, the harness's PubMed default orientation: all three
+    correct (34265844, 2021), each loading `builtin-pubmed-search` first and
+    making one PubMed call; the reminder never fired. `claude-sdk` 7 turns,
+    $0.03; `openai-sdk` 4 turns, 12.1k / 0.1k; `google-sdk` 3 turns,
+    32.6k / 0.7k.
+  - Not covered live: the runner's PubMed path (no mmQC checklist grants
+    PubMed yet); tests cover it.
   - **The smoke matrix: all six sessions** (three hosts, the smoke figure
     and the PubMed fixture), fresh, on the final code.
   - **Cost: tokens only** on `openai-sdk` and `google-sdk`. No price table

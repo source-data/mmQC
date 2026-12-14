@@ -1,0 +1,164 @@
+{
+  "session": {
+    "tools": [
+      "convert_article_ids",
+      "find_related_articles",
+      "get_article_metadata",
+      "get_full_text_article",
+      "load_skill",
+      "load_skill_resource",
+      "lookup_article_by_citation",
+      "lookup_mesh",
+      "search_articles"
+    ],
+    "skills": [
+      "builtin-pubmed-search",
+      "do-citation-lookup"
+    ],
+    "model": "gemini-3.8-flash",
+    "cwd": "/private/tmp/claude-503/s/042474854331/scratchpad/m6-matrix/pubmed-keep/pubmed-smoke-w2hrx3f3/soda-mmqc-agentic-2i7275bu",
+    "source": "configured"
+  },
+  "orientation": {
+    "source": "default:CLAUDE-google-sdk-pubmed.md",
+    "sha256": "e2092b18873e057f4e7eb8bf18029ce059ea4d5e968e6c67de33231032f87ab6"
+  },
+  "instruction": {
+    "source": "default",
+    "sha256": "fc788a65a819522204ade41b527d8c87ef44d115ce479dcc0d257ee82b4ee8f6"
+  },
+  "web": [
+    "pubmed"
+  ],
+  "grant": {
+    "skills": [
+      "builtin-pubmed-search",
+      "do-citation-lookup"
+    ],
+    "servers": [
+      "pubmed"
+    ],
+    "vendor_tools": [],
+    "schema": true,
+    "date_limit": "2026/12/13",
+    "builtin_skills": [
+      {
+        "name": "builtin-pubmed-search",
+        "source": "server:pubmed",
+        "version": "v1",
+        "sha256": "b05b8365336f7dfdf8b8398536d0d975c8529dd8d8495283983e320ffb21da34"
+      }
+    ],
+    "builtin_skill_first": "once"
+  },
+  "inputs": [],
+  "usage": {
+    "num_turns": 3,
+    "usage": {
+      "input_tokens": 32601,
+      "output_tokens": 663,
+      "cache_read_input_tokens": 18543,
+      "cache_creation_input_tokens": 0,
+      "reasoning_tokens": 519
+    },
+    "model_usage": {
+      "gemini-3.8-flash": {
+        "input_tokens": 32601,
+        "output_tokens": 663,
+        "cache_read_input_tokens": 18543,
+        "cache_creation_input_tokens": 0,
+        "reasoning_tokens": 519
+      }
+    },
+    "stop_reason": "STOP",
+    "terminal_reason": "completed"
+  },
+  "outcome": {
+    "outcome": "answer",
+    "reason": null,
+    "detail": null
+  },
+  "turns": [
+    {
+      "model": "gemini-3.8-flash",
+      "parent_tool_use_id": null,
+      "message_id": "5ec41dae-d997-4819-9ac7-0e5342aa3162",
+      "stop_reason": "tool_calls",
+      "usage": {
+        "input_tokens": 9381,
+        "output_tokens": 139,
+        "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "reasoning_tokens": 95
+      }
+    },
+    {
+      "model": "gemini-3.8-flash",
+      "parent_tool_use_id": null,
+      "message_id": "e9dff76b-5194-421d-99dc-24fbb6587998",
+      "stop_reason": "tool_calls",
+      "usage": {
+        "input_tokens": 11344,
+        "output_tokens": 181,
+        "cache_read_input_tokens": 9183,
+        "cache_creation_input_tokens": 0,
+        "reasoning_tokens": 112
+      }
+    },
+    {
+      "model": "gemini-3.8-flash",
+      "parent_tool_use_id": null,
+      "message_id": "81e9afda-628a-42b2-bd35-9de7d46dc74c",
+      "stop_reason": "STOP",
+      "usage": {
+        "input_tokens": 11876,
+        "output_tokens": 343,
+        "cache_read_input_tokens": 9360,
+        "cache_creation_input_tokens": 0,
+        "reasoning_tokens": 312
+      }
+    }
+  ],
+  "events": [],
+  "calls": [
+    {
+      "tool": "load_skill",
+      "input": {
+        "skill_name": "builtin-pubmed-search"
+      },
+      "tool_use_id": "call_9042865597052711290",
+      "decision": "allow",
+      "reason": "",
+      "timestamp": "2026-12-14T14:04:27.888349+00:00"
+    },
+    {
+      "tool": "load_skill",
+      "input": {
+        "skill_name": "do-citation-lookup"
+      },
+      "tool_use_id": "call_9042865597052713549",
+      "decision": "allow",
+      "reason": "",
+      "timestamp": "2026-12-14T14:04:27.890771+00:00"
+    },
+    {
+      "tool": "lookup_article_by_citation",
+      "input": {
+        "citations": [
+          {
+            "author": "Jumper J",
+            "year": "2021",
+            "volume": "596",
+            "key": "jumper2021",
+            "first_page": "583",
+            "journal": "Nature"
+          }
+        ]
+      },
+      "tool_use_id": "call_13580330992666246961",
+      "decision": "allow",
+      "reason": "",
+      "timestamp": "2026-12-14T14:04:31.143955+00:00"
+    }
+  ]
+}
