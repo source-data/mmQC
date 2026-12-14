@@ -4,12 +4,11 @@ The tools run on NCBI responses recorded under `fixtures/pubmed/responses` by
 `fixtures/pubmed/record_fixtures.py` (dagskill's date-check case: a preprint
 posted on 2019/08/22; PMID 28993646 entered PubMed in 2017, 33139560 in
 2020). The client's retries, rate and identification run on httpx's mock
-transport. One live test, opt-in (`MMQC_PUBMED_LIVE=1`), asks NCBI itself.
+transport. The same tools against NCBI itself: `test_pubmed_live.py`, opt-in.
 """
 
 import asyncio
 import json
-import os
 from pathlib import Path
 
 import httpx
@@ -384,15 +383,3 @@ def test_over_http_each_session_gets_its_limit_and_its_record(tmp_path):
     assert lines[0]["result"]["articles"][0]["pmid"] == EARLY
     assert "not a PMID" in lines[1]["error"] and lines[1]["requests"] == []
 
-
-@pytest.mark.skipif(os.environ.get("MMQC_PUBMED_LIVE") != "1", reason="live NCBI test: set MMQC_PUBMED_LIVE=1")
-def test_live_search_is_held_to_the_limit():
-    async def go():
-        client = EUtils.from_environment()
-        try:
-            return await tools.search_articles(Call(client, LIMIT), LSD1, max_results=5)
-        finally:
-            await client.aclose()
-    out = asyncio.run(go())
-    assert EARLY in [a["pmid"] for a in out["articles"]]
-    assert all(parse_date(a["entry_date"]) <= LIMIT.latest for a in out["articles"])

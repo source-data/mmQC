@@ -25,6 +25,7 @@ All notable changes to this project will be documented here.
   - **Sessions.** One server serves every session of a run: each names itself and its limit in the `Mmqc-Session` and `Mmqc-Date-Limit` headers, and the server's own limit is a ceiling.
   - **Records and cache.** Each call is recorded under the session, and responses are cached by request (`--offline` replays the cache).
   - **NCBI's terms.** A generic `tool` name; the key from `NCBI_API_KEY`, the contact email from `NCBI_EMAIL`, neither recorded. One rate limiter, retries with backoff.
+  - **Tests:** offline on recorded responses; live against NCBI with `MMQC_PUBMED_LIVE=1` (`tests/test_pubmed_live.py`).
   - **Not yet granted** to sessions.
 - The audit's session info keeps the init record's `source`: `"configured"` when a host reports what it set up because its SDK cannot report what the session got.
 - `mmqc_harness.hosts`; `docs/session-records.md`, what every host must yield.

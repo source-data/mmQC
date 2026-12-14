@@ -550,7 +550,10 @@ Can start after Milestone 0, in parallel with 1 to 3.
     - They include an HTTP round trip that carries the session headers.
     - Removing the search limit or the full-text check makes them fail
       (checked).
-    - One live test, opt-in (`MMQC_PUBMED_LIVE=1`): passed.
+    - Live tests, opt-in (`MMQC_PUBMED_LIVE=1`, `tests/test_pubmed_live.py`,
+      with Thomas's key and email): 17, every tool with and without the
+      limit, the key and the rate under 30 simultaneous requests, and one
+      call through MCP over HTTP. All passed, 19 s (2026-12-14).
 - **Open:** gate 4B (the search skill) and gate 4C (side by side with
   Anthropic's server).
 

@@ -393,7 +393,7 @@ The API key and the contact email are never recorded or cached.
 | `MAGICK_HOME` | figure conversion, when ImageMagick is not on the library path (macOS + Homebrew: `/opt/homebrew/opt/imagemagick`) |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` (or `LANGFUSE_HOST`) | `mmqc-skills pull` and `status`, and publishing |
 | `NCBI_API_KEY`, `NCBI_EMAIL` | `mmqc-pubmed-server`: NCBI's API key (10 requests a second instead of 3) and the contact email NCBI asks for |
-| `MMQC_PUBMED_LIVE=1` | runs the PubMed server's one live test |
+| `MMQC_PUBMED_LIVE=1` | runs the PubMed server's live tests (`tests/test_pubmed_live.py`) against NCBI |
 
 The harness library reads no `.env` file and configures no logging handlers. The `mmqc-skills` command does, for the Langfuse credentials only: any not set in the environment is taken from the nearest `.env` from the working directory upwards; the environment wins. It logs under `mmqc_harness`.
 
