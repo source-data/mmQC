@@ -152,7 +152,9 @@ def build_server(settings: Settings) -> MCPServer:
         max_results: Annotated[int, Field(description="Records to return, 1 to 100.")] = 20,
         retstart: Annotated[int, Field(description="Index of the first record, for the next page.")] = 0,
         sort: Annotated[Literal["relevance", "pub_date", "author", "journal_name", "title"],
-                        Field(description="The order of the results.")] = "relevance",
+                        Field(description="The order of the results: pub_date (most recent first, the "
+                                          "default) or relevance (PubMed's Best Match), author, journal_name, "
+                                          "title.")] = "pub_date",
         date_from: Annotated[str | None, Field(description="Earliest date, YYYY/MM/DD (or YYYY/MM, YYYY).")] = None,
         date_to: Annotated[str | None, Field(description="Latest date, YYYY/MM/DD (or YYYY/MM, YYYY).")] = None,
         datetype: Annotated[Literal["pdat", "edat", "mdat"],

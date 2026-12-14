@@ -578,6 +578,26 @@ Can start after Milestone 0, in parallel with 1 to 3.
     server had rejected.
   - **Possible improvement:** keep superscripts in abstracts, as
     Anthropic's server does.
+- **After gate 4C (Thomas, 2026-12-14):**
+  - **Default sort:** searches sort by publication date, most recent first,
+    in the server and in the skill. Six identical requests gave one order
+    by date, against three by relevance. The parameter keeps Anthropic's
+    name; only its default differs.
+  - **Attribution:** the skill asks the model to say the information comes
+    from PubMed, and to cite each article used with its DOI as a link (its
+    PubMed page if it has no DOI). Anthropic's server injects this
+    instruction into its results; ours puts it in the skill, where it can
+    be seen and reviewed.
+  - **v1 edited in place:** no session or benchmark has used v1 yet.
+  - **Credential leak, found while re-recording and fixed before any
+    commit:**
+    - The PMC ID Converter echoes the request, NCBI key and email included,
+      and the cache stored answers as received.
+    - Every answer now has the key and email replaced by placeholders as it
+      arrives, before it is cached, recorded or read by a tool. A test
+      covers this, and it fails without the scrub.
+    - The recordings were re-recorded and checked clean.
+    - Committed files never held the key.
 
 ---
 

@@ -287,6 +287,21 @@ def test_identification_is_sent_but_never_cached_or_recorded(tmp_path):
     assert [r["cached"] for r in log] == [False, True]
 
 
+def test_an_echoed_key_and_email_are_scrubbed_before_anything_keeps_them(tmp_path):
+    """The PMC ID Converter echoes the request, key and email included."""
+    def handler(request):
+        echo = str(request.url.query, "ascii")
+        return httpx.Response(200, json={"status": "ok", "request": {"echo": echo, "email": "a.b+c@example.org"},
+                                         "records": []})
+
+    client = _client(handler, api_key="KEY123", email="a.b+c@example.org", cache=Cache(tmp_path))
+    resp = asyncio.run(client.request("https://example.org/idconv", {"ids": "1"}))
+    stored = "".join(p.read_text() for p in tmp_path.rglob("*.json"))
+    for text in (resp.text, stored):
+        assert "KEY123" not in text and "example.org" not in text.replace("https://example.org", "")
+        assert "a.b%2Bc%40" not in text and "<api_key>" in text and "<email>" in text
+
+
 def test_transient_failures_are_retried_with_backoff():
     answers = iter([httpx.Response(503), httpx.Response(429, headers={"Retry-After": "7"}),
                     httpx.Response(200, text='{"error":"API rate limit exceeded","count":"0"}'),

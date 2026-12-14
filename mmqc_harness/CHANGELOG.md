@@ -28,6 +28,8 @@ All notable changes to this project will be documented here.
   - **Tests:** offline on recorded responses; live against NCBI with `MMQC_PUBMED_LIVE=1` (`tests/test_pubmed_live.py`).
   - **Inputs:** numbers are accepted where text is expected (a citation's `year`, PMIDs), as dagskill's sessions send them.
   - **Skill:** `builtin-pubmed-search` v1, shipped beside the server.
+  - **Sort:** searches default to publication date, most recent first (Anthropic's server defaults to relevance, which PubMed orders differently from one identical request to the next).
+  - **Scrubbing:** the key and email are replaced in every NCBI answer as it arrives; the PMC ID Converter echoes them.
   - **Not yet granted** to sessions.
 - The audit's session info keeps the init record's `source`: `"configured"` when a host reports what it set up because its SDK cannot report what the session got.
 - `mmqc_harness.hosts`; `docs/session-records.md`, what every host must yield.

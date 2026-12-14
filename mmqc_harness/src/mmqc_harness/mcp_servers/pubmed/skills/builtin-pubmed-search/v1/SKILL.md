@@ -40,14 +40,15 @@ requires: []
 4. **Combine** with `AND`, `OR` and `NOT` in capitals, and use parentheses. A phrase in quotes is searched exactly as written.
 5. **Truncate with `*`** to find every ending of a word: `neurodegenerat*[TIAB]`, `"tau protein*"[TIAB]`, `Nature*[TA]` (every journal whose title starts with "Nature"). The stem needs at least four letters. PubMed silently ignores a shorter one: `tau*` is searched as `tau`.
 6. **Find the MeSH heading with `lookup_mesh`** before searching with `[MH]`. Search with the heading itself (`"Tauopathies"[MH]`), not the word you started from.
-7. **Limit by date with the parameters of `search_articles`**, not in the query: `date_from` and `date_to` (YYYY, YYYY/MM or YYYY/MM/DD; one end is enough), and `datetype`, which is `pdat` (publication date, the default) or `edat` (the date the record entered PubMed). For example, `search_articles(query="prion[TIAB]", date_from="2019", date_to="2021")`. PubMed adds them to the query, so `query_translation` shows them as `[Date - Publication]`. A date tag in the query (`2019:2021[DP]`) is the same filter. Use one or the other: given both, both apply.
+7. **Choose the order.** Results come most recent first (`sort="pub_date"`, the default). Ask for `sort="relevance"` for PubMed's Best Match, when the most pertinent articles matter more than the newest, for example on a broad topic. Best Match can order the same query differently from one call to the next; the date order does not change.
+8. **Limit by date with the parameters of `search_articles`**, not in the query: `date_from` and `date_to` (YYYY, YYYY/MM or YYYY/MM/DD; one end is enough), and `datetype`, which is `pdat` (publication date, the default) or `edat` (the date the record entered PubMed). For example, `search_articles(query="prion[TIAB]", date_from="2019", date_to="2021")`. PubMed adds them to the query, so `query_translation` shows them as `[Date - Publication]`. A date tag in the query (`2019:2021[DP]`) is the same filter. Use one or the other: given both, both apply.
 
 ## Read what comes back
 
 - **Read `query_translation` first.** It shows how PubMed understood the query. An untagged word can map to something you did not mean: a bare `tau` also matches the journal *Transl Androl Urol*. Fix it with a tag (`tau[TIAB]`, `"tau proteins"[MH]`).
 - **Check `count` against what you expected:**
   - `0`: drop the most specific term, or replace `[MH]` with `[TIAB]`. An empty first search does not mean the literature is silent.
-  - Thousands: add a concept, use `[MAJR]`, or sort by `pub_date`.
+  - Thousands: add a concept, use `[MAJR]`, or ask for `sort="relevance"` to see the most pertinent first.
 - **A list without your entity in its titles means the query failed.** Rewrite the query; do not read the list.
 - **Read the abstract** (`get_article_metadata`) before relying on an article. A title is not a finding.
 - **Check `publication_types`**: a review, a preprint (`is_preprint`), a retraction notice.
@@ -60,4 +61,6 @@ A result carrying `date_limit` comes from a session limited to work that entered
 
 ## Report
 
-Give each query as you sent it, its `count`, and the PMIDs you relied on, so the search can be checked and rerun.
+- **Give each query** as you sent it, its `count`, and the PMIDs you relied on, so the search can be checked and rerun.
+- **Say that the information comes from PubMed** ("According to PubMed", "Retrieved from PubMed").
+- **Cite every article you use with its DOI as a link**, `[DOI](https://doi.org/<doi>)`. If it has no DOI, link its PubMed page, `https://pubmed.ncbi.nlm.nih.gov/<pmid>/`.

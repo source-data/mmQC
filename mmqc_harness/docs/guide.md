@@ -351,7 +351,7 @@ mmqc-pubmed-server --transport streamable-http --port 8791 --cache-dir cache/pub
 
 | tool | NCBI | under a date limit |
 |---|---|---|
-| `search_articles(query, max_results=20, retstart=0, sort, date_from, date_to, datetype)` | ESearch, then ESummary | the query is ANDed with the limit on entry date (EDAT); results checked again |
+| `search_articles(query, max_results=20, retstart=0, sort="pub_date", date_from, date_to, datetype)` | ESearch, then ESummary | the query is ANDed with the limit on entry date (EDAT); results checked again |
 | `get_article_metadata(pmids)` | EFetch (PubMed XML) | later articles withheld; comments, corrections and the publication types a later retraction adds left out |
 | `find_related_articles(pmids, link_type, max_results=20)` | ELink (+ ESummary) | `pubmed_pubmed` limited by ELink's dates and checked; a later input withheld; `pubmed_gene`, `pubmed_protein`, `pubmed_nucleotide` refused |
 | `convert_article_ids(ids, id_type)` | PMC ID Converter, ESearch for DOIs outside PMC | later articles withheld |
@@ -359,7 +359,7 @@ mmqc-pubmed-server --transport streamable-http --port 8791 --cache-dir cache/pub
 | `get_full_text_article(pmc_ids)` | EFetch (PMC JATS) | checked on PMC's ESummary before fetching: a later text is never requested |
 | `lookup_mesh(term, max_results=10)` | ESearch and ESummary on MeSH | headings introduced after the limit's year withheld |
 
-The names and parameters are those of Anthropic's PubMed server where the function is the same; `lookup_mesh` is ours. Full text comes only from PMC's open-access subset and author manuscripts; other articles come back with `available: false`.
+The names and parameters are those of Anthropic's PubMed server where the function is the same; `lookup_mesh` is ours. One default differs: searches sort by publication date, most recent first, where Anthropic's sort by relevance. PubMed's relevance order changes from one identical request to the next; its date order does not. Full text comes only from PMC's open-access subset and author manuscripts; other articles come back with `available: false`.
 
 **Sessions.** One server serves every session of a run. A session names itself, and its date limit, in two HTTP headers its host sends: `Mmqc-Session` (a relative path) and `Mmqc-Date-Limit` (YYYY/MM/DD). The model never sees or sets them. The server's `--date-limit` is a ceiling a session cannot lift. Over stdio, `--session` and `--date-limit` give both.
 
@@ -369,7 +369,7 @@ The names and parameters are those of Anthropic's PubMed server where the functi
 - every request sent to NCBI, with its parameters, whether it was served from the cache, and its cache key;
 - the result, or the failure the model read.
 
-The API key and the contact email are never recorded or cached.
+The API key and the contact email are never recorded or cached. NCBI's answers can echo them (the PMC ID Converter does), so every answer has them replaced by placeholders as it arrives.
 
 **NCBI's terms.**
 - The `tool` parameter is `mmqc-harness-pubmed`.

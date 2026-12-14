@@ -18,6 +18,10 @@
   cache, for replaying a session and for the tests.
 - **Records.** Each request is appended to the list in `REQUESTS`, which the
   server sets per tool call and writes to the session's record.
+- **Scrubbing.** NCBI can echo a request in its answer (the PMC ID Converter
+  does, key and email included). Every answer has the key and the email
+  replaced by placeholders as it arrives, before it is cached, recorded or
+  read by a tool.
 """
 
 from __future__ import annotations
@@ -33,6 +37,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote, quote_plus
 
 import httpx
 
@@ -193,14 +198,26 @@ class EUtils:
             record.update(status=None, cached=False, cache_key=key, error="not in the cache (offline)")
             raise EUtilsError("This request is not in the cache, and the server is offline.")
         response, attempts = await self._send(method, url, pairs + self._identification())
+        text = self.scrub(response.text)
         record.update(status=response.status_code, cached=False, attempts=attempts, cache_key=key)
         if response.status_code != 200:
-            record["error"] = response.text[:300]
-            raise EUtilsError(f"NCBI refused the request (HTTP {response.status_code}): {response.text[:300]}")
+            record["error"] = text[:300]
+            raise EUtilsError(f"NCBI refused the request (HTTP {response.status_code}): {text[:300]}")
         if key is not None:
             self.cache.put(key, {"method": method, "url": url, "params": pairs, "status": 200,
-                                 "text": response.text, "fetched": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
-        return Response(response.text, 200, False)
+                                 "text": text, "fetched": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+        return Response(text, 200, False)
+
+    def scrub(self, text: str) -> str:
+        """`text` with the key and the email replaced, however NCBI wrote them
+        (as sent, URL-encoded, or JSON-escaped)."""
+        for secret, placeholder in ((self.api_key, "<api_key>"), (self.email, "<email>")):
+            if not secret:
+                continue
+            for form in dict.fromkeys((secret, quote(secret, safe=""), quote_plus(secret),
+                                       json.dumps(secret)[1:-1])):
+                text = text.replace(form, placeholder)
+        return text
 
     async def _send(self, method: str, url: str, pairs: list[tuple[str, str]]) -> tuple[httpx.Response, int]:
         problem = ""

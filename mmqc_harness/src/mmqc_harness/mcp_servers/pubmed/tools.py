@@ -6,6 +6,11 @@ is the same, so dagskill's skills carry over (gate 4A, 2026-12-14);
 licence comes with the full text), nor a spelling check (NCBI's ESpell answers
 nothing but an error, 2026-12-14).
 
+Searches sort by publication date, most recent first, unless the model asks
+for relevance (Thomas, 2026-12-14): Anthropic's server sorts by relevance by
+default, and PubMed's relevance order changes from one identical request to
+the next, while its date order does not.
+
 Under a date limit (`Call.limit`) the server enforces it rather than refusing
 calls:
 
@@ -114,7 +119,7 @@ def _date_arg(value: str | None, name: str) -> str | None:
 
 
 async def search_articles(call: Call, query: str, max_results: int = 20, retstart: int = 0,
-                          sort: str = "relevance", date_from: str | None = None, date_to: str | None = None,
+                          sort: str = "pub_date", date_from: str | None = None, date_to: str | None = None,
                           datetype: str = "pdat") -> dict[str, Any]:
     query = (query or "").strip()
     if not query:
