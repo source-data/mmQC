@@ -12,6 +12,9 @@ All notable changes to this project will be documented here.
 - `tei_raw_references(merge_fragments=True)`: an entry with no author and no date is joined to the entry before it (GROBID sometimes splits an entry mid-line, e.g. at `;`). Off by default.
 - `normalize_reference` removes zero-width characters (U+200B, U+200C, U+200D, U+2060, U+FEFF), which NFKC keeps.
 
+### Fixed
+- `document_to_html` on a PDF no longer fails as a whole when pypdf cannot read one page (e.g. `LimitReachedError` on a dense vector figure): that page is read with PDFium instead, and if PDFium fails too it becomes the marker `[page N: text could not be extracted]`. Both cases are logged. Text on a page that neither reader can read is lost; the marker makes the gap visible.
+
 ## [0.3.6] - 2026-12-15
 
 ### Added

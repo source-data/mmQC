@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from html import escape
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -17,6 +18,7 @@ from .html_cleanup import postprocess_html as _cleanup_html
 PathLikeOrFile = str | Path | bytes | bytearray | BinaryIO
 _PANDOC_EXTENSIONS = {".docx", ".rtf", ".odt", ".tex"}
 _ALLOWED_EXTENSIONS = _PANDOC_EXTENSIONS | {".pdf"}
+logger = logging.getLogger(__name__)
 
 
 def _materialize_source(
@@ -45,7 +47,10 @@ def _pdf_to_html(path: Path) -> str:
     with path.open("rb") as file_handle:
         reader = PdfReader(file_handle)
         for page_num, page in enumerate(reader.pages, start=1):
-            text = page.extract_text() or ""
+            try:
+                text = page.extract_text() or ""
+            except Exception as exc:  # one bad page (e.g. pypdf's token limit on a vector figure) must not lose the rest
+                text = _pdfium_page_text(path, page_num, exc)
             if not text.strip():
                 continue
             text_html = escape(text).replace("\n", "<br/>")
@@ -54,6 +59,22 @@ def _pdf_to_html(path: Path) -> str:
             html_content.append("</div>")
     html_content.append("</body></html>")
     return "\n".join(html_content)
+
+
+def _pdfium_page_text(path: Path, page_num: int, exc: Exception) -> str:
+    """The page's text via PDFium; a visible marker if that fails too. Logged either way."""
+    logger.warning("pypdf failed on page %d of %s (%s); trying PDFium", page_num, path.name, exc)
+    try:
+        import pypdfium2 as pdfium
+
+        pdf = pdfium.PdfDocument(str(path))
+        try:
+            return pdf[page_num - 1].get_textpage().get_text_range().replace("\r\n", "\n")
+        finally:
+            pdf.close()
+    except Exception as exc2:
+        logger.warning("PDFium failed on page %d of %s too (%s)", page_num, path.name, exc2)
+        return f"[page {page_num}: text could not be extracted]"
 
 
 def _postprocess_html(html: str, strip_tags_if_empty: frozenset[str] = frozenset({"li", "ol", "ul"})) -> str:

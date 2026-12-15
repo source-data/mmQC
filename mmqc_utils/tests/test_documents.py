@@ -251,3 +251,38 @@ def test_non_standalone_html_does_not_contain_head() -> None:
     html = document_to_html(FIXTURES / "doc.docx", standalone=False)
 
     assert "<head>" not in html
+
+
+FIXTURE_PDF = Path(__file__).parent / "fixtures" / "doc.pdf"
+
+
+def _pypdf_fails(monkeypatch) -> None:
+    from pypdf import PageObject
+    from pypdf.errors import LimitReachedError
+
+    def fail(self, *args, **kwargs):
+        raise LimitReachedError("Reached maximum number of tokens per stream.")
+
+    monkeypatch.setattr(PageObject, "extract_text", fail)
+
+
+def test_pdf_page_that_pypdf_cannot_read_falls_back_to_pdfium(monkeypatch, caplog) -> None:
+    _pypdf_fails(monkeypatch)
+    html = document_to_html(FIXTURE_PDF)
+    assert "Hello PDF world" in html
+    assert "could not be extracted" not in html
+    assert "trying PDFium" in caplog.text
+
+
+def test_pdf_page_that_neither_reader_can_read_leaves_a_marker(monkeypatch, caplog) -> None:
+    import pypdfium2
+
+    _pypdf_fails(monkeypatch)
+
+    def broken(*args, **kwargs):
+        raise pypdfium2.PdfiumError("broken")
+
+    monkeypatch.setattr(pypdfium2, "PdfDocument", broken)
+    html = document_to_html(FIXTURE_PDF)
+    assert "[page 1: text could not be extracted]" in html
+    assert "PDFium failed on page 1" in caplog.text
