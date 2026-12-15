@@ -4,7 +4,7 @@
 
 1 check(s) and 1 shared skill(s), pinned by [`version-manifest.yaml`](version-manifest.yaml).
 
-- **SkillSet digest:** `020dc0f7fceaae6e8f0dfed7d06d2b6dd06df9c4c2f59996beacf991d3b29059`
+- **SkillSet digest:** `89524a86b0e19165c2f6cecb98ef9e3f21da71145efc6eccaf037b8f1269d2a3`
 
 A check is a skill that owns the evaluation contracts (schema.json, benchmark.json). Nothing else distinguishes a check from a shared skill: the hierarchy below is carried entirely by what each skill's own prose asks for, never by where its directory sits.
 
@@ -13,7 +13,7 @@ A check is a skill that owns the evaluation contracts (schema.json, benchmark.js
 | skill | version | kind | description |
 | --- | --- | --- | --- |
 | `do-ref-checklist` | v1 | check | Run the reference checklist on a manuscript. |
-| `list-reference-entries` | v1 | shared | List the entries of the manuscript's reference list, each copied as printed, in printed order. Use when a check works on the references. |
+| `list-reference-entries` | v2 | shared | List the entries of the manuscript's reference list, each copied as printed, in printed order. Use when a check works on the references. |
 
 ## Call graph
 
