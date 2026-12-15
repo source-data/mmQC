@@ -17,6 +17,7 @@ from mmqc_utils import GROBID_PARAMS, grobid_process_pdf, normalize_reference, t
         ("lit­erature", "literature"),
         ("Smith &amp; Jones", "Smith & Jones"),
         ("ﬁbroblast", "fibroblast"),
+        ("Smith\u200bJ\ufeff (2020)", "SmithJ (2020)"),
         ("  Akira S,\n Maeda   K  ", "Akira S, Maeda K"),
     ],
 )
@@ -35,6 +36,16 @@ def test_tei_raw_references_on_recorded_grobid_output() -> None:
     assert len(refs) == 56  # GROBID splits one of the 55 printed entries in two
     assert refs[0] == ("American Cancer Society (2025) Cancer facts & figures 2025. American Cancer Society.")
     assert all(r == normalize_reference(r) for r in refs)
+
+
+def test_tei_raw_references_merges_fragments_on_request() -> None:
+    # msb-02: GROBID split Lee et al. 2016 after "Kras(G12D/+) ;"; the second piece
+    # has no author and no date.
+    raw = tei_raw_references(FIXTURE.read_bytes())
+    merged = tei_raw_references(FIXTURE.read_bytes(), merge_fragments=True)
+    assert (len(raw), len(merged)) == (56, 55)
+    lee = next(r for r in merged if "Komar" in r)
+    assert lee.startswith("Lee JW") and lee.endswith("Curr Protoc Pharmacol 73:14 39 11-14 39 20")
 
 
 def test_tei_raw_references_reads_only_back_matter_entries_with_a_note() -> None:

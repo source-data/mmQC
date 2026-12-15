@@ -383,3 +383,10 @@ class TestCompareNumber:
     def test_none(self):
         assert compare_number(None, 1).score == 0.0
         assert compare_number(1, None).score == 0.0
+
+
+def test_fuzzy_normalized_ignores_typography():
+    pred, gold = "Efﬁcacy “in vivo”. 398:1002–1014", 'Efficacy "in vivo". 398:1002-1014'
+    assert compare_strings(pred, gold, mode=StringCompareMode.FUZZY).score < 1
+    assert compare_strings(pred, gold, mode=StringCompareMode.FUZZY_NORMALIZED).score == 1
+    assert compare_strings(None, None, mode=StringCompareMode.FUZZY_NORMALIZED, allows_null=True).score == 1

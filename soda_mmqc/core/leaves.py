@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Callable, Optional, Sequence
 
+from mmqc_utils import normalize_reference
 from rapidfuzz import fuzz
 
 from soda_mmqc.config import DEFAULT_SENTENCE_TRANSFORMER_MODEL
@@ -27,6 +28,9 @@ class StringCompareMode(str, Enum):
 
     EXACT = "exact"
     FUZZY = "fuzzy"
+    # Fuzzy after mmqc_utils' normalize_reference: typography (ligatures, dashes,
+    # quotes, whitespace) is not counted as a difference.
+    FUZZY_NORMALIZED = "fuzzy_normalized"
     SEMANTIC = "semantic"
 
 
@@ -151,6 +155,9 @@ def compare_strings(
     if mode == StringCompareMode.EXACT:
         return compare_exact_strings(pred, exp, allows_null=allows_null)
     if mode == StringCompareMode.FUZZY:
+        return compare_fuzzy_strings(pred, exp, allows_null=allows_null)
+    if mode == StringCompareMode.FUZZY_NORMALIZED:
+        pred, exp = (None if s is None else normalize_reference(s) for s in (pred, exp))
         return compare_fuzzy_strings(pred, exp, allows_null=allows_null)
     if mode == StringCompareMode.SEMANTIC:
         return compare_semantic_strings(

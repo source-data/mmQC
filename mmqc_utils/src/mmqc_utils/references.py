@@ -35,12 +35,17 @@ _TRANSLATE = str.maketrans(
         **dict.fromkeys("’‘‚‛´`ʼʹ′＇", "'"),
         **dict.fromkeys("“”„‟«»″", '"'),
         "­": None,  # soft hyphen
+        # Zero-width characters, which NFKC keeps: space, non-joiner, joiner, word joiner, BOM.
+        **dict.fromkeys("\u200b\u200c\u200d\u2060\ufeff", None),
     }
 )
 
 
 def normalize_reference(text: str) -> str:
-    """One spelling for dashes, quotes, ligatures and whitespace."""
+    """One spelling for dashes, quotes, ligatures and whitespace.
+
+    For comparison and lookup only: never display or store the output as the reference's text.
+    """
     # Entities first, and quotes before NFKC (which turns ´ into space + accent).
     text = html.unescape(text or "").translate(_TRANSLATE)
     return " ".join(unicodedata.normalize("NFKC", text).split())
@@ -53,12 +58,14 @@ class _NoDTD(ET.TreeBuilder):
         raise ValueError("TEI with a DTD is not accepted")
 
 
-def tei_raw_references(tei: str | bytes) -> list[str]:
+def tei_raw_references(tei: str | bytes, *, merge_fragments: bool = False) -> list[str]:
     """The printed reference list in a GROBID TEI, normalised, in order.
 
     One string per ``biblStruct`` of the back matter's ``listBibl``: the text of its
     ``note[@type="raw_reference"]``, which GROBID writes with ``includeRawCitations=1``.
-    An entry without that note is skipped. The TEI is expected from our own GROBID
+    An entry without that note is skipped. With ``merge_fragments``, an entry with no
+    author and no date is taken for a piece of the entry before it, which GROBID split,
+    and is joined to it. The TEI is expected from our own GROBID
     server; ElementTree resolves no external entities, and a DTD is refused so that
     entity expansion does not depend on the runtime's expat version.
 
@@ -66,11 +73,20 @@ def tei_raw_references(tei: str | bytes) -> list[str]:
         ValueError: if the TEI declares a DTD.
     """
     root = ET.fromstring(tei, ET.XMLParser(target=_NoDTD()))
-    notes = (
-        bibl.find("t:note[@type='raw_reference']", _TEI)
-        for bibl in root.iterfind(".//t:back//t:listBibl/t:biblStruct", _TEI)
-    )
-    return [normalize_reference("".join(n.itertext())) for n in notes if n is not None]
+    refs: list[list[str]] = []  # the pieces of each entry, joined once at the end
+    for bibl in root.iterfind(".//t:back//t:listBibl/t:biblStruct", _TEI):
+        note = bibl.find("t:note[@type='raw_reference']", _TEI)
+        if note is None:
+            continue
+        text = "".join(note.itertext())
+        # ponytail: no author and no date = a fragment; a real entry with neither
+        # (some web pages, datasets) would be merged too. Judged on the 10 papers at M5.
+        fragment = bibl.find(".//t:author", _TEI) is None and bibl.find(".//t:date", _TEI) is None
+        if merge_fragments and refs and fragment:
+            refs[-1].append(text)
+        else:
+            refs.append([text])
+    return [normalize_reference(" ".join(parts)) for parts in refs]
 
 
 def _multipart(fields: dict[str, str], name: str, filename: str, data: bytes) -> tuple[bytes, str]:

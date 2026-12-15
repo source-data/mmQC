@@ -51,8 +51,19 @@ def test_other_grobid_version_warns_and_gets_its_own_leaf(tmp_path, monkeypatch,
     assert "not the pinned 0.8.2" in caplog.text
 
 
-def test_unsafe_grobid_version_is_refused(tmp_path, monkeypatch):
-    monkeypatch.setattr(grobid_arm, "grobid_process_pdf", _fake_grobid("0.8.2/../../x"))
+@pytest.mark.parametrize("version", ["0.8.2/../../x", "0.8.2+merge"])
+def test_unsafe_grobid_version_is_refused(tmp_path, monkeypatch, version):
+    monkeypatch.setattr(grobid_arm, "grobid_process_pdf", _fake_grobid(version))
     with pytest.raises(RuntimeError, match="plain version"):
         grobid_arm.run_example(EXAMPLE, tmp_path / "root")
     assert not any(tmp_path.rglob("prediction.json"))
+
+
+def test_merge_fragments_gets_its_own_arm(tmp_path, monkeypatch):
+    monkeypatch.setattr(grobid_arm, "grobid_process_pdf", _fake_grobid("0.8.2"))
+
+    path = grobid_arm.run_example(EXAMPLE, tmp_path, merge_fragments=True)
+
+    assert path == tmp_path / "grobid-0.8.2+merge" / "rep-00" / EXAMPLE / "prediction.json"
+    rows = json.loads(path.read_text())["outputs"]
+    assert len(rows) == len(tei_raw_references(TEI)) - 1
