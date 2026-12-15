@@ -12,8 +12,19 @@ All notable changes to this project will be documented here.
 - `tei_raw_references(merge_fragments=True)`: an entry with no author and no date is joined to the entry before it (GROBID sometimes splits an entry mid-line, e.g. at `;`). Off by default.
 - `normalize_reference` removes zero-width characters (U+200B, U+200C, U+200D, U+2060, U+FEFF), which NFKC keeps.
 
+## [0.3.6] - 2026-12-15
+
+### Added
+
+- `shrink_pdf`: rewrite a PDF with Ghostscript at a `-dPDFSETTINGS` preset (default `/ebook`, images at 150 dpi).
+- `compress_to_bounded_pdf`: return a PDF unchanged if it fits `max_bytes`, otherwise try `PDF_PRESETS` (`/printer`, `/ebook`, then `/screen`) and return the first result that fits, or the smallest one. `verify=True` skips rewrites that do not render like the original (PDFium, 40 dpi, `max_page_diff`).
+- `PdfShrinkError` (a `MMQCUtilsError`): Ghostscript missing, failed, or timed out.
+- Ghostscript is now a system requirement for these two functions.
+- New dependencies: `pypdfium2` (rendering for `verify`) and `numpy` (previously only indirect, through `tifffile`).
+
 ### Fixed
-- `postprocess_html` (and so `document_to_html`, since 0.3.4) turned the doctype into the text `html` at the start of the document, and dropped the delimiters of HTML comments: `str()` of a BeautifulSoup doctype or comment is its bare content.
+
+- `postprocess_html` (and so `document_to_html`, since 0.3.4) turned the doctype into the text `html` at the start of the document, and dropped the delimiters of HTML comments: `str()` of a BeautifulSoup doctype or comment is its bare content. Doctypes and comments are now serialized with `output_ready()`.
 
 ## [0.3.5] - 2026-06-12
 

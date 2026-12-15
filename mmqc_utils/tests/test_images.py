@@ -106,9 +106,7 @@ def test_is_tiff_source() -> None:
 
 
 def test_is_tiff_wand_sampleformat_error() -> None:
-    exc = CoderError(
-        'Incorrect count for "SampleFormat". `TIFFReadDirectory\' @ error/tiff.c/TIFFErrors/574'
-    )
+    exc = CoderError('Incorrect count for "SampleFormat". `TIFFReadDirectory\' @ error/tiff.c/TIFFErrors/574')
     assert _is_tiff_wand_sampleformat_error(exc) is True
     assert _is_tiff_wand_sampleformat_error(CoderError("other tiff error")) is False
 
