@@ -113,7 +113,7 @@ def _renders_match(original: bytes, candidate: bytes, *, max_page_diff: float = 
     if len(before) != len(after):
         logger.warning("Rewritten PDF has %d pages, original %d", len(after), len(before))
         return False
-    for number, (a, b) in enumerate(zip(before, after), 1):
+    for number, (a, b) in enumerate(zip(before, after, strict=True), 1):
         if a.shape != b.shape:
             logger.warning("Rewritten PDF page %d changed size", number)
             return False

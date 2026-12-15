@@ -5,8 +5,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from mmqc_utils import PDF_PRESETS, compress_to_bounded_pdf, shrink_pdf
-from mmqc_utils import pdfs
+from mmqc_utils import PDF_PRESETS, compress_to_bounded_pdf, pdfs, shrink_pdf
 from mmqc_utils.exceptions import MMQCUtilsError, PdfShrinkError
 
 needs_gs = pytest.mark.skipif(shutil.which("gs") is None, reason="Ghostscript not installed")
