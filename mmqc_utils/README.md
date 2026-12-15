@@ -5,6 +5,7 @@ Reusable conversion utilities for MMQC projects.
 ## Included utilities
 
 - Convert and downscale common image formats (TIFF, JPEG, PNG, GIF, WebP, PDF) to bounded JPEG previews, with optional byte-size budget enforcement
+- Shrink PDFs with Ghostscript to fit a byte-size budget
 - Convert DOCX, RTF, ODT, TeX, and PDF documents to HTML
 - Normalize HTML to plain text
 - Align a quote against a source text and return character-level spans, score, and match status
@@ -21,6 +22,7 @@ Reusable conversion utilities for MMQC projects.
   # Debian / Ubuntu
   apt-get install imagemagick
   ```
+- **Ghostscript** — required for PDF shrinking (`shrink_pdf`, `compress_to_bounded_pdf`). ImageMagick also uses it to read PDFs. `brew install ghostscript` / `apt-get install ghostscript`.
 - **Pandoc** — bundled automatically via `pypandoc-binary`; no separate installation needed.
 
 ## Installation
@@ -77,6 +79,30 @@ jpeg_bytes = compress_to_bounded_jpeg(
 Both functions accept `Path`, `str`, `bytes`, `bytearray`, or `BinaryIO` as input and only render the first page/layer of multi-page TIFFs.
 
 `compress_to_bounded_jpeg` steps down JPEG quality first (`80 → 70 → … → 30`), then halves `max_dimension` and repeats, until the result fits within `max_bytes`. If the budget cannot be met even at minimum quality and dimension, it returns the smallest result achieved.
+
+### PDF shrinking
+
+```python
+from mmqc_utils import compress_to_bounded_pdf, shrink_pdf
+
+# Shrink until the PDF fits within a byte-size budget
+pdf_bytes = compress_to_bounded_pdf(
+    "merged.pdf",
+    max_bytes=48 * 1024 * 1024,  # 48 MB
+)
+
+# Only use rewrites that render like the original
+pdf_bytes = compress_to_bounded_pdf("merged.pdf", max_bytes=48 * 1024 * 1024, verify=True)
+
+# One Ghostscript rewrite at a given preset
+pdf_bytes = shrink_pdf("merged.pdf", preset="/ebook")
+```
+
+`compress_to_bounded_pdf` returns a PDF within `max_bytes` unchanged. Otherwise it rewrites the original with Ghostscript's `pdfwrite`, trying each preset in `PDF_PRESETS` in turn: `/printer` (images at 300 dpi), `/ebook` (150 dpi), then `/screen` (72 dpi). Text, vector graphics and page orientation are kept. If the budget cannot be met, it returns the smallest result achieved, which may be the original. A rewrite also drops duplicated and unused objects, which for bloated PDFs is most of the saving: six merged manuscript PDFs of 10–202 MB all came under 20 MB at `/printer`.
+
+Pass `verify=True` to use a rewrite only if it renders like the original. Ghostscript can silently drop content from PDFs that break the specification: 10.07 removed the plots and images from the figure pages of an iText-produced manuscript, and still exited with success. With `verify`, both PDFs are rendered with PDFium (`pypdfium2`) at 40 dpi; a rewrite with a different page count or page size, or with a page whose mean grayscale difference exceeds `max_page_diff` (default 30 on a 0–255 scale), is skipped. This takes a few seconds for a 50-page manuscript. It catches content loss on many pages; a single, mildly damaged page can stay under the threshold.
+
+Both functions accept `Path`, `str`, `bytes`, `bytearray`, or `BinaryIO` as input, and raise `PdfShrinkError` (a `MMQCUtilsError`) if Ghostscript is missing, fails, or times out.
 
 ### Text normalization
 

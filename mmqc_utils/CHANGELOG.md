@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented here.
 
+## [0.3.6] - 2026-12-15
+
+### Added
+
+- `shrink_pdf`: rewrite a PDF with Ghostscript at a `-dPDFSETTINGS` preset (default `/ebook`, images at 150 dpi).
+- `compress_to_bounded_pdf`: return a PDF unchanged if it fits `max_bytes`, otherwise try `PDF_PRESETS` (`/printer`, `/ebook`, then `/screen`) and return the first result that fits, or the smallest one. `verify=True` skips rewrites that do not render like the original (PDFium, 40 dpi, `max_page_diff`).
+- `PdfShrinkError` (a `MMQCUtilsError`): Ghostscript missing, failed, or timed out.
+- Ghostscript is now a system requirement for these two functions.
+- New dependencies: `pypdfium2` (rendering for `verify`) and `numpy` (previously only indirect, through `tifffile`).
+
 ## [0.3.5] - 2026-06-12
 
 ### Added

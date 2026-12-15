@@ -15,3 +15,7 @@ class UnsupportedDocumentFormatError(DocumentConversionError):
 
 class TiffWandReadError(MMQCUtilsError):
     """Wand/ImageMagick failed to read a TIFF; tifffile fallback may work."""
+
+
+class PdfShrinkError(MMQCUtilsError):
+    """Ghostscript could not rewrite a PDF (not installed, failed, or timed out)."""
