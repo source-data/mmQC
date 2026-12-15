@@ -12,6 +12,10 @@ All notable changes to this project will be documented here.
 - Ghostscript is now a system requirement for these two functions.
 - New dependencies: `pypdfium2` (rendering for `verify`) and `numpy` (previously only indirect, through `tifffile`).
 
+### Fixed
+
+- `postprocess_html` (and so `document_to_html`, since 0.3.4) turned the doctype into the text `html` at the start of the document, and dropped the delimiters of HTML comments: `str()` of a BeautifulSoup doctype or comment is its bare content. Doctypes and comments are now serialized with `output_ready()`.
+
 ## [0.3.5] - 2026-06-12
 
 ### Added
