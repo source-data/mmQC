@@ -37,7 +37,7 @@ def test_grobid_arm_writes_a_scorable_leaf(tmp_path, monkeypatch):
     assert json.loads((path.parent / "intermediates" / "grobid.json").read_text())[
         "grobid"]["version"] == "0.8.2"
 
-    scored = score_check("ref-checklist", "do-ref-checklist", leaf, save=False)
+    scored = score_check("doc-checklist", "do-ref-checklist", leaf, save=False)
     assert [r["metadata"]["doc_id"] for r in scored["flat"]] == [EXAMPLE]
 
 

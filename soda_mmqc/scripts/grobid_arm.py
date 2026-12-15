@@ -2,8 +2,8 @@
 
     docker compose up -d grobid
     python -m soda_mmqc.scripts.grobid_arm
-    mmqc score ref-checklist --check do-ref-checklist \\
-        --predictions soda_mmqc/data/evaluation/ref-checklist/do-ref-checklist/grobid/grobid-0.8.2/rep-00
+    mmqc score doc-checklist --check do-ref-checklist \\
+        --predictions soda_mmqc/data/evaluation/doc-checklist/do-ref-checklist/grobid/grobid-0.8.2/rep-00
 
 No model and no harness: GROBID's raw_reference notes, normalised by mmqc_utils, as
 ``{"outputs": [{"reference": ...}]}``. The TEI and the record of how it was made go to
@@ -25,7 +25,7 @@ from soda_mmqc.agentic.runner import default_predictions_dir
 from soda_mmqc.config import CHECKLIST_DIR, EXAMPLES_DIR
 from soda_mmqc.core.examples import _single_content_file
 
-CHECKLIST, CHECK = "ref-checklist", "do-ref-checklist"
+CHECKLIST, CHECK = "doc-checklist", "do-ref-checklist"
 GROBID_VERSION = "0.8.2"  # compose.yaml's image; VerifiCite's numbers were measured with it
 logger = logging.getLogger(__name__)
 _SAFE_NAME = re.compile(r"[0-9A-Za-z._+-]{1,64}")

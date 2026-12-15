@@ -306,7 +306,9 @@ The tree follows the harness's rules for a hierarchy:
 
 ### Where the skills live
 
-In mmQC, under `soda_mmqc/data/checklist/ref-checklist/`: a folder per
+In mmQC, under `soda_mmqc/data/checklist/doc-checklist/`, beside the prompt-based
+document checks, because these are document-level checks (decided
+2026-12-15; the folder was `ref-checklist/` until then): a folder per
 skill, with `vN/SKILL.md` per version and the contracts above the versions,
 plus the checklist's `version-manifest.yaml` (one pinned version per skill)
 and `model-defaults.yaml`. The benchmark reads them from there. For each
@@ -370,7 +372,7 @@ stays in `soda_mmqc`.
 | `PdfExample`, `TeiXmlExample` | `soda_mmqc/core/examples.py` | benchmark only |
 | gold builder: VerifiCite's answer keys to `expected_output.json` | `soda_mmqc`, a script | benchmark only |
 | GROBID arm: PDF to predictions in the run layout | `soda_mmqc`, a script | benchmark only |
-| skills and contracts | `soda_mmqc/data/checklist/ref-checklist/` | published to Langfuse later |
+| skills and contracts | `soda_mmqc/data/checklist/doc-checklist/` | published to Langfuse later |
 
 For GROBID and TEI, this revises decision 7 of
 [harness-production-integration.md](harness-production-integration.md)
@@ -531,7 +533,7 @@ Each milestone gets its own plan before work starts.
 
 | Milestone | Work | Done when |
 |---|---|---|
-| M1. First paper | contracts of `ref-checklist/do-ref-checklist` (`schema.json`, `eval-manifest.json`, `benchmark.json`); msb-02's example folder, PDF and gold; the gold builder and its test | the gold validates against the schema, and scoring it against itself gives 1.0 |
+| M1. First paper | contracts of `doc-checklist/do-ref-checklist` (`schema.json`, `eval-manifest.json`, `benchmark.json`); msb-02's example folder, PDF and gold; the gold builder and its test | the gold validates against the schema, and scoring it against itself gives 1.0 |
 | M2. `mmqc_utils` | `normalize_reference()`, the GROBID client, TEI to `raw_reference` strings; tests on a recorded TEI, no server; a compose file for GROBID 0.8.2; agreed with the `mmqc_utils` maintainer | tests pass |
 | M3. GROBID arm | a script: PDF to predictions in the run layout | `mmqc score` scores msb-02 |
 | M4. Agentic arm | `PdfExample` and `TeiXmlExample`; `do-ref-checklist` and `list-reference-entries` v1; `version-manifest.yaml` and `model-defaults.yaml`; msb-02 on both providers | scored; `publish_langfuse_skills.py --dry-run` passes for ref-checklist |
@@ -910,7 +912,7 @@ directories, so two versions of a check are compared under the same
 capabilities):
 
 ```yaml
-# ref-checklist/reference-identity-match/model-config.yaml
+# doc-checklist/reference-identity-match/model-config.yaml
 tools:
   - fetch-url
   - doi-resolve

@@ -1,0 +1,22 @@
+# This file is generated. Never hand-edit it: run `python -m soda_mmqc.cli graph doc-checklist --write` instead. `graph doc-checklist` fails when it and the skills disagree.
+checklist: doc-checklist
+skill_set: 020dc0f7fceaae6e8f0dfed7d06d2b6dd06df9c4c2f59996beacf991d3b29059
+skills:
+- name: do-ref-checklist
+  version: v1
+  content_hash: ae7b1b1ea6a4308b442b2c75f1360f6f44b256b241570dcb9f89a45a59e8a268
+  kind: check
+  description: Run the reference checklist on a manuscript.
+  calls:
+  - list-reference-entries
+  produces:
+  - do-ref-checklist
+- name: list-reference-entries
+  version: v1
+  content_hash: 228ff7113bec17ce81e0ab2fc306837a4ab6670a91cf410138f7b0fa85344a64
+  kind: shared
+  description: List the entries of the manuscript's reference list, each copied as
+    printed, in printed order. Use when a check works on the references.
+  calls: []
+  produces:
+  - references

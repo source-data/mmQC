@@ -13,7 +13,7 @@ from soda_mmqc.config import CHECKLIST_DIR, GOLD_DIR_ENV
 from soda_mmqc.scripts.build_ref_gold import build_gold, write_gold
 
 SCHEMA = json.loads(
-    (CHECKLIST_DIR / "ref-checklist" / "do-ref-checklist" / "schema.json").read_text()
+    (CHECKLIST_DIR / "doc-checklist" / "do-ref-checklist" / "schema.json").read_text()
 )["format"]["schema"]
 
 

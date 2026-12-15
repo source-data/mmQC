@@ -1,0 +1,9 @@
+# Defaults for an agentic run of doc-checklist's skills. Same rules as
+# fig-checklist's: nothing here may touch the permission profile.
+models:
+  openai: gpt-5-mini            # as fig-checklist, for comparability
+  claude-sdk: claude-sonnet-5-5
+session:
+  # A guard against a looping session, not a budget: one Skill call and the
+  # answer take a handful of turns. Set from measured sessions after msb-02.
+  max_turns: 10
