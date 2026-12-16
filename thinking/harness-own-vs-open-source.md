@@ -552,14 +552,15 @@ calls a skill.
   query may contain come later.
 - **Cost and latency in soda-curation:** later, not the focus here.
 - **Production checklists need web access,** at least PubMed.
-- **Search provider:** Google, product to find (Tools).
+- **Search provider:** Google, product to find (Tools). *Reversed 2026-12-16 (Thomas): no Google product fits; see [plans/2026-12-16-phase-2-web-search.md](plans/2026-12-16-phase-2-web-search.md).*
 - **Gemini:** Neon on Vertex AI if possible; infrastructure first with a
   current, earlier Gemini model.
 
 **Still open:**
 
-- **The Google search product** for our web server, and where it processes
-  queries.
+- ~~**The Google search product** for our web server, and where it processes
+  queries.~~ Superseded 2026-12-16: the search backend is now open among
+  EU-processable options ([plans/2026-12-16-phase-2-web-search.md](plans/2026-12-16-phase-2-web-search.md)).
 - **Neon on Vertex AI in EU regions.**
 - **OpenAI's harness mode, if ever adopted** (no longer blocking: the
   OpenAI host uses a plain `Agent` with our `Skill` tool). In harness mode
