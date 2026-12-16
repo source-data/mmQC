@@ -44,36 +44,46 @@ def _materialize_source(
 
 def _pdf_to_html(path: Path) -> str:
     html_content = ["<html><body>"]
-    with path.open("rb") as file_handle:
-        reader = PdfReader(file_handle)
-        for page_num, page in enumerate(reader.pages, start=1):
-            try:
-                text = page.extract_text() or ""
-            except Exception as exc:  # one bad page (e.g. pypdf's token limit on a vector figure) must not lose the rest
-                text = _pdfium_page_text(path, page_num, exc)
-            if not text.strip():
-                continue
-            text_html = escape(text).replace("\n", "<br/>")
-            html_content.append(f"<div class='page' data-page='{page_num}'>")
-            html_content.append(f"<p>{text_html}</p>")
-            html_content.append("</div>")
+    pdfium_doc: list = []  # PDFium's document, opened once, only if a page needs it
+    try:
+        with path.open("rb") as file_handle:
+            reader = PdfReader(file_handle)
+            for page_num, page in enumerate(reader.pages, start=1):
+                try:
+                    text = page.extract_text() or ""
+                except Exception as exc:  # one bad page (e.g. pypdf's token limit on a vector figure) must not lose the rest
+                    text = _pdfium_page_text(path, pdfium_doc, page_num, exc)
+                if not text.strip():
+                    continue
+                text_html = escape(text).replace("\n", "<br/>")
+                html_content.append(f"<div class='page' data-page='{page_num}'>")
+                html_content.append(f"<p>{text_html}</p>")
+                html_content.append("</div>")
+    finally:
+        for doc in pdfium_doc:
+            doc.close()
     html_content.append("</body></html>")
     return "\n".join(html_content)
 
 
-def _pdfium_page_text(path: Path, page_num: int, exc: Exception) -> str:
-    """The page's text via PDFium; a visible marker if that fails too. Logged either way."""
-    logger.warning("pypdf failed on page %d of %s (%s); trying PDFium", page_num, path.name, exc)
+def _pdfium_page_text(path: Path, pdfium_doc: list, page_num: int, exc: Exception) -> str:
+    """The page's text via PDFium; a visible marker if that fails too. Logged either way.
+
+    No cap on how many pages may fall back: stopping would lose every reference in the document.
+    A time and memory bound for untrusted PDFs belongs to the caller, around the whole conversion.
+    Logs name the page and the exception class only: manuscript file names can carry author names.
+    """
+    logger.warning("pypdf failed on page %d (%s); trying PDFium", page_num, type(exc).__name__)
     try:
         import pypdfium2 as pdfium
 
-        pdf = pdfium.PdfDocument(str(path))
-        try:
-            return pdf[page_num - 1].get_textpage().get_text_range().replace("\r\n", "\n")
-        finally:
-            pdf.close()
+        if not pdfium_doc:
+            pdfium_doc.append(pdfium.PdfDocument(str(path)))
+        text = pdfium_doc[0][page_num - 1].get_textpage().get_text_range()
+        # PDFium writes U+FFFE for a hyphen at a line break (cancer\ufffeassociated).
+        return text.replace("\r\n", "\n").replace("\ufffe", "-")
     except Exception as exc2:
-        logger.warning("PDFium failed on page %d of %s too (%s)", page_num, path.name, exc2)
+        logger.warning("PDFium failed on page %d too (%s)", page_num, type(exc2).__name__)
         return f"[page {page_num}: text could not be extracted]"
 
 

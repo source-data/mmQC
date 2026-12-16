@@ -272,6 +272,38 @@ def test_pdf_page_that_pypdf_cannot_read_falls_back_to_pdfium(monkeypatch, caplo
     assert "Hello PDF world" in html
     assert "could not be extracted" not in html
     assert "trying PDFium" in caplog.text
+    assert "doc.pdf" not in caplog.text  # no file names in logs
+
+
+def test_pdfium_fallback_opens_the_document_once_and_restores_line_break_hyphens(monkeypatch) -> None:
+    import pypdfium2
+
+    from mmqc_utils import documents
+
+    opened = []
+
+    class FakePage:
+        def get_textpage(self):
+            return self
+
+        def get_text_range(self):
+            return "cancer\ufffeassociated\r\nfibroblasts"
+
+    class FakeDoc:
+        def __init__(self, path):
+            opened.append(path)
+
+        def __getitem__(self, index):
+            return FakePage()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(pypdfium2, "PdfDocument", FakeDoc)
+    holder: list = []
+    texts = [documents._pdfium_page_text(FIXTURE_PDF, holder, n, ValueError()) for n in (1, 2)]
+    assert texts == ["cancer-associated\nfibroblasts"] * 2
+    assert len(opened) == 1
 
 
 def test_pdf_page_that_neither_reader_can_read_leaves_a_marker(monkeypatch, caplog) -> None:
