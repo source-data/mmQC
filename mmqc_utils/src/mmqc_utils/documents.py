@@ -61,7 +61,8 @@ def _pdf_to_html(path: Path) -> str:
                 html_content.append("</div>")
     finally:
         for doc in pdfium_doc:
-            doc.close()
+            if doc is not None:
+                doc.close()
     html_content.append("</body></html>")
     return "\n".join(html_content)
 
@@ -78,7 +79,10 @@ def _pdfium_page_text(path: Path, pdfium_doc: list, page_num: int, exc: Exceptio
         import pypdfium2 as pdfium
 
         if not pdfium_doc:
-            pdfium_doc.append(pdfium.PdfDocument(str(path)))
+            pdfium_doc.append(None)  # remembered if the open fails: never retried page after page
+            pdfium_doc[0] = pdfium.PdfDocument(str(path))
+        if pdfium_doc[0] is None:
+            raise RuntimeError("PDFium could not open the document")
         text = pdfium_doc[0][page_num - 1].get_textpage().get_text_range()
         # PDFium writes U+FFFE for a hyphen at a line break (cancer\ufffeassociated).
         return text.replace("\r\n", "\n").replace("\ufffe", "-")
@@ -130,6 +134,7 @@ def document_to_html(
     convert_file_kwargs = {}
     if standalone:
         convert_file_kwargs["extra_args"] = ["--embed-resources", "--standalone"]
+    suffix = None
     try:
         suffix = f".{detected_format.lower().lstrip('.')}" if detected_format else path.suffix.lower()
         if suffix not in _ALLOWED_EXTENSIONS:
@@ -149,7 +154,7 @@ def document_to_html(
     except UnsupportedDocumentFormatError:
         raise
     except Exception as exc:
-        raise DocumentConversionError(f"Failed to convert {path.name} to HTML") from exc
+        raise DocumentConversionError(f"Failed to convert a {suffix or 'document'} document to HTML") from exc
     finally:
         if is_temporary:
             path.unlink(missing_ok=True)

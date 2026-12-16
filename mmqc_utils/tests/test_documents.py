@@ -318,3 +318,41 @@ def test_pdf_page_that_neither_reader_can_read_leaves_a_marker(monkeypatch, capl
     html = document_to_html(FIXTURE_PDF)
     assert "[page 1: text could not be extracted]" in html
     assert "PDFium failed on page 1" in caplog.text
+
+
+def test_pdfium_open_failure_is_not_retried_page_after_page(monkeypatch) -> None:
+    import pypdfium2
+
+    from mmqc_utils import documents
+
+    attempts = []
+
+    def broken(path):
+        attempts.append(path)
+        raise pypdfium2.PdfiumError("cannot open")
+
+    monkeypatch.setattr(pypdfium2, "PdfDocument", broken)
+    holder: list = []
+    texts = [documents._pdfium_page_text(FIXTURE_PDF, holder, n, ValueError()) for n in (1, 2, 3)]
+    assert texts == [f"[page {n}: text could not be extracted]" for n in (1, 2, 3)]
+    assert len(attempts) == 1
+
+
+def test_conversion_error_does_not_name_the_file(tmp_path, monkeypatch) -> None:
+    from mmqc_utils import documents
+    from mmqc_utils.exceptions import DocumentConversionError
+
+    def explode(path):
+        raise ValueError("boom")
+
+    monkeypatch.setattr(documents, "_pdf_to_html", explode)
+    secret = tmp_path / "Smith-EMBOJ-2026-123456.pdf"
+    secret.write_bytes(b"%PDF-1.4")
+    with pytest.raises(DocumentConversionError) as info:
+        document_to_html(secret)
+    assert "Smith" not in str(info.value)
+    odd = tmp_path / "Smith_2026.EMBOJ-123456"  # an extension that is a name, with an explicit format
+    odd.write_bytes(b"%PDF-1.4")
+    with pytest.raises(DocumentConversionError) as info:
+        document_to_html(odd, input_format="pdf")
+    assert "Smith" not in str(info.value) and "EMBOJ" not in str(info.value)

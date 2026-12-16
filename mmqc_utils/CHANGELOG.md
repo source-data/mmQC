@@ -15,6 +15,8 @@ All notable changes to this project will be documented here.
 ### Fixed
 - `document_to_html` on a PDF no longer fails as a whole when pypdf cannot read one page (e.g. `LimitReachedError` on a dense vector figure): that page is read with PDFium instead, and if PDFium fails too it becomes the marker `[page N: text could not be extracted]`. Both cases are logged. Text on a page that neither reader can read is lost; the marker makes the gap visible.
   PDFium is opened once per document; its line-break hyphen (U+FFFE) becomes `-`. There is no cap on how many pages may fall back, since stopping would lose every reference; callers that convert untrusted uploads should bound time and memory around the whole conversion (e.g. a subprocess with a timeout). Logs name the page and the exception class, not the file.
+  If PDFium cannot open the document, that is remembered and not retried for each page.
+- `DocumentConversionError` no longer names the file in its message (manuscript file names can carry author names or IDs).
 
 ## [0.3.6] - 2026-12-15
 
