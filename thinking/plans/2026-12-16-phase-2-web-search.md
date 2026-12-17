@@ -26,8 +26,19 @@ sources it rests on.
   available to the harness whichever provider drives the session, and is
   the same on every host. The hosts' built-in tools are not used for this
   (Claude Code's `WebSearch` included).
-- **The services to compare as its backend:** Anthropic's web search,
-  OpenAI's `web_search`, and Google's Grounding with Google Search.
+- **The services compared as its backend:** Anthropic's web search,
+  OpenAI's `web_search`, and Google's Grounding with Google Search (table
+  below).
+- **The backend is Anthropic's web search (Messages API)** (Thomas,
+  2026-12-16, "because it gives us some snippets that make the answer more
+  or less trustable"). Each citation carries up to 150 characters of text
+  from the page, and the answer comes in blocks with or without citations,
+  so an unsupported statement can be told apart. OpenAI returns no text
+  from the page, and Google's terms forbid the records. Google and OpenAI
+  are out of this phase. `ask_web` keeps an interface that names no
+  vendor, so OpenAI can be added later (for instance if the search must
+  run in the EU). A quote shows what the page says, not that the page is
+  right.
 - **EU processing is not a requirement of the search backend** (as
   understood from Thomas's "the GDPR issue is perhaps a red herring"; to
   confirm). Residency never covered the text a query carries anyway. The
@@ -74,8 +85,9 @@ sessions with `WebSearch` granted, almost all in `set0-tools`.
   server per run, records in `intermediates/grounding.jsonl` (to the extent
   the backend's terms allow, see below), and a cache by request.
 - **One tool**, `ask_web(question)`, returning:
-  - the answer;
-  - its citations (URL, title, cited text);
+  - the answer, in segments as the backend returns them, each with its
+    citations (URL, title, quoted text), and the segments with no citation
+    marked as such;
   - every source consulted (URL, title, a date where given);
   - the backend and model that answered, and the queries they issued.
 
@@ -102,6 +114,9 @@ sessions with `WebSearch` granted, almost all in `set0-tools`.
 - **Grant:** `"grounding"` in `web=` (the name is to decide), on every host.
 
 ## The three backends
+
+This comparison led to the choice of Anthropic (see Settled above). It is
+kept as the record of why.
 
 | | Anthropic web search | OpenAI `web_search` | Google Grounding with Google Search |
 |---|---|---|---|
@@ -156,16 +171,33 @@ this.
 
 ## Decisions for Thomas
 
-- **G1. Google out of the comparison, unless Google answers in writing?**
-  Recommended: yes. Compare Anthropic and OpenAI. Ask Google's account team
-  whether results consumed by an agent, recorded for audit and not shown to
-  a person, are allowed. Bring Google back if the answer is yes. Its
-  `exclude_domains` (2,000) is the best domain control of the three.
-- **G2. Which model answers inside the tool, per backend?** A small model
-  is cheap, but the answer is only as good as its reading. Recommended:
-  the small current model of each vendor for the comparison (Haiku 5.5;
-  `gpt-6-luna` or a reasoning model, since only reasoning models open
-  pages), with one stronger model per vendor as a check.
+- **G1. Backend. Decided (Thomas, 2026-12-16): Anthropic's web search.**
+  Google and OpenAI are out of this phase (see Settled). Asking Google's
+  account team about agent use with records is no longer needed for now.
+  Still to check, on the question set (step 3):
+  - **The quotes are on the pages.** Each citation's quoted text is found
+    in the text of the page it cites, fetched separately. First tried on
+    2026-12-17 (`notebooks/web-search-demo.ipynb`, part 6, three
+    questions): every quote on a page we could read was on it, give or
+    take the index's markdown (bold, escapes, `·` between fields, `...`
+    where cut). 5 of 12 could not be checked (PubMed, NCBI Gene and OMIM
+    refuse a script; pages built by JavaScript); those need the sources'
+    APIs. A quote cut at 150 characters can stop before the words that
+    support the claim. In one answer the quote showed a hedge the answer
+    had dropped ("strongly suggest").
+  - **The tool version.** Use `web_search_20250305`. On 2026-12-17,
+    `_20260318` (which filters results by running code first) returned no
+    citations, so no quotes, in 6 answers out of 6 (part 6, two runs).
+  - **Residency.** The search runs on Anthropic's API, not in the EU
+    (Bedrock has no web search). This stands on "EU processing is not a
+    requirement of the search backend", still to confirm.
+- **G2. Which model answers inside the tool?** A small model is cheap,
+  but the answer is only as good as its reading. With Anthropic chosen:
+  Haiku 5.5 against Opus 5.5 on the question set. The demo, with Opus 5.5,
+  read about 13,000 input tokens per search (about $0.05, plus $0.01 for
+  the search). With Haiku 5.5 the tokens would cost about $0.001, and the
+  search fee would dominate. Whether Haiku 5.5 supports web search is not
+  checked.
 - **G3. Leakage, given no date filter anywhere.**
   - Block the preprint servers and review sites by domain (bioRxiv,
     medRxiv, Review Commons, Sciety, PubPeer and the like).
@@ -174,6 +206,11 @@ this.
   - Recommended: withhold an answer whose sources include the manuscript or
     its published version, and record that it was withheld. Flagging alone
     lets the answer through.
+  - Tried on 2026-12-16 (`notebooks/web-search-demo.ipynb`, part 5).
+    Blocking domains removed every URL of the blocked sites on both APIs.
+    Paths: OpenAI rejects them (`400 Invalid domain`). Anthropic excluded
+    the blocked URL, but the same page came back under an older URL. So
+    the check on sources must match by title or DOI, not by URL.
 - **G4. Rules on what a question may contain.** These are Thomas's to set
   before confidential manuscripts are run. Stored questions are generic.
   Follow-up questions written in session are not.
@@ -186,28 +223,32 @@ this.
 
 ## Steps (draft)
 
-0. **Gate 2-0:** decisions G1 to G6.
-1. **Question set for the comparison.**
+0. **Gate 2-0:** decisions G2 to G6 (G1 is decided).
+1. **Question set for the check.**
    - dagskill's factual web queries, rewritten as questions;
    - a first batch of the stored domain questions dagskill wants to ask
      (from dagskill, with Thomas);
    - a few questions whose answer depends on the preprint itself, to test
      leakage;
    - each with an expected answer where one is known.
-2. **Backend interface and the two backends.** `ask_web` on the MCP
-   server, with an Anthropic and an OpenAI implementation behind it. Each
-   records its question, answer, citations, sources, queries, model,
-   tokens and cost. Blocked domains are sent; the sources are checked
-   against the manuscript.
-3. **Side by side** on the question set, one pass, under a fixed budget,
-   in the manner of gate 4C for PubMed. Read for:
+2. **Backend interface and the Anthropic backend.** `ask_web` on the MCP
+   server, with an interface that names no vendor and Anthropic's web
+   search behind it. It records the question, answer segments, citations
+   with their quotes, sources, queries, model, tokens and cost. Blocked
+   domains are sent; the sources are checked against the manuscript.
+3. **Check on the question set**, one pass, under a fixed budget, in the
+   manner of gate 4C for PubMed, with Haiku 5.5 and Opus 5.5 inside the
+   tool. Read for:
    - whether the answer is right;
-   - whether the sources support it;
+   - whether the quotes support it, and are found on the pages cited (the
+     cited pages fetched separately);
+   - which statements have no citation;
    - leakage, before and after blocking;
    - latency and cost.
 
    The answers are read with Thomas; this is not a measurement.
-4. **Gate 2-A:** choose the backend (or keep both, chosen by the caller).
+4. **Gate 2-A:** the model inside the tool, and whether Anthropic's search
+   holds up (if not, OpenAI behind the same interface).
 5. **Grant and hosts.** `"grounding"` in `web=` on all three hosts. Built-in
    skill `builtin-grounding-search`, drafted for review. Audit, cache key,
    and offline replay from the records.
