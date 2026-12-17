@@ -316,7 +316,7 @@ def compare_pdfs(
     """
     _check_arguments(renderers, text)
     a_bytes, b_bytes = _read_bytes(original), _read_bytes(candidate)
-    pages = candidate_pages = None
+    pages = candidate_pages = 0  # set by the first renderer; _check_arguments requires one
     changed: list[float] = []
     ssim: list[float] = []
     text_changed: set[int] = set()
@@ -328,7 +328,7 @@ def compare_pdfs(
                 differs, _, _, mask, grid = _measure_page(a, b, i, text)
                 if differs:
                     text_changed.add(i + 1)
-                if mask is None:
+                if mask is None or grid is None:  # the page sizes differ
                     page_changed, page_ssim = 100.0, -1.0
                 else:
                     page_changed = round(float(mask.mean()) * 100, 2)
@@ -370,13 +370,15 @@ def page_differences(
         a.close()
         b.close()
     edits = difflib.SequenceMatcher(None, before, after, autojunk=False).get_opcodes()
-    size_changed = mask is None
+    size_changed = mask is None or grid is None
+    if mask is None or grid is None:
+        mask, grid = np.zeros((0, 0), bool), np.full((0, 0), np.nan)
     return PageDifferences(
         page=page,
         renderer=renderer,
         size_changed=size_changed,
-        changed=np.zeros((0, 0), bool) if size_changed else mask,
-        tile_ssim=np.full((0, 0), np.nan) if size_changed else grid,
+        changed=mask,
+        tile_ssim=grid,
         text_before=before,
         text_after=after,
         text_edits=tuple(e for e in edits if e[0] != "equal"),

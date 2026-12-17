@@ -44,6 +44,7 @@ def _pdf(texts=("Hello world",), *, size=(612, 792), mark=True, piece_info=0, im
         resources = Dictionary(Font=Dictionary(F1=font))
         if image is not None:
             resources.XObject = Dictionary(Im0=_image_stream(pdf, image))
+            assert image_box is not None, "an image needs an image_box"
             x, y, w, h = image_box
             ops += f"q {w} 0 0 {h} {x} {y} cm /Im0 Do Q\n"
         page.obj.Resources = resources
@@ -503,6 +504,7 @@ def test_images_then_raster_keeps_a_good_image_copy_without_a_lossless_step(monk
     result = shrink_pdf(original, len(good), preset=Presets.IMAGES_THEN_RASTER)
     assert (result.step, result.data) == ("images", good)
     assert seen == [(original, 130, 75)]
+    assert result.comparison is not None
     assert result.comparison.renderers == ("mupdf",)
 
 
