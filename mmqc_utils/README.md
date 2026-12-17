@@ -5,7 +5,7 @@ Reusable conversion utilities for MMQC projects.
 ## Included utilities
 
 - Convert and downscale common image formats (TIFF, JPEG, PNG, GIF, WebP, PDF) to bounded JPEG previews, with optional byte-size budget enforcement
-- Shrink PDFs with Ghostscript to fit a byte-size budget
+- Shrink PDFs to fit a byte-size budget, checking every lossy step against the original
 - Convert DOCX, RTF, ODT, TeX, and PDF documents to HTML
 - Normalize HTML to plain text
 - Align a quote against a source text and return character-level spans, score, and match status
@@ -22,7 +22,7 @@ Reusable conversion utilities for MMQC projects.
   # Debian / Ubuntu
   apt-get install imagemagick
   ```
-- **Ghostscript** — required for PDF shrinking (`shrink_pdf`, `compress_to_bounded_pdf`). ImageMagick also uses it to read PDFs. `brew install ghostscript` / `apt-get install ghostscript`.
+- **Ghostscript** — needed by the `IMAGES_THEN_RASTER` preset of `shrink_pdf`. ImageMagick also uses it to read PDFs. `brew install ghostscript` / `apt-get install ghostscript`.
 - **Pandoc** — bundled automatically via `pypandoc-binary`; no separate installation needed.
 
 ## Installation
@@ -32,6 +32,8 @@ pip install mmqc-utils
 # or
 uv add mmqc-utils
 ```
+
+For image downsampling and rasterising in `shrink_pdf`: `pip install mmqc-utils[pymupdf]` (PyMuPDF, AGPL-3.0).
 
 ## Usage
 
@@ -83,26 +85,27 @@ Both functions accept `Path`, `str`, `bytes`, `bytearray`, or `BinaryIO` as inpu
 ### PDF shrinking
 
 ```python
-from mmqc_utils import compress_to_bounded_pdf, shrink_pdf
+from mmqc_utils import Presets, compare_pdfs, page_differences, shrink_pdf
 
-# Shrink until the PDF fits within a byte-size budget
-pdf_bytes = compress_to_bounded_pdf(
-    "merged.pdf",
-    max_bytes=48 * 1024 * 1024,  # 48 MB
-)
+result = shrink_pdf("merged.pdf", 18_000_000, preset=Presets.DEFAULT)
+result.data   # the PDF to send; check its size, it can still be over the limit
+result.step   # "unchanged", "lossless", "images" or "raster"
 
-# Only use rewrites that render like the original
-pdf_bytes = compress_to_bounded_pdf("merged.pdf", max_bytes=48 * 1024 * 1024, verify=True)
-
-# One Ghostscript rewrite at a given preset
-pdf_bytes = shrink_pdf("merged.pdf", preset="/ebook")
+compare_pdfs("merged.pdf", result.data).failing_pages()
+page_differences("merged.pdf", result.data, 3)  # where page 3 differs: changed pixels, tile SSIM, text edits
 ```
 
-`compress_to_bounded_pdf` returns a PDF within `max_bytes` unchanged. Otherwise it rewrites the original with Ghostscript's `pdfwrite`, trying each preset in `PDF_PRESETS` in turn: `/printer` (images at 300 dpi), `/ebook` (150 dpi), then `/screen` (72 dpi). Text, vector graphics and page orientation are kept. If the budget cannot be met, it returns the smallest result achieved, which may be the original. A rewrite also drops duplicated and unused objects, which for bloated PDFs is most of the saving: six merged manuscript PDFs of 10–202 MB all came under 20 MB at `/printer`.
+| preset | what it does |
+| --- | --- |
+| `LOSSLESS` | removes application private data (`/PieceInfo`), recompresses streams |
+| `DEFAULT` | `LOSSLESS`, then downsamples images to 130, 100, 75 dpi, putting back pages that fail the check |
+| `IMAGES_THEN_RASTER` | dagskill's `shrink`: images at 130 dpi, else rasterised, unchecked |
 
-Pass `verify=True` to use a rewrite only if it renders like the original. Ghostscript can silently drop content from PDFs that break the specification: 10.07 removed the plots and images from the figure pages of an iText-produced manuscript, and still exited with success. With `verify`, both PDFs are rendered with PDFium (`pypdfium2`) at 40 dpi; a rewrite with a different page count or page size, or with a page whose mean grayscale difference exceeds `max_page_diff` (default 30 on a 0–255 scale), is skipped. This takes a few seconds for a 50-page manuscript. It catches content loss on many pages; a single, mildly damaged page can stay under the threshold.
+Each step runs only while the PDF is over the limit. `ShrinkConfig` holds every setting; change one with `dataclasses.replace(Presets.DEFAULT, ...)`.
 
-Both functions accept `Path`, `str`, `bytes`, `bytearray`, or `BinaryIO` as input, and raise `PdfShrinkError` (a `MMQCUtilsError`) if Ghostscript is missing, fails, or times out.
+The check (`compare_pdfs`) renders each page with PDFium, and with MuPDF if installed. A page fails when its text changes, when more than 2.5% of its pixels change, or when a 32-pixel tile loses its structure. Except where `IMAGES_THEN_RASTER` rasterises, a copy that fails is never returned.
+
+Image downsampling and rasterising need the `pymupdf` extra. PyMuPDF is AGPL-3.0, so it is optional and `mmqc-utils` itself stays Apache-2.0. `IMAGES_THEN_RASTER` also needs Ghostscript; if it is missing or fails, rasterising is skipped with a warning.
 
 ### Text normalization
 

@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented here.
 
+## [0.4.0] - 2026-12-17
+
+### Changed (breaking)
+
+- `shrink_pdf(source, max_bytes=18_000_000, *, preset=Presets.DEFAULT)` is now a chain of checked steps configured by `ShrinkConfig`, with `Presets` `LOSSLESS`, `DEFAULT` and `IMAGES_THEN_RASTER` (dagskill's `shrink`). It returns a `ShrinkResult` (`data`, `step`, `comparison`).
+- Removed: `compress_to_bounded_pdf` (use `shrink_pdf(source, max_bytes).data`), the Ghostscript-only `shrink_pdf` of 0.3.6, and `PDF_PRESETS`.
+
+### Added
+
+- `compare_pdfs` / `PdfComparison`: page-by-page check of a shrunk copy against its original (text, changed pixels, tile structure; PDFium, and MuPDF if installed).
+- `page_differences` / `PageDifferences`: where one page differs, with one renderer: the changed-pixel mask, the SSIM of every tile, and the text edits.
+- Optional extra `mmqc-utils[pymupdf]` (AGPL-3.0) for image downsampling and rasterising.
+- New dependency: `pikepdf`.
+
 ## [0.3.6] - 2026-12-15
 
 ### Added

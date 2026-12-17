@@ -1,6 +1,6 @@
 [project]
 name = "mmqc-utils"
-version = "0.3.6"
+version = "0.4.0"
 description = "Reusable conversion utilities for images, documents, text, and related data types."
 readme = "README.md"
 authors = [
@@ -23,6 +23,7 @@ dependencies = [
     "beautifulsoup4>=4.15.0",
     "imagecodecs>=2026.6.6",
     "numpy>=2.0",
+    "pikepdf>=10.0",
     "pillow>=12.2.0",
     "pypandoc-binary>=1.17",
     "pypdf>=6.10.2",
@@ -32,6 +33,10 @@ dependencies = [
     "Wand>=0.6.13",
 ]
 requires-python = ">= 3.12"
+
+[project.optional-dependencies]
+# PyMuPDF is AGPL-3.0 (or a commercial licence from Artifex); only downsample_images needs it.
+pymupdf = ["pymupdf>=1.28,<2"]
 
 [dependency-groups]
 dev = [
@@ -46,6 +51,7 @@ test = [
     "coverage>=7.13.5",
     "ipdb>=0.13.13",
     "pillow>=12.2.0",
+    "pymupdf>=1.28,<2",
     "pytest>=9.0.3",
 ]
 publish = [
