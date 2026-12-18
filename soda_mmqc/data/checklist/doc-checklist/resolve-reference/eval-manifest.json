@@ -1,0 +1,88 @@
+{
+  "checklist": "resolve-reference",
+  "defaults": {
+    "matching_metric": "graded_string",
+    "na_values": []
+  },
+  "list_alignment": {
+    "outputs": [
+      "reference"
+    ],
+    "author": []
+  },
+  "fields": {
+    "outputs[].reference": {
+      "matching_metric": "graded_string",
+      "string_compare": "fuzzy_normalized",
+      "match_threshold": 0.95
+    },
+    "outputs[].publication_status": {
+      "matching_metric": "multiclass"
+    },
+    "outputs[].present_in_crossref": {
+      "matching_metric": "multiclass",
+      "skip_when_gold_null": true
+    },
+    "outputs[].registration_agency": {
+      "matching_metric": "graded_string",
+      "string_compare": "exact_normalized",
+      "match_threshold": 1.0,
+      "skip_when_gold_null": true
+    },
+    "outputs[].DOI": {
+      "matching_metric": "graded_string",
+      "string_compare": "exact_normalized",
+      "match_threshold": 1.0,
+      "skip_when_gold_null": true
+    },
+    "outputs[].title": {
+      "matching_metric": "graded_string",
+      "string_compare": "exact_normalized",
+      "match_threshold": 1.0,
+      "skip_when_gold_null": true
+    },
+    "outputs[].container-title": {
+      "matching_metric": "graded_string",
+      "string_compare": "exact_normalized",
+      "match_threshold": 1.0,
+      "skip_when_gold_null": true
+    },
+    "outputs[].issued": {
+      "matching_metric": "multiclass",
+      "skip_when_gold_null": true
+    },
+    "outputs[].volume": {
+      "matching_metric": "graded_string",
+      "string_compare": "exact_normalized",
+      "match_threshold": 1.0,
+      "skip_when_gold_null": true
+    },
+    "outputs[].issue": {
+      "matching_metric": "graded_string",
+      "string_compare": "exact_normalized",
+      "match_threshold": 1.0,
+      "skip_when_gold_null": true
+    },
+    "outputs[].page": {
+      "matching_metric": "graded_string",
+      "string_compare": "exact_normalized",
+      "match_threshold": 1.0,
+      "skip_when_gold_null": true
+    },
+    "outputs[].type": {
+      "matching_metric": "graded_string",
+      "string_compare": "exact_normalized",
+      "match_threshold": 1.0,
+      "skip_when_gold_null": true
+    },
+    "outputs[].author[].family": {
+      "matching_metric": "graded_string",
+      "string_compare": "exact_normalized",
+      "match_threshold": 1.0,
+      "skip_when_gold_null": true
+    },
+    "outputs[].author[].given": {
+      "scored": false
+    }
+  }
+}
