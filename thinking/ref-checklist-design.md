@@ -689,6 +689,13 @@ poisoned gold, traces and recordings holding manuscript text. Controls, folded i
   **`registration_agency`** from doi.org's lookup (`Crossref`, `DataCite`, … or `null` when the DOI
   is registered nowhere): existence rests on that, `present_in_crossref` stays literal. PubMed does
   not cover these (it indexes biomedical literature, not arXiv preprints or Zenodo deposits).
+- **Crossref against PubMed, measured on set A (2026-12-18):** 2,153 distinct DOIs (43 deposits
+  differ only in letter case: DOIs are compared in lower case). Crossref has 2,149 (100%), all 12
+  preprints and all 45 books, chapters and proceedings. PubMed has about 86% (journal articles
+  about 89%: NCBI's ID converter found 1,268 of 2,091, and a PubMed DOI search found 72% of a
+  random 120 of its misses), 1 of the 12 preprints, none of the books, chapters or proceedings.
+  **Crossref is the main source, doi.org / DataCite covers the rest; PubMed is a complement**
+  (PMIDs; retractions for check 4), not the resolver.
 - **Ranking of access paths** (review): code arm = dedicated Crossref tool > PubMed server >>
   general web access.
 
