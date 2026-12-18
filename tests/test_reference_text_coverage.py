@@ -43,7 +43,7 @@ def test_every_gold_reference_is_in_the_pdf_text(example):
     folder = EXAMPLES_DIR / example
     pdf = next((folder / "content").glob("*.pdf"), None)
     if pdf is None:  # bioRxiv no-reuse preprints: scored locally, PDF never committed (.gitignore)
-        pytest.skip("PDF not redistributable; scored locally only")
+        pytest.skip("no PDF in content/")
     gold = [
         row["reference"]
         for row in json.loads((folder / "checks" / "do-ref-checklist" / "expected_output.json").read_text())[
