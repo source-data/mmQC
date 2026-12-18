@@ -31,6 +31,8 @@ class StringCompareMode(str, Enum):
     # Fuzzy after mmqc_utils' normalize_reference: typography (ligatures, dashes,
     # quotes, whitespace) is not counted as a difference.
     FUZZY_NORMALIZED = "fuzzy_normalized"
+    # 1/0 after normalize_reference and lower case: identifiers and canonical record fields.
+    EXACT_NORMALIZED = "exact_normalized"
     SEMANTIC = "semantic"
 
 
@@ -156,6 +158,9 @@ def compare_strings(
         return compare_exact_strings(pred, exp, allows_null=allows_null)
     if mode == StringCompareMode.FUZZY:
         return compare_fuzzy_strings(pred, exp, allows_null=allows_null)
+    if mode == StringCompareMode.EXACT_NORMALIZED:
+        pred, exp = (None if s is None else normalize_reference(s).casefold() for s in (pred, exp))
+        return compare_exact_strings(pred, exp, allows_null=allows_null)
     if mode == StringCompareMode.FUZZY_NORMALIZED:
         pred, exp = (None if s is None else normalize_reference(s) for s in (pred, exp))
         return compare_fuzzy_strings(pred, exp, allows_null=allows_null)

@@ -253,12 +253,16 @@ class TestValidation:
                 }
             )
 
-    def test_list_alignment_must_be_non_empty(self):
-        with pytest.raises(ValueError, match="non-empty array"):
+    def test_list_alignment_empty_means_ordered(self):
+        manifest = parse_eval_manifest({"checklist": "x", "list_alignment": {"authors": []}, "fields": {}})
+        assert manifest.alignment_keys_for("authors") == ()
+
+    def test_list_alignment_must_be_an_array(self):
+        with pytest.raises(ValueError, match="must be an array"):
             parse_eval_manifest(
                 {
                     "checklist": "x",
-                    "list_alignment": {"panels": []},
+                    "list_alignment": {"panels": "panel_label"},
                     "fields": {},
                 }
             )

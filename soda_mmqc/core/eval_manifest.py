@@ -40,6 +40,9 @@ class FieldProfile:
     primitive_list_compare: Optional[PrimitiveListCompareMode] = None
     join_separator: str = DEFAULT_JOIN_SEPARATOR
     sort_before_join: bool = False
+    #: A null gold value means "no gold here": the instance is not scored (e.g. Crossref fields of
+    #: an entry without a DOI). Without it, null gold means "not applicable" and is scored.
+    skip_when_gold_null: bool = False
 
     @property
     def is_profiled(self) -> bool:
@@ -184,10 +187,9 @@ def _parse_list_alignment(raw: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:
     for list_name, keys in raw.items():
         if not isinstance(list_name, str):
             raise ValueError("list_alignment keys must be strings")
-        if not isinstance(keys, list) or not keys:
-            raise ValueError(
-                f"list_alignment[{list_name!r}] must be a non-empty array"
-            )
+        # An empty array means "compare in order, item by item" (e.g. a paper's authors).
+        if not isinstance(keys, list):
+            raise ValueError(f"list_alignment[{list_name!r}] must be an array")
         if not all(isinstance(key, str) and key for key in keys):
             raise ValueError(
                 f"list_alignment[{list_name!r}] must contain non-empty strings"
@@ -214,7 +216,11 @@ def _profile_from_raw(raw: Mapping[str, Any], *, context: str) -> FieldProfile:
     sort_before_join = _parse_sort_before_join(
         raw.get("sort_before_join"), context=context
     )
+    skip_when_gold_null = raw.get("skip_when_gold_null", False)
+    if not isinstance(skip_when_gold_null, bool):
+        raise ValueError(f"{context}.skip_when_gold_null must be a boolean")
     return FieldProfile(
+        skip_when_gold_null=skip_when_gold_null,
         matching_metric=matching_metric,
         na_values=na_values,
         positive_value=positive_value,
@@ -280,6 +286,11 @@ def _merge_profiles(
             override.sort_before_join
             if "sort_before_join" in override_keys
             else defaults.sort_before_join
+        ),
+        skip_when_gold_null=(
+            override.skip_when_gold_null
+            if "skip_when_gold_null" in override_keys
+            else defaults.skip_when_gold_null
         ),
     )
 

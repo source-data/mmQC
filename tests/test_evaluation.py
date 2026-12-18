@@ -339,3 +339,76 @@ class TestExtendedPrimitiveCompareModes:
         pred = {"captions": ["scale bar", "arrow"]}
         result = captions_evaluator.evaluate(gold, pred)
         assert _instance(result, "captions")["score"] == 0.0
+
+
+class TestCrossrefFieldScoring:
+    """resolve-reference (M8): DOIs 1/0 regardless of case; fields with no gold are not scored."""
+
+    @pytest.fixture
+    def refs_evaluator(self) -> FlatEvaluator:
+        schema = {
+            "type": "object",
+            "required": ["outputs"],
+            "properties": {
+                "outputs": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["reference", "DOI"],
+                        "properties": {"reference": {"type": "string"}, "DOI": {"type": ["string", "null"]}},
+                    },
+                }
+            },
+        }
+        manifest = parse_eval_manifest(
+            {
+                "checklist": "refs",
+                "list_alignment": {"outputs": ["reference"]},
+                "fields": {
+                    "outputs[].reference": {
+                        "matching_metric": "graded_string",
+                        "string_compare": "fuzzy_normalized",
+                        "match_threshold": 0.95,
+                    },
+                    "outputs[].DOI": {
+                        "matching_metric": "graded_string",
+                        "string_compare": "exact_normalized",
+                        "match_threshold": 1.0,
+                        "skip_when_gold_null": True,
+                    },
+                },
+            }
+        )
+        return FlatEvaluator(schema, manifest)
+
+    def test_doi_case_ignored_and_null_gold_not_scored(self, refs_evaluator: FlatEvaluator):
+        gold = {"outputs": [{"reference": "Smith J (2020) A title. Cell 1:2", "DOI": "10.1016/J.CELL.2020.01.001"},
+                            {"reference": "Jones K (2019) A book. Springer", "DOI": None}]}
+        pred = {"outputs": [{"reference": "Smith J (2020) A title. Cell 1:2", "DOI": "10.1016/j.cell.2020.01.001"},
+                            {"reference": "Jones K (2019) A book. Springer", "DOI": "10.1007/978-0-000"}]}
+        dois = [i for i in refs_evaluator.evaluate(gold, pred).instances if i.leaf_property == "outputs[].DOI"]
+        assert len(dois) == 1  # the book has no gold DOI: not scored
+        assert dois[0].score == 1.0 and dois[0].layer2 == "match"
+
+
+def test_empty_alignment_keys_compare_authors_in_order():
+    """list_alignment "author": [] pairs items by position: a swap is wrong, a missing author withheld."""
+    schema = {"type": "object", "required": ["outputs"], "properties": {"outputs": {"type": "array", "items": {
+        "type": "object", "required": ["reference", "author"], "properties": {"reference": {"type": "string"},
+        "author": {"type": "array", "items": {"type": "object", "required": ["family"],
+                                               "properties": {"family": {"type": "string"}}}}}}}}}
+    manifest = parse_eval_manifest({"checklist": "t", "list_alignment": {"outputs": ["reference"], "author": []},
+        "fields": {"outputs[].reference": {"matching_metric": "graded_string", "string_compare": "fuzzy_normalized",
+                                            "match_threshold": 0.95},
+                   "outputs[].author[].family": {"matching_metric": "graded_string",
+                                                 "string_compare": "exact_normalized", "match_threshold": 1.0}}})
+    ev = FlatEvaluator(schema, manifest)
+    gold = {"outputs": [{"reference": "A", "author": [{"family": "Smith"}, {"family": "Lee"}]}]}
+
+    def families(author):
+        result = ev.evaluate(gold, {"outputs": [{"reference": "A", "author": author}]})
+        return [(i.score, i.layer1) for i in result.instances if i.leaf_property.endswith("family")]
+
+    assert families([{"family": "smith"}, {"family": "Lee"}]) == [(1.0, "correct_applicable")] * 2
+    assert families([{"family": "Lee"}, {"family": "Smith"}]) == [(0.0, "correct_applicable")] * 2
+    assert families([{"family": "Smith"}]) == [(1.0, "correct_applicable"), (0.0, "withheld_applicable")]

@@ -191,8 +191,12 @@ class FlatEvaluator:
             elif leaf_spec.kind is LeafKind.SCALAR:
                 instances.append(self._evaluate_scalar(exp, pred, leaf_spec))
             else:
+                profile = self.manifest.profile_for(leaf_spec.eval_pattern)
+                skip_null = profile is not None and profile.skip_when_gold_null
                 instances.extend(
-                    self._evaluate_row_leaves(exp, pred, leaf_spec, pairings)
+                    i
+                    for i in self._evaluate_row_leaves(exp, pred, leaf_spec, pairings)
+                    if not (skip_null and i.exp_value is None)
                 )
 
         return EvaluationResult(
@@ -216,7 +220,12 @@ class FlatEvaluator:
                 gold_ancestors,
                 pred_ancestors,
             ) in _iter_eval_list_contexts(spec, exp, pred, pairings):
-                if spec.is_predictive:
+                # list_alignment "name": [] = compare in order, item by item. Only an explicit
+                # empty list: a missing entry (None) still goes to align_object_rows, which raises.
+                ordered = spec.is_predictive and self.manifest.alignment_keys_for(
+                    spec.alignment_list_name
+                ) == ()
+                if spec.is_predictive and not ordered:
                     assert spec.alignment_list_name is not None
                     pairing = align_object_rows(
                         gold_rows,

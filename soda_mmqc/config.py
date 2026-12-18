@@ -346,7 +346,7 @@ def resolve_agentic_runtime_root() -> Path:
         )
     return root
 # Manifest string_compare modes (see core/leaves.py StringCompareMode)
-STRING_COMPARE_MODES = ("exact", "fuzzy", "semantic")
+STRING_COMPARE_MODES = ("exact", "fuzzy", "fuzzy_normalized", "exact_normalized", "semantic")
 
 # SentenceTransformer model for string_compare: semantic
 DEFAULT_SENTENCE_TRANSFORMER_MODEL = "all-MiniLM-L6-v2"

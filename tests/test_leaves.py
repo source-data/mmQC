@@ -390,3 +390,9 @@ def test_fuzzy_normalized_ignores_typography():
     assert compare_strings(pred, gold, mode=StringCompareMode.FUZZY).score < 1
     assert compare_strings(pred, gold, mode=StringCompareMode.FUZZY_NORMALIZED).score == 1
     assert compare_strings(None, None, mode=StringCompareMode.FUZZY_NORMALIZED, allows_null=True).score == 1
+
+
+def test_exact_normalized_is_one_or_zero():
+    assert compare_strings("10.1016/J.CELL.1", "10.1016/j.cell.1", mode=StringCompareMode.EXACT_NORMALIZED).score == 1
+    assert compare_strings("Cell  “Reports”", 'cell "reports"', mode=StringCompareMode.EXACT_NORMALIZED).score == 1
+    assert compare_strings("Cell Rep", "Cell Reports", mode=StringCompareMode.EXACT_NORMALIZED).score == 0
