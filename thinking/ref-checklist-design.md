@@ -572,6 +572,26 @@ DOI. Using it as gold avoids the M5b problem, where printed text and deposit did
 | `resolve-reference` | the entry turned into its Crossref record (checks 2 and, through the fields, 3) | M8 |
 | `preprint-has-publication` | a cited preprint has a published version, to flag | after M8, its own check |
 
+**The hierarchy (2026-12-18).** The entry point calls skills, skills call skills; each skill's
+`requires` names exactly what its prose calls:
+
+```text
+do-ref-checklist                 entry point: one row per entry; each check adds its fields
+├── list-reference-entries       shared, no tools, no contract: the inventory
+├── resolve-reference            check: each entry as its Crossref record
+│   ├── list-reference-entries
+│   └── tool: crossref           dedicated, fixed host, granted by name
+└── preprint-has-publication     check (after M8)
+    └── resolve-reference
+```
+
+**One benchmark per level.** Each check owns its contract and gold and is scored alone; the
+entry point's contract is the union of its checks' (as in `fig-checklist`), versioned as checks
+are added. Extraction (`do-ref-checklist` / `list-reference-entries`, 36 papers, layer S) is done;
+resolution (sets A, B, C, and `publication_status`) and preprint-to-published (set D) follow. A
+regression then shows its level: a missing row (extraction), a wrong field (resolution), or
+missing PDF text (`tests/test_reference_text_coverage.py`).
+
 **Output of `resolve-reference`, per entry** (rows of `outputs[]`, beside `reference`), in
 Crossref's own field names:
 
