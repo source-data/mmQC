@@ -577,6 +577,7 @@ Crossref's own field names:
 
 ```json
 {"reference": "…as printed…",
+ "publication_status": "published",
  "present_in_crossref": true,
  "DOI": "10.1038/…",
  "title": "…", "author": [{"family": "…", "given": "…"}],
@@ -644,18 +645,18 @@ poisoned gold, traces and recordings holding manuscript text. Controls, folded i
    logs keep the DOI and a query hash, not the query text; Crossref strings escaped on render,
    links only as `https://doi.org/` plus the validated DOI.
 
-**Open decisions from the review (they change the design; to decide):**
-- **Who sets `present_in_crossref`?** The review's strongest recommendation: the agent proposes
-  a DOI, and **code** fetches the record and sets `present_in_crossref` and the canonical fields.
-  An injected instruction then cannot make a fabricated reference pass, and scoring becomes
-  exact. The agent's fields are kept only when no record exists.
-- **Confidential entries:** skip the lookup for entries that say unpublished, submitted, in
-  preparation, personal communication or in press, and answer `present_in_crossref: false`
-  with fields from the printed text?
-- **Disclosure:** is sending the reference strings of an unpublished manuscript to Crossref,
-  NCBI or Anthropic's PubMed server acceptable under EMBO's confidentiality terms? Should a
-  `false` warning be for editors only, not shown to authors as "possibly fabricated"? From
-  which network does soda-curation's lookup run, with what egress allowlist?
+**Decisions from the review (2026-12-18):**
+- **Code sets `present_in_crossref`, not the agent.** The agent proposes a DOI; code fetches
+  `api.crossref.org/works/{doi}` and sets `present_in_crossref` and the canonical fields from the
+  record. The agent's fields are kept only when no record exists. An injected instruction cannot
+  make a fabricated reference pass, and scoring becomes exact.
+- **A field says whether an entry is published: `publication_status`**, filled by the agent from
+  the printed entry: `published`, `in_press`, `submitted`, `in_preparation`, `unpublished`,
+  `personal_communication`, `preprint`. Code looks up only `published`, `in_press` and `preprint`
+  entries; the others get `present_in_crossref: false` with fields from the printed text, and no
+  query leaves the host. Scored 1/0 like the other fields.
+- **Disclosure to Crossref, NCBI or Anthropic's PubMed server is out of scope** here: it goes into
+  soda-curation's terms of use, which authors accept.
 - **Ranking of access paths** (review): code arm = dedicated Crossref tool > PubMed server >>
   general web access.
 
