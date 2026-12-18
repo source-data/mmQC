@@ -1,6 +1,7 @@
 ---
 title: Reference checklist (design note)
 date: 2026-12-14
+updated: 2026-12-18
 tags: [ref-checklist, references, citations, skills, grobid, verificite, benchmark, harness]
 status: draft
 supersedes: the 2026-12-08 rewrite (826b6aa33); revises the 2026-10-20 draft
@@ -40,6 +41,21 @@ Open decisions are collected in
 [Decisions still open](#decisions-still-open). Taxonomies proposed here (citation
 function, cited-work type, identity-match grades) are drafts for a human to
 settle, not choices made by this note.
+
+## Status, 2026-12-18
+
+- **Extraction is agentic (decided 2026-12-16).** On 36 papers (2,413 entries; EMBO Press, Nature,
+  PLOS, J Biol Chem, LSA, bioRxiv; author-year and numbered styles) Claude Sonnet 5.5 with
+  `list-reference-entries` v2 finds every entry, invents none; GROBID 0.8.2 loses about 3% (9% on
+  bioRxiv). GROBID is not pursued; the GROBID arm, client and merge rule stay as a record. Details in
+  [log.md](log.md) (2026-12-15 to 2026-12-18) and the M5b plan
+  ([plans/2026-12-16-ref-checklist-m5b-gold-39.md](plans/2026-12-16-ref-checklist-m5b-gold-39.md)).
+- **The checks live in `doc-checklist/`**, not `ref-checklist/` (2026-12-15).
+- **The weak point is the PDF text**, guarded by the PDFium page fallback and
+  `tests/test_reference_text_coverage.py`. `mmqc_utils` 0.4.0's `shrink_pdf` keeps that text
+  byte-identical; 0.3.6's rewrote it.
+- **Next: [M8, references as Crossref records](#m8-references-as-crossref-records-decided-2026-12-18).**
+  Sections below written before 2026-12-16 still describe GROBID as a candidate.
 
 ## What the checklist should catch
 
@@ -536,11 +552,116 @@ Each milestone gets its own plan before work starts.
 | M1. First paper | contracts of `doc-checklist/do-ref-checklist` (`schema.json`, `eval-manifest.json`, `benchmark.json`); msb-02's example folder, PDF and gold; the gold builder and its test | the gold validates against the schema, and scoring it against itself gives 1.0 |
 | M2. `mmqc_utils` | `normalize_reference()`, the GROBID client, TEI to `raw_reference` strings; tests on a recorded TEI, no server; a compose file for GROBID 0.8.2; agreed with the `mmqc_utils` maintainer | tests pass |
 | M3. GROBID arm | a script: PDF to predictions in the run layout | `mmqc score` scores msb-02 |
-| M4. Agentic arm | `PdfExample` and `TeiXmlExample`; `do-ref-checklist` and `list-reference-entries` v1; `version-manifest.yaml` and `model-defaults.yaml`; msb-02 on both providers | scored; `publish_langfuse_skills.py --dry-run` passes for ref-checklist |
-| M5. The other 9 papers | gold, PDFs (licences permitting), all arms | scored |
-| M6. Experiment | preregistered in [experiments/](experiments/README.md): GROBID against the agent on the 10 papers, both providers, replicates | the report |
-| M7. soda-curation, only if M6 confirms GROBID | the GROBID service and the same `mmqc_utils` build in soda-curation, on the same PDF | same output as the benchmark |
-| M8. Checks 2 and 3 | output and scoring defined; VerifiCite's code ported as the code arm; the agent arm with PubMed / Crossref | its own plan |
+| M4. Agentic arm | **done 2026-12-15** on Claude (`TeiXmlExample` dropped: not needed); the OpenAI arm not run (its key was rejected) | scored; `publish_langfuse_skills.py --dry-run` passes for ref-checklist |
+| M5. The other papers | **done 2026-12-17**: 10 papers, then 28 more from Crossref fields (M5b); 36 papers after dropping deposit, version and licence problems | scored |
+| M6. Experiment | **decided without a preregistered report** (2026-12-16): agentic, on the M5 numbers | — |
+| M7. soda-curation | **GROBID dropped.** Instead: the agentic `do-ref-checklist` into production (Langfuse, soda-curation), when the checklist is ready | same output as the benchmark |
+| M8. Checks 2 and 3 | **designed 2026-12-18**: [references as Crossref records](#m8-references-as-crossref-records-decided-2026-12-18) | its own plan |
+
+## M8: references as Crossref records (decided 2026-12-18)
+
+**Idea.** Each extracted entry is turned into the Crossref record of the work it cites. Crossref's
+record is the standard form of the reference: the full journal name, authors' given names, the
+DOI. Using it as gold avoids the M5b problem, where printed text and deposit did not agree.
+
+**One skill per test.**
+
+| Skill | Tests | Status |
+|---|---|---|
+| `list-reference-entries` | every entry found | done |
+| `resolve-reference` | the entry turned into its Crossref record (checks 2 and, through the fields, 3) | M8 |
+| `preprint-has-publication` | a cited preprint has a published version, to flag | after M8, its own check |
+
+**Output of `resolve-reference`, per entry** (rows of `outputs[]`, beside `reference`), in
+Crossref's own field names:
+
+```json
+{"reference": "…as printed…",
+ "present_in_crossref": true,
+ "DOI": "10.1038/…",
+ "title": "…", "author": [{"family": "…", "given": "…"}],
+ "container-title": "…", "issued": 2019,
+ "volume": "…", "issue": "…", "page": "…", "type": "journal-article"}
+```
+
+- **The fields are always filled.** From Crossref when the work is there, otherwise from the
+  printed text. **`present_in_crossref`** says which. So production still gets structured data
+  for every entry, and can decide whether `false` raises a warning on that record (possibly
+  fabricated, or just not in Crossref: books, software, reports).
+
+**Gold.**
+- **Set A, clean:** the 2,197 of 2,413 entries whose deposit gives the DOI of the cited work. The
+  gold is **that DOI's Crossref record, fetched once by code and frozen** in the example folder
+  with its fetch date: Crossref records change, the gold must not.
+- The 216 entries without a DOI (mostly PLOS: books, reports, software) are left unscored here:
+  whether they "exist" is not a clean 1/0 against Crossref.
+- **Set B, injected errors:** entries of set A with a changed year, a misspelt author, a changed
+  title word, a changed DOI digit, and whole fabricated entries. Gold by construction: the
+  original record (the skill must recover the work), or `present_in_crossref: false` for a
+  fabricated one.
+- **Set C, real model errors:** VerifiCite's ChatGPT citations (Walters & Wilder, 636, labelled
+  existing or fabricated).
+- **Set D, preprints with a publication:** for `preprint-has-publication`. bioRxiv preprints whose
+  Crossref record links the published version; gold built automatically. Preprint-against-published
+  cases from M5b are kept out of sets A to C.
+
+**Scoring: 1/0 wherever possible.** `present_in_crossref` 1/0; `DOI` exact 1/0; the other
+fields 1/0 against the frozen record after `normalize_reference()` and case folding (authors:
+the list of family names, in order). With Crossref access the agent should be exact.
+
+**Arms, the experiment of M8.**
+- **Code:** VerifiCite's Crossref lookup, ported.
+- **Agent + Crossref:** access to be decided. `WebFetch` returns a second model's reading of the
+  page, not the page (2026-11-30), which works against exact fields; a dedicated tool with the
+  host fixed to `api.crossref.org` would return the record itself.
+- **Agent + PubMed / PMC:** already implemented (`web=("pubmed",)`, Anthropic's PubMed server).
+  It covers biomedicine, gives PMID and DOI, and writes fields in NLM style (abbreviated
+  journals), so against Crossref-shaped gold it is judged first on `DOI` and
+  `present_in_crossref`. First measurement: how many of set A's DOIs PubMed knows at all.
+
+**Security (design-mode review, 2026-12-18).** Manuscript text is untrusted and, in
+soda-curation, confidential; the agent's queries leave our host. Threats: exfiltration through
+injected URLs or free-text queries, tampering ("mark every reference present"), confidential
+entries ("submitted", "in preparation") sent to third parties, Crossref throttling EMBO's IP,
+poisoned gold, traces and recordings holding manuscript text. Controls, folded into the design:
+
+1. **No `WebFetch` / `WebSearch` for `resolve-reference`** on confidential manuscripts, and never
+   `web=True`: grant by name only. General web access is at most a benchmark-only comparison on
+   public papers.
+2. **Crossref access is a dedicated in-process tool, granted by name** (`web=("crossref",)`, like
+   `pubmed`). It takes only structured parameters (`doi`, validated against
+   `^10\.\d{4,9}/\S+$` and percent-encoded; or `bibliographic`, length-capped), has no URL
+   argument, a fixed host over HTTPS, no off-host redirects, a timeout, a size cap, `select=`
+   limited to the schema's fields (no abstract), a call budget per entry and per manuscript, and
+   backoff on 429.
+3. **Only reference text leaves the host:** a `bibliographic` query is rejected unless it is a
+   normalised substring of an extracted entry that is itself in the PDF text.
+4. **Gold:** DOIs from the publisher's deposit only, never from model output; the raw record
+   frozen with fetch date, URL and sha256; tests offline; set B from a committed script with a
+   fixed seed.
+5. **Operations:** a role mailbox for Crossref's polite pool, never a personal address; tokens
+   from the environment, scrubbed from recordings; recordings only on public benchmark papers;
+   logs keep the DOI and a query hash, not the query text; Crossref strings escaped on render,
+   links only as `https://doi.org/` plus the validated DOI.
+
+**Open decisions from the review (they change the design; to decide):**
+- **Who sets `present_in_crossref`?** The review's strongest recommendation: the agent proposes
+  a DOI, and **code** fetches the record and sets `present_in_crossref` and the canonical fields.
+  An injected instruction then cannot make a fabricated reference pass, and scoring becomes
+  exact. The agent's fields are kept only when no record exists.
+- **Confidential entries:** skip the lookup for entries that say unpublished, submitted, in
+  preparation, personal communication or in press, and answer `present_in_crossref: false`
+  with fields from the printed text?
+- **Disclosure:** is sending the reference strings of an unpublished manuscript to Crossref,
+  NCBI or Anthropic's PubMed server acceptable under EMBO's confidentiality terms? Should a
+  `false` warning be for editors only, not shown to authors as "possibly fabricated"? From
+  which network does soda-curation's lookup run, with what egress allowlist?
+- **Ranking of access paths** (review): code arm = dedicated Crossref tool > PubMed server >>
+  general web access.
+
+**Build order.** 1. Freeze set A's records (gold builder, offline afterwards). 2. Contracts and
+`resolve-reference` v1. 3. The code arm, then the agent arms. 4. Set B. 5. Set C. 6. Set D and its
+check.
 
 ## Decisions still open
 

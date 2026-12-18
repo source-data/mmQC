@@ -42,7 +42,7 @@ def _found(entry: str, text: str) -> float:
 def test_every_gold_reference_is_in_the_pdf_text(example):
     folder = EXAMPLES_DIR / example
     pdf = next((folder / "content").glob("*.pdf"), None)
-    if pdf is None:  # bioRxiv no-reuse preprints: scored locally, PDF never committed (.gitignore)
+    if pdf is None:  # a PDF that is not in content/ (e.g. kept out of git): nothing to check
         pytest.skip("no PDF in content/")
     gold = [
         row["reference"]
