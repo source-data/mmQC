@@ -40,9 +40,10 @@ sources it rests on.
   run in the EU). A quote shows what the page says, not that the page is
   right.
 - **EU processing is not a requirement of the search backend.** Confirmed
-  (Thomas, 2026-12-18): "residency outside EU is fine for search". Residency never covered the text a query carries anyway. The
-  stored domain questions contain nothing confidential. What a query
-  written from a manuscript may contain stays a rule to set (decision G4).
+  (Thomas, 2026-12-18): "residency outside EU is fine for search".
+  Residency never covered the text a query carries anyway. A question
+  written in a session may draw on the manuscript; what it may contain is
+  the caller's rule (G4).
   The EU constraint on the model that drives the session (Claude on
   Bedrock, and the rest of phase 3) is unchanged. Because this search runs
   from our side, it works on those routes too.
@@ -110,8 +111,8 @@ sessions with `WebSearch` granted, almost all in `set0-tools`.
     PubMed's;
   - none on what a question contains: that is the caller's (G4).
 - **A built-in skill**, `builtin-grounding-search`, like
-  `builtin-pubmed-search`. It covers when to ask (the stored questions,
-  claims the agent is unsure of) and how to phrase a question.
+  `builtin-pubmed-search`. It covers when a web search helps (a fact the
+  agent is unsure of or needs to check) and how to phrase a question.
 - **Grant:** `"grounding"` in `web=` (G7), on every host.
 
 ## The three backends
@@ -231,8 +232,10 @@ this.
     what they may contain are dagskill's, as the caller.
   - The harness's part: send the question as given and record it in
     `grounding.jsonl`.
-  - For now, a small list of such questions goes into the question set.
-    Revisit when dagskill is further along.
+  - For now, a small list of such questions goes into the question set,
+    as test material. Revisit when dagskill is further along.
+  - A store of questions matched to the moment they apply is parked (see
+    Parked).
 - **G5. Fetch. Decided (Thomas, 2026-12-18): left out for now.** dagskill
   made 11 fetches in 1,120 sessions.
 - **G6. `web=True` after this. Decided (Thomas, 2026-12-18): "remove
@@ -297,6 +300,20 @@ G7 to G10 came up while writing the implementation plan (2026-12-17).
     grant `grounding`.
   - **Kept:** each source's `page_age` in `grounding.jsonl`, as source
     data, not as a limit.
+
+## Parked
+
+- **A store of domain questions (Thomas, 2026-12-18): parked.** The idea:
+  dagskill keeps domain questions, and each is asked when a session's
+  context matches it. Discussed: the questions are separate from the
+  grounding server; the agent uses `ask_web` when it needs to, invited by
+  skills. A skill can carry tens of questions, not thousands, so a large
+  store would need retrieval (a lookup tool for the agent, or matching on
+  the manuscript's entities before the session). Pre-answering the
+  questions once and storing checked answers would make it a knowledge
+  base: "we will not manage to maintain this. This is an entire knowledge
+  base. It is too much for us." Parked; "we will return to it maybe in a
+  different manner."
 
 ## Steps (draft)
 

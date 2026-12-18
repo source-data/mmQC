@@ -30,13 +30,15 @@ replaced by the milestones below. The demo behind G1 and G3 is
   behind it later (for instance if the search must run in the EU).
 
 **Scope:** `mmqc_harness` in this repository: a new server package, the
-harness's handling of our servers, the three hosts, the docs. dagskill's
-stored questions come from dagskill, with Thomas.
+harness's handling of our servers, the three hosts, the docs. When a
+session asks is up to the callers' skills.
 
 **Non-goals:**
 
 - a fetch tool (G5: left out for now);
 - OpenAI or Google as backends;
+- a store of domain questions and its matching (parked: phase 2 plan,
+  "Parked");
 - EU processing of the search (not required: Thomas, 2026-12-18);
 - measurements: the check in Milestone 2 is read with Thomas, not scored;
   anything larger is an experiment with its own preregistration.
@@ -104,8 +106,8 @@ questions it is checked on.
 2. **The question set.**
    - dagskill's factual web queries (plan, "What dagskill's sessions
      searched for"), rewritten as questions;
-   - a small list of domain questions of the kind dagskill's gap analysis
-     is to produce (G4), with Thomas;
+   - a small list of domain questions, the pitfalls a reviewer would
+     check (drafted; test material only);
    - 3 to 5 questions whose answer is in a known preprint or its published
      version, with the title and DOIs to exclude, to test leakage;
    - each with an expected answer where one is known.
@@ -314,8 +316,8 @@ built-in skill and its record beside the trace.
    them without a `grounding` grant, as `date_limit` without `pubmed`.
 3. **The built-in skill (gate 4A).** `builtin-grounding-search`, drafted
    and handed to Thomas before any session uses it. It covers:
-   - when to ask: a stored domain question, or a claim the session is
-     unsure of;
+   - when to ask: a fact the session is unsure of or needs to check (a
+     cell line, a reagent, a method, a threshold);
    - how to phrase a question: one fact, self-contained (what a question
      may contain is the caller's rule, G4);
    - how to read the answer: segments without a quote are unsupported; a
@@ -353,8 +355,8 @@ server offline (from the cache).
      PubMed only and the web can still carry what came after the date);
    - `session-records.md` (`grounding.jsonl`);
    - the server's `README.md`;
-   - `dagskill-upgrade.md`, on how to store domain questions and ask them
-     through the skill.
+   - `dagskill-upgrade.md`, on granting `grounding` and writing skills
+     that invite its use.
 4. **Gate 5A.** The public interface: `grounding_server`,
    `GroundingServer`, `servers=` and the registry's public names, in
    `mmqc_harness.__all__`.

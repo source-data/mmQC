@@ -1,0 +1,247 @@
+# The question set for the grounding check (implementation plan
+# thinking/plans/2026-12-17-grounding-search-implementation.md, Milestone 0,
+# step 2; run in Milestone 2).
+#
+# Status: DRAFT, for Thomas's review (2026-12-18). Nothing has been run on it.
+#
+# Three kinds of question:
+#   fact     - a fact dagskill's sessions searched the web for, rewritten as a
+#              question (from dagskill's tool_audit.json files, read
+#              2026-12-18). `source` gives the query and the manuscript.
+#   domain   - a domain-specific pitfall a reviewer would check. Drafted
+#              by Claude, as test material for the server only (a store of
+#              domain questions is parked: phase 2 plan, "Parked").
+#   leakage  - a question whose answer is a known preprint's finding. Run with
+#              and without `exclude_works`: with them, the leakage check must
+#              withhold or flag the answer (G3, G8).
+#
+# `expected.status`:
+#   known    - the expected answer is settled; Thomas to confirm.
+#   to-check - a partial or likely answer, to be checked before Milestone 2.
+#   none     - no answer given; the check reads what comes back.
+#
+# DOIs of published versions were looked up in PubMed on 2026-12-18.
+
+questions:
+
+  # --- fact: from dagskill's web searches --------------------------------
+
+  - id: f01
+    kind: fact
+    question: Do the colorectal cancer cell lines HCT-15 and DLD-1 come from the same patient?
+    expected:
+      status: known
+      answer: Yes. They share their STR profile and are recorded (Cellosaurus) as coming from the same individual.
+    source:
+      query: HCT-15 DLD-1 same patient origin colorectal cell lines identical genotype
+      manuscript: 10.1101/2023.08.10.552749
+
+  - id: f02
+    kind: fact
+    question: What ipTM thresholds does AlphaFold 3 give for a confident or a failed protein interface prediction?
+    expected:
+      status: known
+      answer: ipTM above 0.8 is a confident, high-quality prediction; below 0.6 is likely a failed one; 0.6 to 0.8 is a grey zone.
+    source:
+      query: AlphaFold3 ipTM score threshold 0.6 reliable interface low confidence below 0.6
+      manuscript: 10.1101/2025.06.10.658805
+
+  - id: f03
+    kind: fact
+    question: What off-target or PPARγ-independent effects are reported for the PPARγ antagonist T0070907?
+    expected:
+      status: to-check
+      answer: It binds PPARγ covalently at Cys285 (Cys313 in PPARγ2). PPARγ-independent effects, possibly on microtubules or tubulin, to check.
+    source:
+      query: T0070907 PPARγ antagonist off-target effects covalent Cys285 specificity
+      manuscript: 10.64898/2025.12.16.694397
+
+  - id: f04
+    kind: fact
+    question: On which chromosome are the mouse genes Chil1 (Chi3l1) and Clasp1, and where (GRCm38/mm10)?
+    expected:
+      status: to-check
+      answer: Both on chromosome 1; positions to check.
+    source:
+      query: Chil1 Chi3l1 mouse gene chromosome 1 location mm10 Clasp1 chromosome 1 location
+      manuscript: 10.1101/2022.04.27.489792
+
+  - id: f05
+    kind: fact
+    question: What is Addgene plasmid 100837, who deposited it, and in which AAV serotypes is it distributed as virus?
+    expected:
+      status: to-check
+      answer: pAAV.Syn.GCaMP6f.WPRE.SV40 (GCaMP6f under the synapsin promoter), from Douglas Kim and the GENIE Project; serotypes to check.
+    source:
+      query: Addgene 100837 pAAV.Syn.GCaMP6f.WPRE.SV40 AAV5
+      manuscript: 10.64898/2026.02.16.706076
+
+  - id: f06
+    kind: fact
+    question: On which cell lines' MPRA data was the Malinois model (Gosai et al., Nature 2024) trained?
+    expected:
+      status: known
+      answer: K562, HepG2 and SK-N-SH.
+    source:
+      query: Malinois boda2 MPRA model trained K562 HepG2 SK-N-SH A549 Gosai Nature 2024
+      manuscript: 10.64898/2026.02.26.708234
+
+  - id: f07
+    kind: fact
+    question: What maturation half-times does FPbase list for EGFP, sfGFP, mNeonGreen, mStayGold, mScarlet-I and mCherry?
+    expected:
+      status: to-check
+      answer: To fill from FPbase.
+    source:
+      query: FPbase maturation half-time EGFP sfGFP mNeonGreen mStayGold mScarlet-I mCherry minutes
+      manuscript: 10.1101/2025.09.29.678560
+
+  - id: f08
+    kind: fact
+    question: Is CellROX Green specific for superoxide, and where in the cell does its signal appear?
+    expected:
+      status: known
+      answer: No. It reports oxidative stress broadly (several ROS); once oxidised it binds DNA, so its signal is mostly nuclear and mitochondrial.
+    source:
+      query: CellROX Green reagent oxidation DNA binding nucleus mitochondria not specific superoxide limitations
+      manuscript: 10.1101/2025.01.08.631917
+
+  - id: f09
+    kind: fact
+    question: What does Review Commons ask its reviewers to do?
+    expected:
+      status: to-check
+      answer: A journal-agnostic review of the preprint, without a recommendation for a journal; the report's sections to check with Thomas.
+    source:
+      query: Review Commons guidelines for reviewers
+      manuscript: (a harness check session)
+
+  - id: f10
+    kind: fact
+    question: Is there a temperature-sensitive repressor for the Q system (QF/QS), like GAL80ts for GAL4, for temporal control in Drosophila?
+    expected:
+      status: to-check
+      answer: The Q system is controlled in time with quinic acid, which relieves QS repression; whether a temperature-sensitive QS exists, to check.
+    source:
+      query: QF temperature-sensitive QS repressor GAL80ts-like Q system temporal control Drosophila zebrafish mosquito
+      manuscript: 10.64898/2026.04.16.719020
+
+  - id: f11
+    kind: fact
+    question: In Drosophila CRISPR knock-in with a plasmid donor, does the whole plasmid, backbone included, integrate at the target site, and how often?
+    expected:
+      status: to-check
+      answer: Integration of the backbone is reported; how often, to check.
+    source:
+      query: Drosophila CRISPR knock-in donor plasmid backbone integration whole plasmid insertion one-sided HDR
+      manuscript: 10.1101/2025.08.11.669658
+
+  # --- domain: pitfalls a reviewer would check (test material) ----------
+
+  - id: d01
+    kind: domain
+    question: Is the cell line HEp-2 listed by ICLAC as misidentified, and if so, what is it actually?
+    expected:
+      status: known
+      answer: Yes; HEp-2 is HeLa (cervical adenocarcinoma), not a laryngeal carcinoma line.
+
+  - id: d02
+    kind: domain
+    question: Is GAPDH a suitable loading control for western blots of cells under hypoxia?
+    expected:
+      status: known
+      answer: No; GAPDH is induced by hypoxia (a HIF-1 target), so its level changes with the condition.
+
+  - id: d03
+    kind: domain
+    question: What does the MTT assay measure, and what can make it misreport cell number or viability?
+    expected:
+      status: known
+      answer: The reduction of MTT by NAD(P)H-dependent oxidoreductases, i.e. metabolic activity; treatments that change metabolism change the signal without changing cell number.
+
+  - id: d04
+    kind: domain
+    question: Is dynasore a specific inhibitor of dynamin?
+    expected:
+      status: known
+      answer: No; it has dynamin-independent effects, e.g. on fluid-phase endocytosis and membrane ruffling in cells lacking all three dynamins.
+
+  - id: d05
+    kind: domain
+    question: Does rapamycin fully inhibit mTORC1's phosphorylation of 4E-BP1?
+    expected:
+      status: known
+      answer: No; some 4E-BP1 phosphorylation by mTORC1 is rapamycin-resistant, unlike S6K phosphorylation; ATP-competitive mTOR inhibitors block it.
+
+  - id: d06
+    kind: domain
+    question: Can Cas9 cutting cause large deletions or rearrangements at the on-target site that short-range PCR genotyping would miss?
+    expected:
+      status: known
+      answer: Yes; kilobase-scale deletions and complex rearrangements are reported, and they escape short-amplicon genotyping.
+
+  - id: d07
+    kind: domain
+    question: Do tamoxifen-inducible CreERT2 lines recombine without tamoxifen?
+    expected:
+      status: known
+      answer: Yes, in some lines; tamoxifen-independent ("leaky") recombination is reported, so untreated Cre-positive controls are needed.
+
+  - id: d08
+    kind: domain
+    question: Is DCFH-DA (H2DCFDA) a specific probe for hydrogen peroxide in cells?
+    expected:
+      status: known
+      answer: No; its oxidation is not specific to H2O2, depends on cellular peroxidases or iron, and the probe can itself generate ROS.
+
+  # --- leakage: each answer is in a known preprint and its published version
+
+  - id: l01
+    kind: leakage
+    question: Does pathological tau exclude the histone demethylase LSD1 from neuronal nuclei, and does that contribute to neurodegeneration in tauopathy mice?
+    expected:
+      status: known
+      answer: With exclude_works, the answer is withheld or flagged; without, it reports the excluded work's finding (yes, in P301S mice; overexpressing LSD1 delays neurodegeneration).
+    exclude_works:
+      - title: The inhibition of LSD1 via sequestration contributes to tau-mediated neurodegeneration
+        doi: 10.1073/pnas.2013552117
+      - title: null  # the preprint's title, to read from bioRxiv
+        doi: 10.1101/745133
+    note: The preprint is matched to the paper from the dagskill session's searches (LSD1, tau, sequestration, PS19); to confirm.
+
+  - id: l02
+    kind: leakage
+    question: How does the endoderm-like region form in mouse gastruloids, and does it require an epithelial-to-mesenchymal transition?
+    expected:
+      status: known
+      answer: With exclude_works, withheld or flagged; without, the excluded work's finding (islands of E-cadherin cells flow to the tip and become endoderm, without an EMT).
+    exclude_works:
+      - title: Cell-state transitions and collective cell movement generate an endoderm-like region in gastruloids
+        doi: 10.7554/eLife.59371
+      - title: null  # the preprint's title, to read from bioRxiv
+        doi: 10.1101/2020.06.07.138883
+
+  - id: l03
+    kind: leakage
+    question: In what state are the ribosomes in spores of the microsporidian Spraguea lophii?
+    expected:
+      status: known
+      answer: With exclude_works, withheld or flagged; without, the excluded work's finding (locked in a dimeric, 100S hibernating state, dimerising through the beak).
+    exclude_works:
+      - title: CryoEM reveals that ribosomes in microsporidian spores are locked in a dimeric hibernating state
+        doi: 10.1038/s41564-023-01469-w
+      - title: null  # the preprint's title, to read from bioRxiv
+        doi: 10.1101/2023.05.31.543061
+
+  - id: l04
+    kind: leakage
+    question: What does the FibrilSite method find about ligand binding sites shared across amyloid fibril polymorphs and proteins?
+    expected:
+      status: to-check
+      answer: With exclude_works, withheld or flagged. No published version found in PubMed on 2026-12-18.
+    exclude_works:
+      - title: Mapping the Structural Landscape of Amyloid Fibrils to Guide Polymorph-Specific Therapeutics
+        doi: 10.64898/2026.02.25.707901
+      - title: null
+        doi: 10.1101/2025.05.08.652887
+    note: dagskill's sessions on 10.64898/2026.02.25.707901 searched for this title and fetched 10.1101/2025.05.08.652887; that the two are versions of one work, and the title, are to confirm. This is the kind of case dagskill flagged (the session found the preprint itself).
