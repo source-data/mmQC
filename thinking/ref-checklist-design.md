@@ -599,6 +599,7 @@ Crossref's own field names:
 {"reference": "…as printed…",
  "publication_status": "published",
  "present_in_crossref": true,
+ "registration_agency": "Crossref",
  "DOI": "10.1038/…",
  "title": "…", "author": [{"family": "…", "given": "…"}],
  "container-title": "…", "issued": 2019,
@@ -677,6 +678,17 @@ poisoned gold, traces and recordings holding manuscript text. Controls, folded i
   query leaves the host. Scored 1/0 like the other fields.
 - **Disclosure to Crossref, NCBI or Anthropic's PubMed server is out of scope** here: it goes into
   soda-curation's terms of use, which authors accept.
+- **Scoring `author`:** the output keeps Crossref's `author[] {family, given}`; the score is the
+  ordered list of family names, exact (given names vary most in form).
+- **Entries without a deposited DOI (216):** in the first check (each entry turned into fields)
+  every entry counts: the row at layer S and `publication_status` are scored, the Crossref fields
+  are left unscored (a gold row marked unscored). The validation checks after it (resolvable,
+  identity) take only entries with a DOI.
+- **Set A, frozen (2026-12-18):** 2,196 distinct DOIs; 2,192 found in Crossref, 4 not found. The
+  4 are DataCite DOIs (two arXiv, two Zenodo): real works outside Crossref. So code also records
+  **`registration_agency`** from doi.org's lookup (`Crossref`, `DataCite`, … or `null` when the DOI
+  is registered nowhere): existence rests on that, `present_in_crossref` stays literal. PubMed does
+  not cover these (it indexes biomedical literature, not arXiv preprints or Zenodo deposits).
 - **Ranking of access paths** (review): code arm = dedicated Crossref tool > PubMed server >>
   general web access.
 
