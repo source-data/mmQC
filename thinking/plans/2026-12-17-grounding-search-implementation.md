@@ -1,0 +1,384 @@
+---
+title: A grounding search for every host (pan-provider phase 2) — implementation plan
+date: 2026-12-17
+status: draft
+---
+
+# A grounding search for every host (pan-provider phase 2) — implementation plan
+
+**Goal:** a session on any of the three hosts (`claude-sdk`, `openai-sdk`,
+`google-sdk`) can check what it knows by asking a question of the web, and
+gets back an answer whose statements carry the quotes they rest on. It is
+one tool, `ask_web(question)`, on an MCP server of our own, run and granted
+by the harness the way our PubMed server is.
+
+**Background:** the reasons and the choices are in
+[`2026-12-16-phase-2-web-search.md`](2026-12-16-phase-2-web-search.md):
+what the search is for, the three backends compared, Google's terms, and
+decisions G1 to G6. This plan is the schedule. Its draft steps there are
+replaced by the milestones below. The demo behind G1 and G3 is
+`notebooks/web-search-demo.ipynb` (parts 2, 5 and 6).
+
+**Settled before this plan (Thomas, 2026-12-16):**
+
+- The backend is Anthropic's web search on the Messages API, tool
+  `web_search_20250305`. `_20260318` returned no citations in 6 answers of
+  6 (demo, part 6).
+- Literature stays with our PubMed server; this server does not search
+  papers.
+- The interface names no vendor, so OpenAI's `web_search` can be added
+  behind it later (for instance if the search must run in the EU).
+
+**Scope:** `mmqc_harness` in this repository: a new server package, the
+harness's handling of our servers, the three hosts, the docs. dagskill's
+stored questions come from dagskill, with Thomas.
+
+**Non-goals:**
+
+- a fetch tool (G5: left out for now);
+- OpenAI or Google as backends;
+- EU processing of the search (not required: Thomas, 2026-12-18);
+- measurements: the check in Milestone 2 is read with Thomas, not scored;
+  anything larger is an experiment with its own preregistration.
+
+## Delivery order
+
+| # | Milestone | Leaves behind |
+|---|---|---|
+| 0 | Decisions and the question set | gate 0A passed; a question set with expected answers |
+| 1 | The grounding server | `mmqc-grounding-server`: `ask_web` on Anthropic's web search, with records, a cache, blocked domains, the leakage check and a cap on calls; tested offline |
+| 2 | The check on the question set | the server's answers read with Thomas; Haiku 5.5 confirmed as the default model, or not |
+| 3 | Our servers, generalised | the harness runs any server of ours the way it runs PubMed, with PubMed's options and cache keys unchanged |
+| 4 | Grounding on the three hosts | `"grounding"` granted by name on every host, with its built-in skill |
+| 5 | Callers, documentation, release | mmqc-harness 0.3.0, `dagskill-upgrade.md`, the guide |
+
+Milestone 3 does not depend on 1 and 2 and can be done beside them.
+Milestone 4 needs 2 and 3.
+
+## Gate protocol
+
+As in phase 1
+([2026-12-13](2026-12-13-pan-provider-harness.md#gate-protocol)):
+
+- Every milestone ends with an automatic gate: the full suite,
+  `uv run pytest`, in `mmqc_harness` and in mmQC.
+- A human gate is a stop point. It names a **decision**, an **artifact**
+  handed over to decide it, and what it **blocks**.
+- Each decision is recorded under its milestone as it happens.
+- A live call spends money. Each milestone says what it expects to spend;
+  more needs Thomas's agreement first.
+
+| Gate | Sits before | Decision |
+|---|---|---|
+| 0A | any code | Passed 2026-12-18: G2, G3, G5 to G10 decided, G4 deferred, residency confirmed |
+| 1A | the server's first live call | The inner model's prompt (a prompt the sessions depend on, reviewed as a skill is) |
+| 2A | Milestone 4 | The check read: is Haiku 5.5 the right default (G2), and does the leakage check hold? |
+| 4A | any session using the skill | The text of `builtin-grounding-search` (skills need human review) |
+| 4B | the release | Whether a first `ask_web` call is refused until the skill is loaded, from the smoke runs |
+| 5A | the release | Is the public interface the one dagskill should move to? |
+
+---
+
+## Milestone 0: Decisions and the question set
+
+**Leaves behind:** the decisions that the server's code depends on, and the
+questions it is checked on.
+
+**Steps:**
+
+1. **Gate 0A: decisions** G2 to G10 of the phase 2 plan, "Decisions for
+   Thomas". Decided (2026-12-17 and 18), in short:
+   - G2: Haiku 5.5 inside the tool by default, configurable;
+   - G3: blocked domains, excluded works and withhold-or-flag all set by
+     the caller, none by default, all in the grant record;
+   - G4: deferred; questions and their rules come from dagskill;
+   - G5: no fetch tool for now;
+   - G7: the grant is `"grounding"`;
+   - G8: excluded works named by title and DOI by any caller, through
+     `assemble_runtime` (name to confirm), sent as a header, recorded with
+     the grant and in the cache key;
+   - G9: the cap set by the caller, per session and per run;
+   - G10: no date limit for `grounding`; `date_limit` stays PubMed's.
+   - G6: `web=True` removed (Milestone 5);
+   - residency: the search need not run in the EU.
+2. **The question set.**
+   - dagskill's factual web queries (plan, "What dagskill's sessions
+     searched for"), rewritten as questions;
+   - a small list of domain questions of the kind dagskill's gap analysis
+     is to produce (G4), with Thomas;
+   - 3 to 5 questions whose answer is in a known preprint or its published
+     version, with the title and DOIs to exclude, to test leakage;
+   - each with an expected answer where one is known.
+
+   About 30 to 40 questions, kept as a file under
+   `mmqc_harness/docs/explorations/grounding-check/`.
+
+**Spend:** none.
+
+---
+
+## Milestone 1: The grounding server
+
+**Leaves behind:** a grounding MCP server of our own, tested offline, with
+one live test opt-in.
+
+**Steps:**
+
+1. **Where it lives.** `mmqc_harness.mcp_servers.grounding`, installed
+   with a `grounding-server` extra (`mcp`, `anthropic`), runnable as
+   `mmqc-grounding-server`. Laid out as the PubMed server is: `server.py`,
+   `models.py`, `manager.py`, a `skills/` folder, `README.md`.
+2. **The backend interface.** One method: a question and the session's
+   settings in, a result out (below). The only implementation, `anthropic`,
+   makes one Messages API call:
+   - tool `web_search_20250305`, a small `max_uses` (proposed 3), the
+     session's blocked domains;
+   - the inner model's system prompt (gate 1A), and the question. No
+     manuscript, no skills, no other tools: the barrier against prompt
+     injection;
+   - the model set by the caller (`--model`, Haiku 5.5 by default, G2),
+     with its `effort`;
+   - `stop_reason: "pause_turn"` continued until the turn ends;
+     `"refusal"` returned to the session as a failure it can read, and
+     recorded.
+3. **The result,** declared in `models.py` (`SCHEMA_VERSION` 1), with its
+   text and structured copies identical, as PubMed's:
+   - the answer in segments, as the API returns its text blocks. Each
+     segment has its citations (URL, title, quote), or is marked as having
+     none;
+   - every source returned (URL, title, `page_age`);
+   - the queries the inner model sent;
+   - the backend, model and tool version;
+   - whether the answer was withheld, and why.
+
+   Quotes are passed on as they come, markdown and all. Whether to strip it
+   is decided at gate 2A, from what the sessions do with it.
+4. **Blocked domains (G3).** Only those the caller gives, from the
+   session's header; none by default. The package offers a named list of
+   preprint servers and review sites for a caller to pass. They are sent
+   to the API, and the returned sources are checked against them
+   afterwards too.
+5. **The leakage check (G3, G8).** Each source's title and URL, and each
+   quote, are compared with the session's excluded works: their DOIs (in a
+   URL, a `doi.org` link or a quote) and their titles (normalised, fuzzy).
+   It runs only when the caller names excluded works. On a match the
+   answer is withheld or flagged, as the caller set (no default), and the
+   match is recorded. A withheld answer reaches the session as a result
+   saying a source was an excluded work; a flagged one carries the flag.
+6. **Session headers,** as PubMed's: `Mmqc-Session` (where its record
+   goes), plus the excluded works (G8), the blocked domains and the cap
+   (G9); no date limit (G10). The model sees none of them.
+7. **Records and cache.**
+   - Each call goes to `<record dir>/<session>/grounding.jsonl`. It holds
+     the question, the full API response less the `encrypted_content`
+     blobs (which only Anthropic can read), the result, the leakage
+     verdict, tokens, searches and cost. No key.
+   - A cache keyed on the question, model, tool version, prompt version and
+     blocked domains. `--offline` serves only the cache.
+   - The cache stores the result after the leakage check, with the check's
+     inputs in its key.
+8. **The cap (G9),** counted per session and per run in the server.
+   Requests to the API are limited in number at once (proposed 8), so a
+   run of 38 sessions queues instead of hitting rate limits.
+9. **Failures** come back to the model as results it can read: over the
+   cap, withheld, API errors after retries with backoff (429, 5xx,
+   overloaded), refusals.
+10. **Tests.**
+    - Offline, on recorded API responses (`tests/fixtures/grounding/`,
+      recorded by a script as PubMed's are), with no key in them. They
+      cover segments and citations, the leakage check (a match withholds;
+      removing the check makes a test fail), blocked domains, the cap,
+      `pause_turn`, a refusal, the cache, and the record.
+    - An HTTP round trip that carries the session headers.
+    - One live test, opt-in (`MMQC_GROUNDING_LIVE=1`): one question, one
+      search.
+11. **Gate 1A: the inner model's prompt.** Drafted with the server and
+    handed to Thomas before the first live call. It says: answer from the
+    search results only; cite every statement; say when the results do not
+    settle the question; no advice beyond the question.
+
+**Automatic gate:** the suite, offline.
+
+**Spend:** recording the fixtures and the live test, under $1.
+
+---
+
+## Milestone 2: The check on the question set
+
+**Leaves behind:** the server's answers on the question set, read with
+Thomas, and the decisions they settle.
+
+**Steps:**
+
+1. **Run the server directly** on the question set, through MCP, with no
+   session around it: one pass with Haiku 5.5 (the default, G2) and one
+   with Opus 5.5 inside the tool. That Haiku 5.5 accepts web search is
+   confirmed in Milestone 1's live test.
+2. **The quote check** of the demo's part 6, on every cited page we can
+   fetch, to see if the quotes hold beyond three questions.
+3. **The leakage questions** run with and without their excluded works,
+   so that a leak the check catches shows up.
+4. **The write-up,** `docs/explorations/grounding-check.md`, with its
+   script. For each question it shows the answer, its segments and quotes,
+   the expected answer, and leakage. Per model: tokens, cost and latency.
+5. **Gate 2A.**
+   - Is Haiku 5.5 the right default inside the tool, and at what `effort`?
+   - Does the leakage check catch what it should, and withhold nothing
+     else?
+   - Are the quotes passed on as they come, or with the markdown removed?
+
+**Spend:** about 40 questions on two models, roughly $3 to $5.
+
+---
+
+## Milestone 3: Our servers, generalised
+
+**Leaves behind:** the harness runs any MCP server of ours the way it runs
+PubMed. PubMed's behaviour, options and cache keys do not change.
+
+PubMed is wired in by name today:
+
+- `LOCAL_PUBMED_URL`, `PUBMED_TOOLS`, `GRANTABLE_NEEDS` and
+  `EXCLUSIVE_CAPABILITIES` in `runtime.py`;
+- `run_session(pubmed=)` and `PUBMED_RECORD_FILENAME` in `session.py`;
+- the PubMed toolsets in each host;
+- the PubMed calls the built-in-skill approver recognises;
+- the `pubmed` part of the cache key;
+- the orientation variants `CLAUDE-pubmed.md` and
+  `CLAUDE-google-sdk-pubmed.md`.
+
+**Steps:**
+
+1. **A registry of our servers.** Each entry gives:
+   - its name;
+   - its manager;
+   - its tools;
+   - its session headers;
+   - its record file;
+   - its built-in skills;
+   - its part of the cache key;
+   - whether a skill's `needs` may grant it.
+
+   PubMed becomes the first entry. One placeholder URL per server
+   (`<mmqc-pubmed-server>`, `<mmqc-grounding-server>`).
+2. **One manager base.** The process start, the readiness check, the
+   headers, the copy of the record and the stop move into a shared base
+   class. `PubMedServer` keeps its name and its interface (public since
+   0.2.0).
+3. **`run_session`** takes the run's servers by name
+   (`servers={"pubmed": ..., "grounding": ...}`). `pubmed=` stays, as a
+   shorthand for the one entry.
+4. **Hosts.** Each host's PubMed toolset becomes a toolset for any granted
+   server of ours:
+   - on `openai-sdk`, the audit wrapper;
+   - on `google-sdk`, the callback that keeps one copy of the result;
+   - on `claude-sdk`, `mcp__<name>`.
+5. **The built-in-skill approver** works per server: a server's first call
+   is refused until that server's skill is loaded, if its switch is on.
+6. **Orientation.** The variants for "our servers only" name the granted
+   servers in place of a file per combination, or one file per server
+   joined. To decide in this step; the text is shown to Thomas before it
+   ships.
+7. **Tests.** PubMed's tests pass unchanged. A test pins the options and
+   cache keys of a `pubmed` session and of a `web=True` session to the
+   values before this milestone (the `web=True` one is granted by name
+   once G6 lands, with the same key). A fake second server granted on each host
+   is offered its tools only, and audited.
+
+**Automatic gate:** the suite, offline, with the pinned keys unchanged.
+
+**Spend:** none.
+
+---
+
+## Milestone 4: Grounding on the three hosts
+
+**Leaves behind:** `"grounding"` granted by name on every host, with its
+built-in skill and its record beside the trace.
+
+**Steps:**
+
+1. **The registry entry.** `grounding` takes:
+   - its manager (`grounding_server(...)` / `GroundingServer`);
+   - its tool (`ask_web`);
+   - its headers;
+   - `grounding.jsonl`;
+   - `builtin-grounding-search`;
+   - a cache key part (schema version, model, tool version, prompt
+     version, blocked domains, the excluded works' hash, withhold or
+     flag, the cap).
+2. **`assemble_runtime`** takes the blocked domains and the
+   withhold-or-flag choice (G3), the excluded works (G8), the model (G2)
+   and the cap (G9), each only if the caller gives it,
+   recorded on the layout, in the audit and in the cache key. It refuses
+   them without a `grounding` grant, as `date_limit` without `pubmed`.
+3. **The built-in skill (gate 4A).** `builtin-grounding-search`, drafted
+   and handed to Thomas before any session uses it. It covers:
+   - when to ask: a stored domain question, or a claim the session is
+     unsure of;
+   - how to phrase a question: one fact, self-contained (what a question
+     may contain is the caller's rule, G4);
+   - how to read the answer: segments without a quote are unsupported; a
+     quote shows where a claim comes from, not that it is right;
+   - how to report a source.
+4. **Smoke runs:** one session per host on a fixture checklist that needs
+   a fact checked (public material), with `web=("grounding",)`. One
+   session with `("pubmed", "grounding")`, to see the two together.
+5. **Gate 4B.** From the smoke runs' skill traces: do models load the skill
+   unprompted? Is a first `ask_web` call refused until it is loaded, once
+   per session, as for PubMed?
+
+**Automatic gate:** the suite, with each host calling a local grounding
+server offline (from the cache).
+
+**Spend:** four smoke sessions, about $2.
+
+---
+
+## Milestone 5: Callers, documentation, release
+
+**Leaves behind:** mmqc-harness 0.3.0, which dagskill can move to.
+
+**Steps:**
+
+1. **The mmQC runner** can grant `grounding` and pass the manuscript's
+   title and DOI as excluded works, from the example's metadata.
+2. **G6: `web=True` removed.** It raises, naming what it granted
+   (`WebSearch`, `WebFetch`, `"pubmed-anthropic"`), each still grantable by
+   name with the same cache key. mmQC's callers moved to names; the
+   breaking change in the CHANGELOG and `dagskill-upgrade.md`.
+3. **Documentation:**
+   - the guide, section 4 (what a `grounding` grant brings and what is
+     recorded; that it has no date limit, so with `pubmed` the limit binds
+     PubMed only and the web can still carry what came after the date);
+   - `session-records.md` (`grounding.jsonl`);
+   - the server's `README.md`;
+   - `dagskill-upgrade.md`, on how to store domain questions and ask them
+     through the skill.
+4. **Gate 5A.** The public interface: `grounding_server`,
+   `GroundingServer`, `servers=` and the registry's public names, in
+   `mmqc_harness.__all__`.
+5. **Release** 0.3.0: tag, push, and the soda-curation brief updated.
+
+**Automatic gate:** the suite.
+
+---
+
+## Risks
+
+| Risk | Where it shows | What we do |
+|---|---|---|
+| Haiku 5.5 does not support web search, or answers badly | Milestone 1 live test; Milestone 2 | Sonnet 5.5 or Opus 5.5 at low effort, at a higher cost per call |
+| Quotes stop holding beyond the demo's three questions | Milestone 2 | the write-up says so; the skill tells sessions a quote is a hint |
+| The leakage check withholds too much (a common title) or too little (a source under another title) | Milestone 2 | its threshold set from the leakage questions; withheld answers recorded, so they can be read |
+| Sessions call `ask_web` far more than expected | Milestone 4 smoke runs | the cap (G9); its value revisited from the smoke runs |
+| Anthropic's rate limits at concurrency 38 | Milestone 4, later runs | the limit on requests at once in the server; the cache |
+| A question carries confidential text to Anthropic | every session | the caller's rules (G4, deferred to dagskill); the record shows every question sent |
+| Generalising the servers changes PubMed's cache keys | Milestone 3 | pinned keys in a test before the refactor starts |
+| Anthropic changes `web_search_20250305` or retires it | any time | the tool version is in the cache key and the record; the interface names no vendor |
+
+## Decisions recorded
+
+- **Gate 0A passed (Thomas, 2026-12-17 and 2026-12-18).** G2, G3 and G5
+  to G10 decided, G4 deferred, residency confirmed. Thomas's words and
+  the reasons are in the phase 2 plan, "Decisions for Thomas".

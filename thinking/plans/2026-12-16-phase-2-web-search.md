@@ -39,9 +39,8 @@ sources it rests on.
   vendor, so OpenAI can be added later (for instance if the search must
   run in the EU). A quote shows what the page says, not that the page is
   right.
-- **EU processing is not a requirement of the search backend** (as
-  understood from Thomas's "the GDPR issue is perhaps a red herring"; to
-  confirm). Residency never covered the text a query carries anyway. The
+- **EU processing is not a requirement of the search backend.** Confirmed
+  (Thomas, 2026-12-18): "residency outside EU is fine for search". Residency never covered the text a query carries anyway. The
   stored domain questions contain nothing confidential. What a query
   written from a manuscript may contain stays a rule to set (decision G4).
   The EU constraint on the model that drives the session (Claude on
@@ -101,17 +100,19 @@ sessions with `WebSearch` granted, almost all in `set0-tools`.
   model's answer and citations, plus at most 150 verbatim characters per
   citation with Anthropic. An injected page can still mislead the answer,
   but it cannot reach the session's tools or context directly.
-- **Controls in our code, the same for every backend:**
+- **Controls in our code, the same for every backend,** each applied only
+  when the caller sets it (G3):
   - blocked domains, sent to the backend where it accepts them;
-  - a check of the returned sources against the manuscript's title and DOI,
-    flagged or withheld (decision G3);
-  - the date limit, which no backend accepts (see below), so it can only
-    be approximated after the answer returns;
-  - later, the rules on query content (G4).
+  - a check of the returned sources against the excluded works' titles and
+    DOIs (G8), the answer withheld or flagged as the caller says (G3);
+  - no date limit: no backend accepts one (see below), so none is set or
+    recorded for grounding (Thomas, 2026-12-18); `date_limit` stays
+    PubMed's;
+  - none on what a question contains: that is the caller's (G4).
 - **A built-in skill**, `builtin-grounding-search`, like
   `builtin-pubmed-search`. It covers when to ask (the stored questions,
   claims the agent is unsure of) and how to phrase a question.
-- **Grant:** `"grounding"` in `web=` (the name is to decide), on every host.
+- **Grant:** `"grounding"` in `web=` (G7), on every host.
 
 ## The three backends
 
@@ -188,40 +189,120 @@ this.
   - **The tool version.** Use `web_search_20250305`. On 2026-12-17,
     `_20260318` (which filters results by running code first) returned no
     citations, so no quotes, in 6 answers out of 6 (part 6, two runs).
-  - **Residency.** The search runs on Anthropic's API, not in the EU
-    (Bedrock has no web search). This stands on "EU processing is not a
-    requirement of the search backend", still to confirm.
-- **G2. Which model answers inside the tool?** A small model is cheap,
-  but the answer is only as good as its reading. With Anthropic chosen:
-  Haiku 5.5 against Opus 5.5 on the question set. The demo, with Opus 5.5,
-  read about 13,000 input tokens per search (about $0.05, plus $0.01 for
-  the search). With Haiku 5.5 the tokens would cost about $0.001, and the
-  search fee would dominate. Whether Haiku 5.5 supports web search is not
-  checked.
-- **G3. Leakage, given no date filter anywhere.**
-  - Block the preprint servers and review sites by domain (bioRxiv,
-    medRxiv, Review Commons, Sciety, PubPeer and the like).
-  - Check each answer's sources against the manuscript's title, DOI and
-    authors.
-  - Recommended: withhold an answer whose sources include the manuscript or
-    its published version, and record that it was withheld. Flagging alone
-    lets the answer through.
+  - **Residency. Confirmed (Thomas, 2026-12-18): "residency outside EU is
+    fine for search".** The search runs on Anthropic's API, not in the EU
+    (Bedrock has no web search).
+- **G2. Which model answers inside the tool? Decided (Thomas,
+  2026-12-18): "Haiku 5.5 configurable".**
+  - Haiku 5.5 by default; the caller can name another model. The model is
+    recorded with the grant and in the cache key.
+  - The model named here is the one that runs the search: web search is a
+    tool the API runs inside that model's call, so the model must accept
+    `web_search_20250305`. The documentation lists no model it excludes,
+    and Haiku 5.5 ran `web_fetch` in the demo's part 6; one call in
+    Milestone 1 confirms it.
+  - Cost: the demo, with Opus 5.5, read about 13,000 input tokens per
+    search (about $0.05, plus $0.01 for the search). With Haiku 5.5 the
+    tokens cost about $0.001, and the search fee dominates.
+  - The check on the question set (implementation plan, Milestone 2)
+    compares Haiku 5.5 with Opus 5.5, to confirm the default.
+- **G3. Leakage, given no date filter anywhere. Decided (Thomas,
+  2026-12-18): optional, configurable and explicit** ("Otherwise there
+  are too many internal processing that happen in the dark").
+  - Nothing is applied unless the caller sets it. No list or check is
+    built into the server.
+  - **Blocked domains:** the caller's list. The harness offers a named
+    list of preprint servers and review sites (bioRxiv, medRxiv, Review
+    Commons, Sciety, PubPeer and the like) for a caller to pass; it is
+    never applied by default.
+  - **Excluded works:** the caller's, by title and DOI (G8).
+  - **On a match:** withhold the answer or flag it, as the caller says.
+    No default: a caller who names excluded works also says which.
+  - Every setting is in the grant record, so the audit shows each control
+    a session ran under, and the absence of one.
   - Tried on 2026-12-16 (`notebooks/web-search-demo.ipynb`, part 5).
     Blocking domains removed every URL of the blocked sites on both APIs.
     Paths: OpenAI rejects them (`400 Invalid domain`). Anthropic excluded
     the blocked URL, but the same page came back under an older URL. So
     the check on sources must match by title or DOI, not by URL.
-- **G4. Rules on what a question may contain.** These are Thomas's to set
-  before confidential manuscripts are run. Stored questions are generic.
-  Follow-up questions written in session are not.
-- **G5. Fetch.** dagskill made 11 fetches in 1,120 sessions. Recommended:
-  leave a fetch tool out of this phase. OpenAI's reasoning models open
-  pages within the search. Add our own fetch only if the comparison shows
-  answers failing for want of reading a page.
-- **G6. `web=True` after this.** Recommended: remove it, so every grant is
-  named (`"pubmed"`, `"grounding"`, `"pubmed-anthropic"` while it lasts).
+- **G4. What a question may contain. Deferred (Thomas, 2026-12-18).**
+  - The questions come from dagskill: a test built on dagskill's gap
+    analysis is to capture questions on domain-specific issues. Rules on
+    what they may contain are dagskill's, as the caller.
+  - The harness's part: send the question as given and record it in
+    `grounding.jsonl`.
+  - For now, a small list of such questions goes into the question set.
+    Revisit when dagskill is further along.
+- **G5. Fetch. Decided (Thomas, 2026-12-18): left out for now.** dagskill
+  made 11 fetches in 1,120 sessions.
+- **G6. `web=True` after this. Decided (Thomas, 2026-12-18): "remove
+  web=True".** Every grant is named (`"pubmed"`, `"grounding"`,
+  `"pubmed-anthropic"` while it lasts).
+  - What it granted stays grantable by name: Claude Code's `WebSearch` and
+    `WebFetch`, and `"pubmed-anthropic"`.
+  - `web=True` raises, with a message naming those three, so a caller
+    moves on purpose. A breaking change: release 0.3.0, and
+    `dagskill-upgrade.md` says so.
+  - The same grant by name keeps the options and cache keys `web=True`
+    had (pinned by a test before the change).
+
+G7 to G10 came up while writing the implementation plan (2026-12-17).
+
+- **G7. The grant's name. Decided (Thomas, 2026-12-17): `"grounding"`**
+  in `web=`, and `needs: [grounding]` in a skill (as `pubmed`).
+- **G8. The works whose appearance withholds an answer,** for the leakage
+  check (G3). **Decided (Thomas, 2026-12-17):** "use title and doi, maybe
+  not the authors. Audit mechanism should remain general. Not only
+  dagskill will use this."
+  - By title and DOI, not by authors.
+  - General, not dagskill's: any caller (mmQC, soda-curation, dagskill)
+    names any number of works, such as a manuscript, its preprint and its
+    published version, with
+    `assemble_runtime(exclude_works=[{"title": ..., "doi": ...}])` (name to
+    confirm).
+  - Sent as a header the model never sees (as `Mmqc-Date-Limit`), and
+    recorded through the same grant record and cache key as every other
+    grant setting.
+  - Without them, no leakage check runs, and the audit says so.
+- **G9. The cap on calls. Decided (Thomas, 2026-12-17): "cap
+  configurable".**
+  - Set by the caller, per session (calls) and per run (a budget in
+    dollars that stops the server answering), recorded with the grant and
+    in the cache key.
+  - Each call costs about $0.01 to $0.06. The defaults are set in the
+    implementation plan's Milestone 1 (proposed: 10 calls a session, no
+    run budget unless one is set).
+  - Over the cap, the model reads that it is over.
+- **G10. The date limit. Decided (Thomas, 2026-12-18): "record no date
+  limit for grounding".**
+  - **Why:** no backend filters by date, so a limit on grounding would be
+    recorded but not held, and an audit showing it would mislead ("it is
+    misleading to have a date limit for search since it cannot implement
+    it").
+  - **PubMed unchanged.** `date_limit` is the caller's choice per session
+    (none by default), plus an optional ceiling for the run
+    (`PubMedServer(date_limit=)`); the model can neither see nor lift it.
+    It stays in PubMed's grant record and cache key, so no PubMed cache
+    key changes. `assemble_runtime` keeps refusing it without `pubmed`.
+  - **Both granted.** Allowed: the limit binds PubMed only, and the
+    grounding grant record has no `date_limit`. Each result says which
+    server it came from (tool name, separate records), so a caller can
+    weigh PubMed-backed and web-backed claims apart, if its output ties
+    claims to sources.
+  - **Not covered: leakage.** A web answer can carry what came after the
+    date (the published paper, later commentary), and it shapes the whole
+    session once read; filtering the output afterwards cannot remove that.
+    The excluded works (G8) block the works named only. The guide says so;
+    a caller whose experiment needs "nothing after the date" does not
+    grant `grounding`.
+  - **Kept:** each source's `page_age` in `grounding.jsonl`, as source
+    data, not as a limit.
 
 ## Steps (draft)
+
+*Superseded 2026-12-17 by the implementation plan,
+[`2026-12-17-grounding-search-implementation.md`](2026-12-17-grounding-search-implementation.md).
+Kept as the first sketch.*
 
 0. **Gate 2-0:** decisions G2 to G6 (G1 is decided).
 1. **Question set for the check.**
