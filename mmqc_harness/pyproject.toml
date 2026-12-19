@@ -52,12 +52,18 @@ google-sdk = ["google-adk[mcp]==2.16.1"]
 # Our PubMed MCP server on NCBI's E-utilities (`mmqc-pubmed-server`). The MCP
 # SDK is pinned exactly: it defines the tools every host is offered.
 pubmed-server = ["mcp==2.3.0", "httpx>=0.28.0"]
+# Our grounding MCP server on Anthropic's web search (`mmqc-grounding-server`).
+# The MCP SDK pinned as for PubMed; the backend, model and tool version are in
+# every record and cache key.
+grounding-server = ["mcp==2.3.0", "httpx>=0.28.0", "anthropic>=2.22.0"]
 
 [project.scripts]
 # Keep a local copy of a published checklist current and verified.
 mmqc-skills = "mmqc_harness.cli:main"
 # PubMed as an MCP server (the `pubmed-server` extra).
 mmqc-pubmed-server = "mmqc_harness.mcp_servers.pubmed.server:main"
+# Grounding web search as an MCP server (the `grounding-server` extra).
+mmqc-grounding-server = "mmqc_harness.mcp_servers.grounding.server:main"
 
 [dependency-groups]
 test = [
@@ -81,7 +87,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 mmqc_harness = ["py.typed", "CLAUDE.md", "CLAUDE-google-sdk.md", "CLAUDE-pubmed.md", "CLAUDE-google-sdk-pubmed.md",
-                "mcp_servers/pubmed/skills/*/v*/SKILL.md"]
+                "mcp_servers/pubmed/skills/*/v*/SKILL.md", "mcp_servers/grounding/prompts/*.md"]
 
 [tool.uv]
 package = true

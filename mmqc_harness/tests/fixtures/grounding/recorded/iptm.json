@@ -1,0 +1,342 @@
+{
+ "question": "What ipTM thresholds does AlphaFold 3 give for a confident or a failed interface prediction?",
+ "settings": {
+  "backend": "anthropic",
+  "model": "claude-haiku-5-5",
+  "effort": null,
+  "tool": "web_search_20250305",
+  "max_uses": 3,
+  "prompt_version": "1",
+  "prompt_sha256": "9878f6ba3f90781bc7ff5e24d5d6304414797db80a68626fc093d8befc20d273",
+  "schema_version": "1"
+ },
+ "responses": [
+  {
+   "model": "claude-haiku-5-5",
+   "id": "msg_011Ci9dpPdLoAKjYLHZWsvNE",
+   "type": "message",
+   "role": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": ""
+    },
+    {
+     "type": "server_tool_use",
+     "id": "srvtoolu_01GVWSEEkzQ3GN5mYGUDEzLX",
+     "name": "web_search",
+     "input": {
+      "query": "AlphaFold 3 ipTM interpretation confident threshold 0.8 0.6"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    },
+    {
+     "type": "server_tool_use",
+     "id": "srvtoolu_017sCeuaSvKAjcCGy8Z9u6kH",
+     "name": "web_search",
+     "input": {
+      "query": "AlphaFold 3 interface predicted TM score ipTM guidance"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    },
+    {
+     "type": "web_search_tool_result",
+     "tool_use_id": "srvtoolu_01GVWSEEkzQ3GN5mYGUDEzLX",
+     "content": [
+      {
+       "type": "web_search_result",
+       "title": "What Is AlphaFold? How AI Predicts Protein Structures",
+       "url": "https://www.nanowerk.com/biotechnology-glossary/alphafold.php",
+       "page_age": "25 days ago"
+      },
+      {
+       "type": "web_search_result",
+       "title": "alphafold3/docs/output.md at main · google-deepmind/alphafold3 · GitHub",
+       "url": "https://github.com/google-deepmind/alphafold3/blob/main/docs/output.md",
+       "page_age": "767 days ago"
+      },
+      {
+       "type": "web_search_result",
+       "title": "Interpreting AlphaFold predictions",
+       "url": "https://thebumblingbiochemist.com/365-days-of-science/interpreting-alphafold-predictions/",
+       "page_age": "350 days ago"
+      },
+      {
+       "type": "web_search_result",
+       "title": "AlphaFold Server",
+       "url": "https://alphafoldserver.com/",
+       "page_age": "7 days ago"
+      },
+      {
+       "type": "web_search_result",
+       "title": "Interpreting Chai-1 (AlphaFold3) Metrics and Visualizations on Neurosnap",
+       "url": "https://neurosnap.ai/blog/post/interpreting-chai-1-alphafold3-metrics-and-visualizations-on-neurosnap/67943bec1d1c9fa86479c694",
+       "page_age": "692 days ago"
+      },
+      {
+       "type": "web_search_result",
+       "title": "DBMol: Design of High-Affinity, Target-Specific Small Molecules through Structure Prediction Models",
+       "url": "https://arxiv.org/pdf/2607.19237",
+       "page_age": null
+      },
+      {
+       "type": "web_search_result",
+       "title": "Accelerating MHC-II Epitope Discovery via Multi-Scale Prediction in Antigen Presentation",
+       "url": "https://arxiv.org/pdf/2512.14011",
+       "page_age": null
+      },
+      {
+       "type": "web_search_result",
+       "title": "Calibrating AlphaFold confidence scores for interface quality",
+       "url": "https://arxiv.org/pdf/2610.17108",
+       "page_age": null
+      },
+      {
+       "type": "web_search_result",
+       "title": "ipTM vs pTM: judging predicted complexes",
+       "url": "https://proteiniq.io/guides/iptm-vs-ptm",
+       "page_age": "78 days ago"
+      }
+     ],
+     "caller": {
+      "type": "direct"
+     }
+    },
+    {
+     "type": "web_search_tool_result",
+     "tool_use_id": "srvtoolu_017sCeuaSvKAjcCGy8Z9u6kH",
+     "content": [
+      {
+       "type": "web_search_result",
+       "title": "Hyperbolic Graph Embeddings Reveal the Host-Pathogen Interactome",
+       "url": "https://arxiv.org/pdf/2511.14669",
+       "page_age": null
+      },
+      {
+       "type": "web_search_result",
+       "title": "Inference-time optimization for experiment-grounded protein ensemble generation",
+       "url": "https://arxiv.org/pdf/2602.24007",
+       "page_age": null
+      },
+      {
+       "type": "web_search_result",
+       "title": "Res ipSAE adhuc loquuntur: What the directionality of predicted aligned error in cofolding models can tell us about scoring diverse molecular complexes",
+       "url": "https://www.alphaxiv.org/abs/10.64898/2026.11.02.763449",
+       "page_age": "45 days ago"
+      },
+      {
+       "type": "web_search_result",
+       "title": "alphafold3/docs/output.md at main · google-deepmind/alphafold3 · GitHub",
+       "url": "https://github.com/google-deepmind/alphafold3/blob/main/docs/output.md",
+       "page_age": "767 days ago"
+      },
+      {
+       "type": "web_search_result",
+       "title": "When can AlphaFold predict the oligomeric states of proteins?",
+       "url": "https://www.biorxiv.org/content/10.1101/2025.03.10.642518v2.full",
+       "page_age": "318 days ago"
+      },
+      {
+       "type": "web_search_result",
+       "title": "1 Assessing scoring metrics for AlphaFold2 and AlphaFold3 1",
+       "url": "https://www.biorxiv.org/content/10.1101/2025.04.16.648930v1.full.pdf",
+       "page_age": "610 days ago"
+      },
+      {
+       "type": "web_search_result",
+       "title": "Benchmarking AlphaFold3's protein-protein complex accuracy and machine learning prediction reliability for binding free energy changes upon mutation",
+       "url": "https://arxiv.org/pdf/2406.03979",
+       "page_age": null
+      },
+      {
+       "type": "web_search_result",
+       "title": "actifpTM: a refined confidence metric of AlphaFold2 predictions involving flexible regions",
+       "url": "https://arxiv.org/pdf/2412.15970",
+       "page_age": null
+      },
+      {
+       "type": "web_search_result",
+       "title": "DBMol: Design of High-Affinity, Target-Specific Small Molecules through Structure Prediction Models",
+       "url": "https://arxiv.org/pdf/2607.19237",
+       "page_age": null
+      },
+      {
+       "type": "web_search_result",
+       "title": "AlphaFold Server",
+       "url": "https://alphafoldserver.com/",
+       "page_age": "7 days ago"
+      }
+     ],
+     "caller": {
+      "type": "direct"
+     }
+    },
+    {
+     "type": "thinking",
+     "thinking": ""
+    },
+    {
+     "type": "text",
+     "text": "The AlphaFold 3 documentation sets three bands for ipTM: above 0.8 is confident, below 0.6 is a likely failure, and 0.6 to 0.8 is a gray zone.\n\n**The official bands.** The AlphaFold 3 output documentation on GitHub says "
+    },
+    {
+     "citations": [
+      {
+       "type": "web_search_result_location",
+       "cited_text": "Values higher than 0.8 represent confident high-quality predictions, while values below 0.6 suggest a failed prediction. ",
+       "url": "https://github.com/google-deepmind/alphafold3/blob/main/docs/output.md",
+       "title": "alphafold3/docs/output.md at main · google-deepmind/alphafold3 · GitHub"
+      }
+     ],
+     "type": "text",
+     "text": "values higher than 0.8 represent confident high-quality predictions, while values below 0.6 suggest a failed prediction."
+    },
+    {
+     "type": "text",
+     "text": " It adds that "
+    },
+    {
+     "citations": [
+      {
+       "type": "web_search_result_location",
+       "cited_text": "ipTM values between 0.6 and 0.8 are a gray zone where predictions could be correct or incorrect.\n\n",
+       "url": "https://github.com/google-deepmind/alphafold3/blob/main/docs/output.md",
+       "title": "alphafold3/docs/output.md at main · google-deepmind/alphafold3 · GitHub"
+      }
+     ],
+     "type": "text",
+     "text": "ipTM values between 0.6 and 0.8 are a gray zone where predictions could be correct or incorrect."
+    },
+    {
+     "type": "text",
+     "text": " The AlphaFold Server FAQ uses the same cutoffs, though it hedges the failure case more explicitly, saying values below 0.6 "
+    },
+    {
+     "citations": [
+      {
+       "type": "web_search_result_location",
+       "cited_text": "**8** represent confident high-quality predictions, while values below 0.6 suggest likely a failed prediction. ",
+       "url": "https://alphafoldserver.com/",
+       "title": "AlphaFold Server"
+      }
+     ],
+     "type": "text",
+     "text": "suggest likely a failed prediction."
+    },
+    {
+     "type": "text",
+     "text": "\n\n**Caveats in the sources:**\n- Low ipTM does not always mean a wrong model. One guide notes that a score below 0.6 suggests failure "
+    },
+    {
+     "citations": [
+      {
+       "type": "web_search_result_location",
+       "cited_text": "## What counts as a good ipTM or pTM\n| Score | Value | Reading |\n\n| ipTM | Above 0.8 | Confident, high-quality complex prediction |\n\n| ipTM | Below 0....",
+       "url": "https://proteiniq.io/guides/iptm-vs-ptm",
+       "title": "ipTM vs pTM: judging predicted complexes"
+      }
+     ],
+     "type": "text",
+     "text": "unless disordered regions are pulling it down"
+    },
+    {
+     "type": "text",
+     "text": ". Another says that "
+    },
+    {
+     "citations": [
+      {
+       "type": "web_search_result_location",
+       "cited_text": "**Note:** Factors such as disordered regions or low pLDDT scores can reduce ipTM values, even for correctly predicted complexes. ",
+       "url": "https://neurosnap.ai/blog/post/interpreting-chai-1-alphafold3-metrics-and-visualizations-on-neurosnap/67943bec1d1c9fa86479c694",
+       "title": "Interpreting Chai-1 (AlphaFold3) Metrics and Visualizations on Neurosnap"
+      }
+     ],
+     "type": "text",
+     "text": "factors such as disordered regions or low pLDDT scores can reduce ipTM values, even for correctly predicted complexes."
+    },
+    {
+     "type": "text",
+     "text": "\n- Some secondary sources state the cutoffs more loosely. One review says "
+    },
+    {
+     "citations": [
+      {
+       "type": "web_search_result_location",
+       "cited_text": "On the other hand, an ipTM score below 0.6 suggests that the predicted structure is likely to be incorrect while any ipTM score between 0.6 and 0.8 in...",
+       "url": "https://arxiv.org/pdf/2406.03979",
+       "title": "Benchmarking AlphaFold3's protein-protein complex accuracy and machine learning prediction reliability for binding free energy changes upon mutation"
+      }
+     ],
+     "type": "text",
+     "text": "an ipTM score below 0.6 suggests that the predicted structure is likely to be incorrect"
+    },
+    {
+     "type": "text",
+     "text": ", citing the AlphaFold-Multimer work rather than the AF3 documentation.\n- Individual studies choose their own cutoffs. One AF3-based protein–ligand study used "
+    },
+    {
+     "citations": [
+      {
+       "type": "web_search_result_location",
+       "cited_text": "We also use ipTM > 0.6 as the high-confidence criterion, as discussed for AF3 Success.\n\n",
+       "url": "https://arxiv.org/pdf/2607.19237",
+       "title": "DBMol: Design of High-Affinity, Target-Specific Small Molecules through Structure Prediction Models"
+      }
+     ],
+     "type": "text",
+     "text": "ipTM > 0.6 as the high-confidence criterion"
+    },
+    {
+     "type": "text",
+     "text": ", and said it chose the threshold after testing several values on its own baselines. Its choice does not change the official bands.\n- The score is about placement, not affinity. One guide notes that "
+    },
+    {
+     "citations": [
+      {
+       "type": "web_search_result_location",
+       "cited_text": "A high ipTM says the model is confident in one arrangement; it does not say the arrangement is the one that forms under your conditions, and it says n...",
+       "url": "https://proteiniq.io/guides/iptm-vs-ptm",
+       "title": "ipTM vs pTM: judging predicted complexes"
+      }
+     ],
+     "type": "text",
+     "text": "a high ipTM says the model is confident in one arrangement; it does not say the arrangement is the one that forms under your conditions"
+    },
+    {
+     "type": "text",
+     "text": ".\n\nI did not find a source that reports the AF3 team's own calibration data behind these cutoffs. The bands above come from the documentation and from secondary sources that repeat it."
+    }
+   ],
+   "container": null,
+   "stop_reason": "end_turn",
+   "stop_sequence": null,
+   "stop_details": null,
+   "usage": {
+    "input_tokens": 22803,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 1323,
+    "output_tokens_details": {
+     "thinking_tokens": 402
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard",
+    "server_tool_use": {
+     "web_search_requests": 2,
+     "web_fetch_requests": 0
+    }
+   },
+   "diagnostics": null
+  }
+ ]
+}

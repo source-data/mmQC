@@ -145,9 +145,11 @@ one live test opt-in.
      recorded.
 3. **The result,** declared in `models.py` (`SCHEMA_VERSION` 1), with its
    text and structured copies identical, as PubMed's:
-   - the answer in segments, as the API returns its text blocks. Each
-     segment has its citations (URL, title, quote), or is marked as having
-     none;
+   - the answer in segments, one per sentence. The API cuts its answer at
+     each cited phrase; the pieces are joined back into sentences, each with
+     the citations of its pieces (URL, title, quote), or marked as having
+     none (Thomas, 2026-12-18: "try and then we see if it is better"). The
+     record keeps the pieces;
    - every source returned (URL, title, `page_age`);
    - the queries the inner model sent;
    - the backend, model and tool version;
@@ -159,7 +161,9 @@ one live test opt-in.
    session's header; none by default. The package offers a named list of
    preprint servers and review sites for a caller to pass. They are sent
    to the API, and the returned sources are checked against them
-   afterwards too.
+   afterwards too: a cited page on a blocked domain withholds the answer
+   (the caller asked for the block), an uncited one is dropped from the
+   sources, and both are recorded.
 5. **The leakage check (G3, G8).** Each source's title and URL, and each
    quote, are compared with the session's excluded works: their DOIs (in a
    URL, a `doi.org` link or a quote) and their titles (normalised, fuzzy).
@@ -177,8 +181,9 @@ one live test opt-in.
      verdict, tokens, searches and cost. No key.
    - A cache keyed on the question, model, tool version, prompt version and
      blocked domains. `--offline` serves only the cache.
-   - The cache stores the result after the leakage check, with the check's
-     inputs in its key.
+   - The cache stores the search's answer before the checks, which run on
+     every call: one cached answer serves sessions with different excluded
+     works, and the excluded works are not in its key.
 8. **The cap (G9),** counted per session and per run in the server.
    Requests to the API are limited in number at once (proposed 8), so a
    run of 38 sessions queues instead of hitting rate limits.

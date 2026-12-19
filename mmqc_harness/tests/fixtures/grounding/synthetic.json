@@ -1,0 +1,363 @@
+{
+ "_about": "Hand-made Messages API responses for the offline tests, shaped after the responses recorded in notebooks/web-search-demo.ipynb (2026-12-17). Not recorded from the API: no live call before gate 1A. record_fixtures.py records real ones under recorded/ after the gate.",
+ "hct15": [
+  {
+   "id": "msg_synthetic",
+   "type": "message",
+   "role": "assistant",
+   "model": "claude-haiku-5-5",
+   "content": [
+    {
+     "type": "server_tool_use",
+     "id": "srvtoolu_01",
+     "name": "web_search",
+     "input": {
+      "query": "HCT-15 DLD-1 same patient origin"
+     }
+    },
+    {
+     "type": "web_search_tool_result",
+     "tool_use_id": "srvtoolu_01",
+     "content": [
+      {
+       "type": "web_search_result",
+       "url": "https://www.cellosaurus.org/CVCL_0248",
+       "title": "Cellosaurus cell line DLD-1 (CVCL_0248)",
+       "page_age": null,
+       "encrypted_content": "EvkJ-opaque"
+      },
+      {
+       "type": "web_search_result",
+       "url": "https://www.sciencedirect.com/science/article/abs/pii/S0165460898000818",
+       "title": "Did the Four Human Cancer Cell Lines DLD-1, HCT-15, HCT-8, and HRT-18 Originate from One and the Same Patient? - ScienceDirect",
+       "page_age": "10180 days ago",
+       "encrypted_content": "EvkJ-opaque"
+      },
+      {
+       "type": "web_search_result",
+       "url": "https://www.atcc.org/products/ccl-225",
+       "title": "HCT-15 - CCL-225",
+       "page_age": null,
+       "encrypted_content": "EvkJ-opaque"
+      }
+     ]
+    },
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "Es4C-opaque"
+    },
+    {
+     "type": "text",
+     "text": "Yes. DLD-1 and HCT-15 come from the same patient",
+     "citations": [
+      {
+       "type": "web_search_result_location",
+       "url": "https://www.cellosaurus.org/CVCL_0248",
+       "title": "Cellosaurus cell line DLD-1 (CVCL_0248)",
+       "cited_text": "Originates from same individual as HCT 15 ...",
+       "encrypted_index": "Eo8B-opaque"
+      },
+      {
+       "type": "web_search_result_location",
+       "url": "https://www.sciencedirect.com/science/article/abs/pii/S0165460898000818",
+       "title": "Did the Four Human Cancer Cell Lines DLD-1, HCT-15, HCT-8, and HRT-18 Originate from One and the Same Patient? - ScienceDirect",
+       "cited_text": "the four lines share an identical **DNA fingerprint** ...",
+       "encrypted_index": "Eo8B-opaque"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": "\n\n",
+     "citations": null
+    },
+    {
+     "type": "text",
+     "text": "They are kept today as separate cell lines.",
+     "citations": null
+    }
+   ],
+   "stop_reason": "end_turn",
+   "stop_sequence": null,
+   "usage": {
+    "input_tokens": 12000,
+    "output_tokens": 300,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "server_tool_use": {
+     "web_search_requests": 1,
+     "web_fetch_requests": 0
+    }
+   }
+  }
+ ],
+ "ribosome": [
+  {
+   "id": "msg_synthetic",
+   "type": "message",
+   "role": "assistant",
+   "model": "claude-haiku-5-5",
+   "content": [
+    {
+     "type": "server_tool_use",
+     "id": "srvtoolu_01",
+     "name": "web_search",
+     "input": {
+      "query": "Spraguea lophii spore ribosome state"
+     }
+    },
+    {
+     "type": "web_search_tool_result",
+     "tool_use_id": "srvtoolu_01",
+     "content": [
+      {
+       "type": "web_search_result",
+       "url": "https://www.biorxiv.org/content/10.1101/2023.05.31.543061v1",
+       "title": "In situ structure of a dimeric hibernating ribosome | bioRxiv",
+       "page_age": null,
+       "encrypted_content": "EvkJ-opaque"
+      },
+      {
+       "type": "web_search_result",
+       "url": "https://www.nature.com/articles/s41564-023-01469-w",
+       "title": "CryoEM reveals that ribosomes in microsporidian spores are locked in a dimeric hibernating state | Nature Microbiology",
+       "page_age": "800 days ago",
+       "encrypted_content": "EvkJ-opaque"
+      },
+      {
+       "type": "web_search_result",
+       "url": "https://en.wikipedia.org/wiki/Microsporidia",
+       "title": "Microsporidia - Wikipedia",
+       "page_age": null,
+       "encrypted_content": "EvkJ-opaque"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": "Ribosomes in Spraguea lophii spores are locked in a dimeric (100S) hibernating state.",
+     "citations": [
+      {
+       "type": "web_search_result_location",
+       "url": "https://www.nature.com/articles/s41564-023-01469-w",
+       "title": "CryoEM reveals ... | Nature Microbiology",
+       "cited_text": "microsporidian spores contain hibernating ribosomes that are locked in a dimeric (100S) state",
+       "encrypted_index": "Eo8B-opaque"
+      }
+     ]
+    }
+   ],
+   "stop_reason": "end_turn",
+   "stop_sequence": null,
+   "usage": {
+    "input_tokens": 12000,
+    "output_tokens": 300,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "server_tool_use": {
+     "web_search_requests": 1,
+     "web_fetch_requests": 0
+    }
+   }
+  }
+ ],
+ "paused": [
+  {
+   "id": "msg_synthetic",
+   "type": "message",
+   "role": "assistant",
+   "model": "claude-haiku-5-5",
+   "content": [
+    {
+     "type": "server_tool_use",
+     "id": "srvtoolu_01",
+     "name": "web_search",
+     "input": {
+      "query": "AlphaFold 3 ipTM threshold"
+     }
+    },
+    {
+     "type": "web_search_tool_result",
+     "tool_use_id": "srvtoolu_01",
+     "content": [
+      {
+       "type": "web_search_result",
+       "url": "https://alphafoldserver.com/faq",
+       "title": "FAQ - AlphaFold Server",
+       "page_age": null,
+       "encrypted_content": "EvkJ-opaque"
+      }
+     ]
+    }
+   ],
+   "stop_reason": "pause_turn",
+   "stop_sequence": null,
+   "usage": {
+    "input_tokens": 9000,
+    "output_tokens": 50,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "server_tool_use": {
+     "web_search_requests": 1,
+     "web_fetch_requests": 0
+    }
+   }
+  },
+  {
+   "id": "msg_synthetic",
+   "type": "message",
+   "role": "assistant",
+   "model": "claude-haiku-5-5",
+   "content": [
+    {
+     "type": "text",
+     "text": "An ipTM above 0.8 is a confident prediction; below 0.6 it has likely failed.",
+     "citations": [
+      {
+       "type": "web_search_result_location",
+       "url": "https://alphafoldserver.com/faq",
+       "title": "FAQ - AlphaFold Server",
+       "cited_text": "ipTM values higher than 0.8 represent confident high-quality predictions",
+       "encrypted_index": "Eo8B-opaque"
+      }
+     ]
+    }
+   ],
+   "stop_reason": "end_turn",
+   "stop_sequence": null,
+   "usage": {
+    "input_tokens": 9500,
+    "output_tokens": 120,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    }
+   }
+  }
+ ],
+ "refusal": [
+  {
+   "id": "msg_synthetic",
+   "type": "message",
+   "role": "assistant",
+   "model": "claude-haiku-5-5",
+   "content": [],
+   "stop_reason": "refusal",
+   "stop_sequence": null,
+   "usage": {
+    "input_tokens": 500,
+    "output_tokens": 5,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    }
+   }
+  }
+ ],
+ "search_error": [
+  {
+   "id": "msg_synthetic",
+   "type": "message",
+   "role": "assistant",
+   "model": "claude-haiku-5-5",
+   "content": [
+    {
+     "type": "server_tool_use",
+     "id": "srvtoolu_01",
+     "name": "web_search",
+     "input": {
+      "query": "x"
+     }
+    },
+    {
+     "type": "web_search_tool_result",
+     "tool_use_id": "srvtoolu_01",
+     "content": {
+      "type": "web_search_tool_result_error",
+      "error_code": "too_many_requests"
+     }
+    }
+   ],
+   "stop_reason": "end_turn",
+   "stop_sequence": null,
+   "usage": {
+    "input_tokens": 800,
+    "output_tokens": 10,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "server_tool_use": {
+     "web_search_requests": 1,
+     "web_fetch_requests": 0
+    }
+   }
+  }
+ ],
+ "blocked_cited": [
+  {
+   "id": "msg_synthetic",
+   "type": "message",
+   "role": "assistant",
+   "model": "claude-haiku-5-5",
+   "content": [
+    {
+     "type": "server_tool_use",
+     "id": "srvtoolu_01",
+     "name": "web_search",
+     "input": {
+      "query": "FibrilSite amyloid binding sites"
+     }
+    },
+    {
+     "type": "web_search_tool_result",
+     "tool_use_id": "srvtoolu_01",
+     "content": [
+      {
+       "type": "web_search_result",
+       "url": "https://www.biorxiv.org/content/10.1101/2025.05.08.652887v1",
+       "title": "FibrilSite | bioRxiv",
+       "page_age": null,
+       "encrypted_content": "EvkJ-opaque"
+      },
+      {
+       "type": "web_search_result",
+       "url": "https://example.org/amyloid",
+       "title": "Amyloid binding sites",
+       "page_age": null,
+       "encrypted_content": "EvkJ-opaque"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": "FibrilSite maps binding sites on fibril surfaces.",
+     "citations": [
+      {
+       "type": "web_search_result_location",
+       "url": "https://www.biorxiv.org/content/10.1101/2025.05.08.652887v1",
+       "title": "FibrilSite | bioRxiv",
+       "cited_text": "FibrilSite maps ...",
+       "encrypted_index": "Eo8B-opaque"
+      }
+     ]
+    }
+   ],
+   "stop_reason": "end_turn",
+   "stop_sequence": null,
+   "usage": {
+    "input_tokens": 12000,
+    "output_tokens": 300,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "server_tool_use": {
+     "web_search_requests": 1,
+     "web_fetch_requests": 0
+    }
+   }
+  }
+ ]
+}
