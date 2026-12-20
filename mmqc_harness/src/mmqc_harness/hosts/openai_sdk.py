@@ -20,10 +20,11 @@ What the host adds to the SDK:
   session under its own ``asyncio.run`` would otherwise fail on the second;
 * **the records** ``run_session`` reads (``docs/session-records.md``),
   yielded as the session goes, so a failed session still leaves its trace;
-* **a granted PubMed server** through the SDK's own MCP client
+* **each granted server of ours** through the SDK's own MCP client
   (``MCPServerStreamableHttp``, the session's headers on every request),
   its tools under their own names, each wrapped so the ``PreToolUse`` hooks
-  run first; the model reads the result's text, the server's compact JSON;
+  run first, and only the tools the registry names; the model reads the
+  result's text, the server's compact JSON;
 * **the answer constrained to the entry point's schema**, as the agent's
   ``output_type`` (strict when the schema allows it), passed on as text for
   ``run_session`` to validate; a refusal ends the session without an answer
@@ -363,35 +364,41 @@ def _audited(tool: Any, hooks: Sequence[Any]) -> Any:
 
 async def _server_tools(grant: Any, options: Mapping[str, Any], hooks: Sequence[Any],
                         stack: contextlib.AsyncExitStack) -> List[Any]:
-    """The granted PubMed server's tools, connected for the session's life.
+    """The tools of each granted server of ours, connected for the
+    session's life: those the registry names, no other, each audited.
 
     Raises:
-        ValueError: If the grant names the server and the options carry no
+        ValueError: If the grant names a server and the options carry no
             connection to it (``run_session`` sets one).
     """
-    if "pubmed" not in grant.servers:
+    from mmqc_harness.servers import our_servers_in
+
+    granted = our_servers_in(grant.servers)
+    if not granted:
         return []
     from agents.mcp import MCPServerStreamableHttp
     from agents.mcp.util import MCPUtil
 
-    from mmqc_harness.runtime import PUBMED_TOOLS
-
-    connection = (options.get("mcp") or {}).get("pubmed")
-    if not connection:
-        raise ValueError("The session is granted our pubmed server but was given no connection to it")
-    server = MCPServerStreamableHttp(
-        params={"url": connection["url"], "headers": dict(connection.get("headers") or {}),
-                "timeout": 30, "sse_read_timeout": 300},
-        name="pubmed",
-        cache_tools_list=True,
-        # NCBI can be slow; the server retries before it answers.
-        client_session_timeout_seconds=120,
-    )
-    await stack.enter_async_context(server)
-    return [
-        _audited(MCPUtil.to_function_tool(tool, server, convert_schemas_to_strict=False), hooks)
-        for tool in await server.list_tools() if tool.name in PUBMED_TOOLS
-    ]
+    tools: List[Any] = []
+    for ours in granted:
+        connection = (options.get("mcp") or {}).get(ours.name)
+        if not connection:
+            raise ValueError(f"The session is granted our {ours.name} server but was given no connection to it")
+        server = MCPServerStreamableHttp(
+            params={"url": connection["url"], "headers": dict(connection.get("headers") or {}),
+                    "timeout": 30, "sse_read_timeout": 300},
+            name=ours.name,
+            cache_tools_list=True,
+            # A server may be slow (NCBI, a web search); it retries before
+            # it answers.
+            client_session_timeout_seconds=120,
+        )
+        await stack.enter_async_context(server)
+        tools += [
+            _audited(MCPUtil.to_function_tool(tool, server, convert_schemas_to_strict=False), hooks)
+            for tool in await server.list_tools() if tool.name in ours.tools
+        ]
+    return tools
 
 
 def _turn_hooks(queue: "asyncio.Queue[Any]", usage: _Usage, requested: str,
@@ -472,7 +479,7 @@ async def openai_sdk_client(
     skill pool, the answer's schema, sent as the agent's ``output_type``,
     and the servers granted; without one, ``skills`` and ``output_format``)
     and ``mcp`` (the connection to each granted server). A grant of any
-    network but our PubMed server is refused.
+    network but our servers is refused.
 
     Raises:
         ValueError: If the options name no model or no runtime.

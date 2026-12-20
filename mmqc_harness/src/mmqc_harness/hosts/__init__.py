@@ -81,7 +81,10 @@ class Host:
             the structured answer where it has one. The contract tests hold
             each host to exactly these plus the grant's
             (:mod:`mmqc_harness.grant`).
-        servers: The MCP servers this host can be granted, by name.
+        external_servers: The MCP servers not of ours this host can be
+            granted, by name. Every server of ours
+            (:data:`mmqc_harness.servers.OUR_SERVERS`) it carries through
+            its SDK's own MCP client; :attr:`servers` lists both.
         vendor_tools: The vendor's own tools this host can be granted, by
             name. A session granted anything the host cannot carry is
             refused before anything is sent, rather than run without it.
@@ -98,11 +101,19 @@ class Host:
     load_client: Callable[[], SessionClient]
     check_before_sending: Optional[Callable[[Sequence[Mapping[str, Any]]], None]] = None
     tools: Tuple[str, ...] = ("Skill",)
-    servers: Tuple[str, ...] = ()
+    external_servers: Tuple[str, ...] = ()
     vendor_tools: Tuple[str, ...] = ()
     requires: str = ""
     skill_tools: Tuple[str, ...] = ("Skill",)
     orientation: str = "CLAUDE.md"
+
+    @property
+    def servers(self) -> Tuple[str, ...]:
+        """The MCP servers this host can be granted: ours, then the
+        external ones it names."""
+        from mmqc_harness.servers import OUR_SERVERS
+
+        return tuple(OUR_SERVERS) + self.external_servers
 
     @property
     def network(self) -> bool:
@@ -168,24 +179,22 @@ HOSTS: Dict[str, Host] = {
             check_before_sending=_claude_sdk_check,
             # The CLI's own tool for the structured answer (`output_format`).
             tools=("Skill", "StructuredOutput"),
-            # Our PubMed server, and Anthropic's (gate 5A).
-            servers=("pubmed", "pubmed-anthropic"),
+            # Our servers, and Anthropic's PubMed server (gate 5A).
+            external_servers=("pubmed-anthropic",),
             vendor_tools=("WebSearch", "WebFetch"),
             requires='pip install "mmqc-harness[claude]"',
         ),
         Host(
             name="openai-sdk",
             load_client=_openai_sdk,
-            # Our PubMed server, through the SDK's MCP client.
-            servers=("pubmed",),
+            # Our servers, through the SDK's MCP client.
             requires='pip install "mmqc-harness[openai-sdk]"',
         ),
         Host(
             name="google-sdk",
             load_client=_google_sdk,
             requires='pip install "mmqc-harness[google-sdk]"',
-            # Our PubMed server, through ADK's McpToolset.
-            servers=("pubmed",),
+            # Our servers, through ADK's McpToolset.
             # ADK's SkillToolset (gate 1B): the model loads a skill with
             # load_skill(skill_name).
             skill_tools=("load_skill",),

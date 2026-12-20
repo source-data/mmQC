@@ -27,6 +27,7 @@ import yaml
 from mmqc_harness.hosts import PROVIDERS, get_host, import_sdk
 from mmqc_harness.pinning import checklist_pins
 from mmqc_harness.render import image_fingerprints
+from mmqc_harness.servers import PUBMED, OurServer, our_server, our_servers_in
 from mmqc_harness.grant import grant_for
 from mmqc_harness.runtime import (
     ASSEMBLY_CLOSURE,
@@ -36,6 +37,7 @@ from mmqc_harness.runtime import (
     _leaf_schema,
     assemble_runtime,
     default_orientation,
+    ours_only,
     session_options,
 )
 from mmqc_harness.skills import (
@@ -67,8 +69,9 @@ AUDIT_INPUT_MAX_BYTES = 1024
 #: Sidecars written beside every prediction.
 SKILL_TRACE_FILENAME = "skill_trace.json"
 TOOL_AUDIT_FILENAME = "tool_audit.json"
-#: Our PubMed server's record of the session's calls, beside the trace.
-PUBMED_RECORD_FILENAME = "pubmed.jsonl"
+#: Our PubMed server's record of the session's calls, beside the trace. Each
+#: server of ours has its own (:attr:`mmqc_harness.servers.OurServer.record_file`).
+PUBMED_RECORD_FILENAME = PUBMED.record_file
 SKILL_SET_FILENAME = "skill_set.json"
 
 __all__ = [
@@ -469,20 +472,23 @@ def _answer_failure(audit: "ToolAuditLog", message: str, *, outcome: str,
     return failure
 
 
-def _pubmed_server_class() -> Any:
-    """Our PubMed server's manager, imported under the harness's import lock.
+def _server_class(server: OurServer) -> Any:
+    """A server of ours' manager, imported under the harness's import lock.
 
     The server's package imports the MCP SDK, which threads must not import
     together (:func:`mmqc_harness.hosts.import_sdk`).
     """
     import_sdk(
-        ("mmqc_harness.mcp_servers.pubmed.manager",),
+        (server.manager.partition(":")[0],),
         provides=("mcp", "httpx"),
-        hint='Our PubMed server needs the MCP SDK: pip install "mmqc-harness[pubmed-server]"',
+        hint=f"Our {server.title} server needs the MCP SDK: {server.requires}",
     )
-    from mmqc_harness.mcp_servers.pubmed.manager import PubMedServer
+    return server.manager_class()
 
-    return PubMedServer
+
+def _pubmed_server_class() -> Any:
+    """Our PubMed server's manager (:func:`_server_class`)."""
+    return _server_class(PUBMED)
 
 
 async def run_session(
@@ -496,6 +502,7 @@ async def run_session(
     options: Optional[Mapping[str, Any]] = None,
     provider: str,
     pubmed: Optional[Any] = None,
+    servers: Optional[Mapping[str, Any]] = None,
 ) -> Tuple[Dict[str, Any], SkillTraceRecorder, ToolAuditLog]:
     """Run one session against an assembled runtime and return its output.
 
@@ -509,13 +516,15 @@ async def run_session(
     it, because the checks that depend on the runtime (the CLI's document
     ceiling, the web grant) read it.
 
-    ``pubmed`` is the run's PubMed server
-    (:class:`mmqc_harness.mcp_servers.pubmed.PubMedServer`, running), for a
-    session granted ``pubmed``: the host connects to it, naming the session
-    and its date limit in headers. A session granted ``pubmed`` and given
-    none starts and stops a server of its own. The server's record of the
-    session's calls is copied beside the trace and the audit, as
-    ``pubmed.jsonl``.
+    ``servers`` are the run's servers of ours, by name
+    (``{"pubmed": ..., "grounding": ...}``), each a running manager
+    (:class:`mmqc_harness.mcp_servers.local.LocalServer`), for a session
+    granted them: the host connects to each, naming the session and its
+    controls in headers (for PubMed, its date limit). A server granted and
+    not given is started for this session and stopped after it. Each
+    server's record of the session's calls is copied beside the trace and
+    the audit, under its own name (``pubmed.jsonl``). ``pubmed`` is
+    ``servers={"pubmed": pubmed}``, as before.
 
     The prediction is read from the artifacts directory and **validated
     before it is returned**, so an invalid output fails before any caller can
@@ -537,7 +546,7 @@ async def run_session(
     # A default orientation names one host's skill tools: sent to another,
     # it would tell the model to call a tool it does not have.
     if layout.orientation_source.startswith(DEFAULT_ORIENTATION_SOURCE):
-        expected = default_orientation(provider, pubmed=layout.web == ("pubmed",))[1]
+        expected = default_orientation(provider, servers=ours_only(layout.web))[1]
         if layout.orientation_source != expected:
             raise ValueError(
                 f"The runtime's default orientation ({layout.orientation_source}) "
@@ -578,28 +587,42 @@ async def run_session(
     # key hashes, and the grant is derived from the same layout.
     options["grant"] = grant
     if grant.builtin_skill_first:
-        approver = builtin_skill_first_approver(
-            [s["name"] for s in grant.builtin_skills], host.skill_tools, approver
-        )
+        # One reminder per server, each for its own skills and calls.
+        for ours in our_servers_in(grant.servers):
+            names = [s["name"] for s in grant.builtin_skills if s.get("source") == f"server:{ours.name}"]
+            if names:
+                approver = builtin_skill_first_approver(names, host.skill_tools, approver, server=ours.name)
     options["hooks"] = {
         "PreToolUse": [
             make_pretooluse_hook(audit, approver)
         ]
     }
 
-    server, own_server, session_name = None, None, layout.root.name
-    if "pubmed" in grant.servers:
-        server = pubmed
-        if server is None:
-            PubMedServer = _pubmed_server_class()
-            # A single session gets a server of its own (gate 5A).
-            own_server = server = await asyncio.to_thread(PubMedServer().start)
-        elif not server.running:
-            raise ValueError("The PubMed server given to run_session is not running")
-        options["mcp"] = {"pubmed": {
-            "url": server.url,
-            "headers": server.headers(session_name, layout.date_limit),
-        }}
+    given = dict(servers or {})
+    if pubmed is not None:
+        given.setdefault("pubmed", pubmed)
+    session_name = layout.root.name
+    connected: List[Tuple[OurServer, Any]] = []
+    own: List[Any] = []
+    try:
+        for ours in our_servers_in(grant.servers):
+            server = given.get(ours.name)
+            if server is None:
+                # A single session gets a server of its own (gate 5A).
+                server = await asyncio.to_thread(_server_class(ours)().start)
+                own.append(server)
+            elif not server.running:
+                raise ValueError(f"The {ours.title} server given to run_session is not running")
+            connected.append((ours, server))
+    except BaseException:
+        for server in own:
+            await asyncio.to_thread(server.stop)
+        raise
+    if connected:
+        options["mcp"] = {
+            ours.name: {"url": server.url, "headers": ours.session_headers(server, session_name, layout)}
+            for ours, server in connected
+        }
 
     read_paths: Set[str] = set()
     result_text: Optional[str] = None
@@ -623,10 +646,10 @@ async def run_session(
                 if tool_name == "Read" and isinstance(tool_input, Mapping):
                     read_paths.add(str(tool_input.get("file_path") or ""))
     finally:
-        if server is not None:
-            server.copy_record(session_name, intermediates / PUBMED_RECORD_FILENAME)
-        if own_server is not None:
-            await asyncio.to_thread(own_server.stop)
+        for ours, server in connected:
+            server.copy_record(session_name, intermediates / ours.record_file)
+        for server in own:
+            await asyncio.to_thread(server.stop)
 
     # The structured result is the answer; the runner serialises it. Asking
     # the session to write the file made "forgot to write it" and "wrote
@@ -907,22 +930,21 @@ def make_pretooluse_hook(
 
 
 def _is_pubmed_call(tool_name: str) -> bool:
-    from mmqc_harness.runtime import PUBMED_TOOLS
-
-    return tool_name in PUBMED_TOOLS or (
-        tool_name.startswith("mcp__pubmed__") and tool_name[len("mcp__pubmed__"):] in PUBMED_TOOLS
-    )
+    return PUBMED.is_call(tool_name)
 
 
 def builtin_skill_first_approver(
-    skills: Sequence[str], skill_tools: Sequence[str], inner: Optional[Any] = None
+    skills: Sequence[str], skill_tools: Sequence[str], inner: Optional[Any] = None,
+    *, server: str = "pubmed",
 ):
-    """An approver that refuses the session's first PubMed call if no
-    built-in skill has been loaded yet, saying which to load and with what
-    tool; every later call runs, whether or not it was loaded (Thomas,
-    2026-12-14: once per session, not every time). ``inner``, the caller's
-    approver, decides everything else, and is asked first.
+    """An approver that refuses the session's first call to ``server`` if
+    none of its built-in ``skills`` has been loaded yet, saying which to load
+    and with what tool; every later call runs, whether or not it was loaded
+    (Thomas, 2026-12-14: once per session, not every time). ``inner``, the
+    caller's approver or another server's, decides everything else, and is
+    asked first: one approver per server, chained.
     """
+    ours = our_server(server)
     state = {"loaded": False, "reminded": False}
     loader = skill_tools[0] if skill_tools else "Skill"
 
@@ -936,13 +958,13 @@ def builtin_skill_first_approver(
             if named & set(skills):
                 state["loaded"] = True
             return True, ""
-        if _is_pubmed_call(tool_name) and not state["loaded"] and not state["reminded"]:
+        if ours.is_call(tool_name) and not state["loaded"] and not state["reminded"]:
             state["reminded"] = True
             names = ", ".join(f"`{s}`" for s in skills)
             return False, (
-                f"Not run: load the {names} skill first, with `{loader}`. It says how to write "
-                "PubMed queries, read the results and report them. This reminder is given once; "
-                "later PubMed calls run whether or not the skill is loaded."
+                f"Not run: load the {names} skill first, with `{loader}`. {ours.skill_purpose} "
+                f"This reminder is given once; later {ours.title} calls run whether or not the "
+                "skill is loaded."
             )
         return True, ""
 

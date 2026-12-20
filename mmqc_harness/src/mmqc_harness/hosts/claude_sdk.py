@@ -82,9 +82,9 @@ def check_translation(options: Mapping[str, Any], grant: Any) -> None:
     Raises:
         ValueError: Naming the mismatch.
     """
-    from mmqc_harness.runtime import AGENTIC_FORBIDDEN_TOOLS, AGENTIC_PERMISSION_MODE, MCP_SESSION_NAMES
+    from mmqc_harness.runtime import AGENTIC_FORBIDDEN_TOOLS, AGENTIC_PERMISSION_MODE, mcp_session_name
 
-    in_session = sorted({MCP_SESSION_NAMES[name] for name in grant.servers})
+    in_session = sorted({mcp_session_name(name) for name in grant.servers})
     expected_tools = ["Skill", *grant.vendor_tools]
     expected_allowed = [*expected_tools, *(f"mcp__{name}" for name in in_session)]
     problems = []
@@ -110,19 +110,21 @@ def check_translation(options: Mapping[str, Any], grant: Any) -> None:
 
 
 def _connect_local_servers(options: Mapping[str, Any], connections: Mapping[str, Any]) -> dict:
-    """Put the URL of the run's own PubMed server, and the session's headers,
-    where the options hold a placeholder (``LOCAL_PUBMED_URL``): the options
-    the cache key hashes do not change with the port.
+    """Put the URL of each of the run's own servers, and the session's
+    headers, where the options hold its placeholder
+    (:attr:`mmqc_harness.servers.OurServer.placeholder`): the options the
+    cache key hashes do not change with the port.
 
     Raises:
         ValueError: If a local server is granted and no connection was
             given for it.
     """
-    from mmqc_harness.runtime import LOCAL_PUBMED_URL
+    from mmqc_harness.servers import OUR_SERVERS
 
+    placeholders = {server.placeholder for server in OUR_SERVERS.values()}
     servers = dict(options.get("mcp_servers") or {})
     for name, config in servers.items():
-        if config.get("url") != LOCAL_PUBMED_URL:
+        if config.get("url") not in placeholders:
             continue
         connection = connections.get(name)
         if not connection:

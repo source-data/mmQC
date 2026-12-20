@@ -296,6 +296,44 @@ PubMed is wired in by name today:
    servers in place of a file per combination, or one file per server
    joined. To decide in this step; the text is shown to Thomas before it
    ships.
+
+   Decided 2026-12-20 (Thomas: "yes, one file per combination"): a file per
+   combination, written whole and reviewed, found by the granted servers'
+   names in registry order (`CLAUDE[-<host>]-<name>[-<name>...].md`). A
+   combination without a file needs the caller's orientation, as any
+   network grant other than PubMed alone did. Composing from per-server
+   parts was tried: PubMed alone came out byte-identical on `claude-sdk`,
+   not on `google-sdk` (hand-wrapped lines), and two servers joined read
+   badly ("the `Skill` tool and PubMed's tools and the web search tool",
+   two steps that both "Start by"). No new text in this milestone; the
+   grounding files come with Milestone 4, beside its skill (gate 4A).
+
+   The grounding files' "What you have" wording, approved 2026-12-20
+   (Thomas: "yes, use that wording"; it names the tool the session sees,
+   and says it cannot open pages itself). Grounding alone:
+
+   > You have the `Skill` tool and `ask_web`, and no way to read files,
+   > run commands, or list directories. You cannot open web pages
+   > yourself: the only way to use the web is `ask_web`. You ask it one
+   > question; it searches the web and answers with quotes from the pages
+   > it read. Use it when a skill asks you to check something on the web.
+   > If something was not sent to you and `ask_web` cannot find it, it is
+   > not available.
+
+   With PubMed:
+
+   > You have the `Skill` tool, PubMed's tools and `ask_web`, and no way
+   > to read files, run commands, or list directories. PubMed's tools
+   > search the published literature: use them when a skill asks you to
+   > look something up there. You cannot open web pages yourself: the only
+   > way to use the web is `ask_web`. You ask it one question; it searches
+   > the web and answers with quotes from the pages it read. Use it when a
+   > skill asks you to check something on the web. If something was not
+   > sent to you, is not in PubMed and `ask_web` cannot find it, it is not
+   > available.
+
+   On `google-sdk`, `load_skill` and `load_skill_resource` in place of
+   the `Skill` tool. PubMed's own files keep "browse the web".
 7. **Tests.** PubMed's tests pass unchanged. A test pins the options and
    cache keys of a `pubmed` session and of a `web=True` session to the
    values before this milestone (the `web=True` one is granted by name
@@ -303,6 +341,15 @@ PubMed is wired in by name today:
    is offered its tools only, and audited.
 
 **Automatic gate:** the suite, offline, with the pinned keys unchanged.
+
+Passed 2026-12-20: `mmqc_harness` 263 passed, 2 skipped, and the 3 tests
+that need ImageMagick's library failing as before; mmQC 982 passed. The six
+pins (no network, `pubmed`, `web=True`, `needs`, and PubMed's default
+orientation on `claude-sdk` and `google-sdk`) unchanged. The fake second
+server (`tests/fixtures/echo/server.py`, registered in the tests only) is
+offered its listed tool only on `openai-sdk` and `google-sdk`, audited,
+its record copied. On `claude-sdk` the grant is `mcp__<name>`, the whole
+server, as for PubMed: a server of ours must serve only its listed tools.
 
 **Spend:** none.
 

@@ -57,11 +57,16 @@ _LIST_KEYS = ("requires", "produces", "needs")
 #: checklist skill may not start with it, so it cannot shadow one.
 BUILTIN_PREFIX = "builtin-"
 
-#: The built-in skills of each server, by the capability that grants them,
-#: and where each lives in the package: ``<dir>/<name>/v<n>/SKILL.md``.
-BUILTIN_SKILLS: Dict[str, Tuple[Tuple[str, str], ...]] = {
-    "pubmed": (("builtin-pubmed-search", "mcp_servers/pubmed/skills"),),
-}
+def _builtin_skill_dirs() -> Dict[str, Tuple[Tuple[str, str], ...]]:
+    """The built-in skills of each server of ours, by the name that grants
+    it, and where each lives in the package: ``<dir>/<name>/v<n>/SKILL.md``
+    (:data:`mmqc_harness.servers.OUR_SERVERS`)."""
+    from mmqc_harness.servers import OUR_SERVERS
+
+    return {
+        name: tuple((skill, server.skills_dir) for skill in server.builtin_skills)
+        for name, server in OUR_SERVERS.items() if server.skills_dir
+    }
 
 
 
@@ -315,7 +320,7 @@ def builtin_skills(server: str) -> List[Dict[str, str]]:
 
     package = Path(__file__).parent
     found = []
-    for name, directory in BUILTIN_SKILLS.get(server, ()):
+    for name, directory in _builtin_skill_dirs().get(server, ()):
         versions = sorted(
             (p for p in (package / directory / name).iterdir() if _VERSION_DIR.match(p.name)),
             key=lambda p: int(p.name[1:]),
@@ -461,7 +466,7 @@ def validate_skills(checklist_dir: Path) -> Dict[str, Dict[str, Skill]]:
     # a checklist cannot shadow one, and a skill that sends the model to one
     # declares the capability that brings it.
     builtins = {
-        name: server for server, entries in BUILTIN_SKILLS.items() for name, _ in entries
+        name: server for server, entries in _builtin_skill_dirs().items() for name, _ in entries
     }
     for name in known:
         for version in sorted(skills[name]):

@@ -55,8 +55,8 @@ class Grant:
     #: The built-in skills staged with the granted servers (name, source,
     #: version, SHA-256), and whether they were turned off.
     builtin_skills: Tuple[Mapping[str, str], ...] = ()
-    #: Whether the first PubMed call before the built-in skill is loaded is
-    #: refused, once per session.
+    #: Whether a server's first call before its built-in skill is loaded is
+    #: refused, once per session and server.
     builtin_skill_first: bool = False
 
     @property
@@ -92,18 +92,14 @@ def grant_for(layout: Any) -> Grant:
     caller granted with ``web=``, split into MCP servers and vendor tools,
     and the schema the entry point's.
     """
-    from mmqc_harness.runtime import (
-        AGENTIC_MCP_SERVERS,
-        AGENTIC_WEB_TOOLS,
-        _leaf_schema,
-    )
+    from mmqc_harness.runtime import AGENTIC_WEB_TOOLS, _leaf_schema, mcp_server_configs
     from mmqc_harness.skills import SKILL_FILENAME
 
     return Grant(
         skills=tuple(sorted(
             path.parent.name for path in layout.skills_root.glob(f"*/{SKILL_FILENAME}")
         )),
-        servers=tuple(name for name in layout.web if name in AGENTIC_MCP_SERVERS),
+        servers=tuple(name for name in layout.web if name in mcp_server_configs()),
         vendor_tools=tuple(name for name in layout.web if name in AGENTIC_WEB_TOOLS),
         schema=_leaf_schema(layout),
         date_limit=getattr(layout, "date_limit", None),

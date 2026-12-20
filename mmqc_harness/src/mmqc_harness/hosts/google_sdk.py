@@ -18,7 +18,7 @@ What the host adds to ADK:
 * **every tool call goes through the ``PreToolUse`` hooks** in
   ``before_tool_callback``, with the model's call id, before the tool runs;
   a denial is returned in place of the tool's result, and nothing runs;
-* **a granted PubMed server** through ADK's own ``McpToolset`` (the
+* **each granted server of ours** through ADK's own ``McpToolset`` (the
   session's headers on every request), its tools under their own names,
   audited like any tool; the model reads one copy of each result, its text
   (the server's compact JSON), where ADK would pass the whole MCP result,
@@ -195,29 +195,35 @@ def _one_copy(tool: Any, args: Dict[str, Any], tool_context: Any,
 
 
 def _server_toolsets(grant: Any, options: Mapping[str, Any]) -> List[Any]:
-    """The granted PubMed server as ADK's ``McpToolset``, its tools only.
+    """Each granted server of ours as ADK's ``McpToolset``, with the tools
+    the registry names and no other.
 
     Raises:
-        ValueError: If the grant names the server and the options carry no
+        ValueError: If the grant names a server and the options carry no
             connection to it (``run_session`` sets one).
     """
-    if "pubmed" not in grant.servers:
+    from mmqc_harness.servers import our_servers_in
+
+    granted = our_servers_in(grant.servers)
+    if not granted:
         return []
     from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnectionParams
     from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
 
-    from mmqc_harness.runtime import PUBMED_TOOLS
-
-    connection = (options.get("mcp") or {}).get("pubmed")
-    if not connection:
-        raise ValueError("The session is granted our pubmed server but was given no connection to it")
-    return [McpToolset(
-        connection_params=StreamableHTTPConnectionParams(
-            url=connection["url"], headers=dict(connection.get("headers") or {}),
-            # NCBI can be slow; the server retries before it answers.
-            timeout=30.0, sse_read_timeout=300.0),
-        tool_filter=list(PUBMED_TOOLS),
-    )]
+    toolsets = []
+    for ours in granted:
+        connection = (options.get("mcp") or {}).get(ours.name)
+        if not connection:
+            raise ValueError(f"The session is granted our {ours.name} server but was given no connection to it")
+        toolsets.append(McpToolset(
+            connection_params=StreamableHTTPConnectionParams(
+                url=connection["url"], headers=dict(connection.get("headers") or {}),
+                # A server may be slow (NCBI, a web search); it retries
+                # before it answers.
+                timeout=30.0, sse_read_timeout=300.0),
+            tool_filter=list(ours.tools),
+        ))
+    return toolsets
 
 
 async def google_sdk_client(
@@ -234,7 +240,7 @@ async def google_sdk_client(
     sent as Gemini's ``response_json_schema``, and the servers granted;
     without one, ``skills`` and ``output_format``) and ``mcp`` (the
     connection to each granted server). A grant of any network but our
-    PubMed server is refused.
+    servers is refused.
 
     Raises:
         ValueError: If the options name no model or no runtime.
