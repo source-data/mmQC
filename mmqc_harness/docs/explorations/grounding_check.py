@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Grounding Milestone 2: the grounding server on the question set, with
-Haiku 5.5 and with Opus 5.5 inside `ask_web`.
+Haiku 5.5 and Opus 5.5 inside `ask_web` (prompt v1, the API's effort), then
+Sonnet 5.5 (the default after gate 2A: prompt v2, effort medium).
 
 Three steps, each reading what the one before wrote under
 `grounding-check/`:
@@ -10,7 +11,8 @@ Three steps, each reading what the one before wrote under
   leakage question is asked twice in a row: without its excluded works, then
   with them and `on_excluded: flag` (the same answer, from the cache, with
   the matches). Records: `grounding-check/records/<model>/<id>[-excluded]/
-  grounding.jsonl`. Spends money: about $0.55 with Haiku 5.5, $2.50 with Opus.
+  grounding.jsonl`. Spends money: about $0.55 with Haiku 5.5, $3.40 with Opus, $2 with Sonnet.
+  Each pass's settings are pinned in `PASSES`; a finished pass runs offline.
 - `quotes`: fetch every cited page from this machine (the API's `web_fetch`
   with Haiku 5.5 as a fallback, a few cents) and look for each quote in it, as
   the demo's part 6 did. Writes `grounding-check/quote_checks.json`; the pages
@@ -44,8 +46,17 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "grounding-check"
-MODELS = {"haiku": "claude-haiku-5-5", "opus": "claude-opus-5-5"}
+MODELS = {"haiku": "claude-haiku-5-5", "opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5"}
+#: Each pass's settings, named in full so that a change of the server's
+#: defaults cannot change a pass: the cache key holds them, and a key that
+#: differs is a new, paid answer. A finished pass is `offline` (cache only).
+PASSES = {
+    "haiku": {"effort": None, "max_uses": 3, "prompt_version": "1", "offline": True},
+    "opus": {"effort": None, "max_uses": 3, "prompt_version": "1", "offline": True},
+    "sonnet": {"effort": "medium", "max_uses": 5, "prompt_version": "2", "offline": True},
+}
 AT_ONCE = 6
+RUN_BUDGET_USD = 4.0  # per pass, a guard: above every pass so far (Opus, $3.38)
 
 
 def questions() -> list[dict]:
@@ -73,7 +84,8 @@ async def run_model(short: str, model: str) -> None:
     from mmqc_harness.mcp_servers.grounding import grounding_server
 
     records = OUT / "records" / short
-    with grounding_server(model=model, cache_dir=OUT / "cache", record_dir=records, call_cap=5) as server:
+    with grounding_server(model=model, cache_dir=OUT / "cache", record_dir=records, call_cap=5,
+                          run_budget_usd=RUN_BUDGET_USD, **PASSES[short]) as server:
         gate = asyncio.Semaphore(AT_ONCE)
 
         async def one(q: dict) -> None:
@@ -260,7 +272,9 @@ def report(args) -> None:
         searches = sum(e["usage"]["server_tool_use"]["web_search_requests"] for e in ok)
         cost = sum(e.get("cost_usd") or 0 for e in ok)
         secs = sorted(e["seconds"] for e in ok)
-        rows.append({"model": model, "questions": len(es), "answered": len(ok), "sentences": len(sents),
+        b = ok[0]["backend"] if ok else {}
+        label = f"{model}, prompt v{b.get('prompt_version')}, effort {b.get('effort') or 'API default'}"
+        rows.append({"model": label, "questions": len(es), "answered": len(ok), "sentences": len(sents),
                      "uncited": sum(not s["cited"] for s in sents), "citations": len(cits),
                      "found": sum(results[r] for r in FOUND), "not_found": results["not found"],
                      "unread": results["page not read"], "tokens_in": tokens_in, "tokens_out": tokens_out,

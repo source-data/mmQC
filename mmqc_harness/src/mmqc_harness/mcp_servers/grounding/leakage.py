@@ -7,8 +7,9 @@ source or quote is one of them when:
 
 - its URL, title or quote contains the work's DOI (case ignored; a `doi.org`
   link, or a URL such as bioRxiv's that carries the full DOI);
-- its URL has the DOI's suffix as a path segment, when the suffix is
-  distinctive (`s41564-023-01469-w`; not `745133`);
+- its URL has the DOI's suffix as a path segment, alone or followed by a
+  version and file extensions (bioRxiv's `.../2026.02.25.707901.full.pdf`),
+  when the suffix is distinctive (`s41564-023-01469-w`; not `745133`);
 - its title covers the work's title: at least `TITLE_COVERAGE` of the work
   title's words, for a title of at least `MIN_TITLE_WORDS` words (a page
   title often adds the site's name: "... | bioRxiv");
@@ -106,8 +107,8 @@ def _suffix_in_url(doi: str, url: str) -> bool:
     suffix = doi.split("/", 1)[1]
     if len(suffix) < MIN_SUFFIX or not re.search(r"\d", suffix):
         return False
-    segments = [s.lower() for s in unquote(urlsplit(url).path).split("/") if s]
-    return suffix in segments
+    segment = re.compile(re.escape(suffix) + r"(v\d+)?(\.[a-z][a-z-]*)*")
+    return any(segment.fullmatch(s.lower()) for s in unquote(urlsplit(url).path).split("/") if s)
 
 
 def find_excluded(works: Iterable[ExcludedWork], sources: list[dict[str, Any]],

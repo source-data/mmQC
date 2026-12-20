@@ -42,8 +42,9 @@ MAX_TOKENS = 8192
 MAX_CONTINUATIONS = 3
 #: Requests to the API at once, across every session of a run.
 DEFAULT_CONCURRENCY = 8
-#: The system prompt: `prompts/ask_web.v<PROMPT_VERSION>.md` (gate 1A).
-PROMPT_VERSION = "1"
+#: The system prompt: `prompts/ask_web.v<PROMPT_VERSION>.md` (v1 gate 1A; v2 after gate 2A,
+#: approved 2026-12-20).
+PROMPT_VERSION = "2"
 
 #: Dollars per million input and output tokens, and per search, to estimate a
 #: call's cost for the run budget (G9). Anthropic's list prices, 2026-12-18;

@@ -25,7 +25,7 @@ from typing import Any
 
 import httpx
 
-from .backend import DEFAULT_CONCURRENCY, DEFAULT_EFFORT, DEFAULT_MAX_USES, DEFAULT_MODEL, PRICES
+from .backend import DEFAULT_CONCURRENCY, DEFAULT_EFFORT, DEFAULT_MAX_USES, PROMPT_VERSION, DEFAULT_MODEL, PRICES
 from .server import DEFAULT_CALL_CAP, RECORD_FILE, headers_for
 
 __all__ = ["GroundingServer", "grounding_server"]
@@ -51,6 +51,7 @@ class GroundingServer:
         model: The model that searches and answers (default Sonnet 5.5, gate 2A).
         effort: Its effort (medium by default), or the API's default when `None`.
         max_uses: Searches per question.
+        prompt_version: The prompt, ``prompts/ask_web.v<N>.md``.
         concurrency: API requests at once, across the run.
         call_cap: Questions a session may ask unless its headers say
             otherwise (G9).
@@ -66,13 +67,14 @@ class GroundingServer:
     name = "grounding"
 
     def __init__(self, *, model: str = DEFAULT_MODEL, effort: str | None = DEFAULT_EFFORT, max_uses: int = DEFAULT_MAX_USES,
-                 concurrency: int = DEFAULT_CONCURRENCY, call_cap: int = DEFAULT_CALL_CAP,
+                 prompt_version: str = PROMPT_VERSION, concurrency: int = DEFAULT_CONCURRENCY,
+                 call_cap: int = DEFAULT_CALL_CAP,
                  run_budget_usd: float | None = None, cache_dir: Path | None = None,
                  record_dir: Path | None = None, offline: bool = False, host: str = "127.0.0.1",
                  port: int | None = None, startup_timeout: float = 30.0):
         if run_budget_usd is not None and model not in PRICES:
             raise ValueError(f"no prices for {model!r}: a run budget cannot be counted")
-        self.model, self.effort, self.max_uses = model, effort, max_uses
+        self.model, self.effort, self.max_uses, self.prompt_version = model, effort, max_uses, prompt_version
         self.concurrency, self.call_cap, self.run_budget_usd = concurrency, call_cap, run_budget_usd
         self.cache_dir = Path(cache_dir) if cache_dir is not None else None
         self._own_records = record_dir is None
@@ -119,10 +121,9 @@ class GroundingServer:
         command = [sys.executable, "-m", "mmqc_harness.mcp_servers.grounding.server",
                    "--transport", "streamable-http", "--host", self.host, "--port", str(self.port),
                    "--record-dir", str(self.record_dir), "--model", self.model,
-                   "--max-uses", str(self.max_uses), "--concurrency", str(self.concurrency),
+                   "--effort", self.effort or "api", "--max-uses", str(self.max_uses),
+                   "--prompt-version", self.prompt_version, "--concurrency", str(self.concurrency),
                    "--call-cap", str(self.call_cap)]
-        if self.effort:
-            command += ["--effort", self.effort]
         if self.run_budget_usd is not None:
             command += ["--run-budget-usd", str(self.run_budget_usd)]
         if self.cache_dir is not None:

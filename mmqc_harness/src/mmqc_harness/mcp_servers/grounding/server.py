@@ -48,6 +48,7 @@ from .backend import (
     DEFAULT_MAX_USES,
     DEFAULT_MODEL,
     PRICES,
+    PROMPT_VERSION,
     AnthropicBackend,
     BackendFailure,
     Cache,
@@ -315,8 +316,10 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8792)
     p.add_argument("--model", default=DEFAULT_MODEL, help=f"The model that searches (default {DEFAULT_MODEL}).")
-    p.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"), default=DEFAULT_EFFORT,
-                   help="The model's effort.")
+    p.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max", "api"), default=DEFAULT_EFFORT,
+                   help=f"The model's effort (default {DEFAULT_EFFORT}; `api`: the API's own default).")
+    p.add_argument("--prompt-version", default=PROMPT_VERSION,
+                   help=f"The prompt, prompts/ask_web.v<N>.md (default {PROMPT_VERSION}).")
     p.add_argument("--max-uses", type=int, default=DEFAULT_MAX_USES, help="Searches per question.")
     p.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY, help="API requests at once.")
     p.add_argument("--call-cap", type=int, default=DEFAULT_CALL_CAP,
@@ -337,8 +340,9 @@ def main(argv: list[str] | None = None) -> None:
             defaults[header] = value
     try:
         controls_from(defaults, default_cap=args.call_cap)
-        backend = AnthropicBackend(model=args.model, effort=args.effort, max_uses=args.max_uses,
-                                   concurrency=args.concurrency)
+        backend = AnthropicBackend(model=args.model, effort=None if args.effort == "api" else args.effort,
+                                   max_uses=args.max_uses, concurrency=args.concurrency,
+                                   prompt_version=args.prompt_version)
         settings = Settings(backend=backend, cache=Cache(args.cache_dir) if args.cache_dir else None,
                             offline=args.offline, record_root=args.record_dir, defaults=defaults,
                             call_cap=args.call_cap, run_budget_usd=args.run_budget_usd)

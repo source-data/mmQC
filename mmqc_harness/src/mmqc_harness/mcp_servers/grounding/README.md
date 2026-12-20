@@ -38,7 +38,7 @@ sources. The model never sees the headers.
 | `leakage.py` | the excluded-works check and blocked domains |
 | `models.py` | the result's schema (`SCHEMA_VERSION`) |
 | `manager.py` | `grounding_server`: the server as a run's local process |
-| `prompts/ask_web.v1.md` | the inner model's prompt (gate 1A) |
+| `prompts/ask_web.v2.md` | the inner model's prompt (v2, approved after gate 2A; v1 of gate 1A kept for the records) |
 
 ## Running it
 

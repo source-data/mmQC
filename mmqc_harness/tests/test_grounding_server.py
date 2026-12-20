@@ -156,7 +156,7 @@ def test_the_record_holds_the_question_controls_settings_and_cost(tmp_path):
     (entry,) = records(tmp_path)
     assert entry["input"] == {"question": HCT}
     assert entry["controls"] == {"call_cap": 4, "blocked_domains": ["pubpeer.com"]}
-    assert entry["backend"]["model"] == "claude-haiku-5-5" and entry["backend"]["prompt_version"] == "1"
+    assert entry["backend"]["model"] == "claude-haiku-5-5" and entry["backend"]["prompt_version"] == backend_mod.PROMPT_VERSION
     assert entry["cost_usd"] == pytest.approx(12000 * 0.10e-6 + 300 * 0.50e-6 + 0.01)
     assert entry["cached"] is False and entry["result"]["question"] == HCT
 
@@ -215,6 +215,14 @@ def test_a_distinctive_doi_suffix_matches_a_journal_url_and_a_partial_title_does
     work = ExcludedWork.parse({"doi": NATURE_DOI, "title": RIBOSOME_TITLE})
     assert find_excluded([work], [{"url": "https://www.nature.com/articles/s41564-023-01469-w"}], [])
     assert not find_excluded([work], [{"url": "https://x.org", "title": "Ribosomes in microsporidian spores"}], [])
+
+
+def test_a_doi_suffix_matches_with_a_version_or_extension_and_not_inside_a_longer_number():
+    work = ExcludedWork.parse({"doi": "10.64898/2026.02.25.707901"})
+    early = "https://www.biorxiv.org/content/biorxiv/early/2026/06/26/2026.02.25.707901.full.pdf"
+    for url in (early, "https://www.biorxiv.org/content/x/2026.02.25.707901v2.full"):
+        assert find_excluded([work], [{"url": url}], []), url
+    assert not find_excluded([work], [{"url": "https://x.org/2026.02.25.7079012.full"}], [])
 
 
 # --- blocked domains (G3) ------------------------------------------------------
@@ -352,6 +360,15 @@ def test_the_key_is_never_on_the_command_line(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-secret")
     server = grounding_server(record_dir=Path("/tmp/x"), port=1)
     assert not any("sk-test-secret" in part for part in server.command())
+
+
+def test_the_server_is_started_with_every_setting_named():
+    def flag(command, name):
+        return command[command.index(name) + 1]
+    pinned = grounding_server(effort=None, prompt_version="1", max_uses=3, record_dir=Path("/tmp/x"), port=1)
+    assert [flag(pinned.command(), f) for f in ("--effort", "--prompt-version", "--max-uses")] == ["api", "1", "3"]
+    default = grounding_server(record_dir=Path("/tmp/x"), port=1).command()
+    assert (flag(default, "--effort"), flag(default, "--prompt-version")) == ("medium", backend_mod.PROMPT_VERSION)
 
 
 # --- recorded responses (Haiku 5.5, 2026-12-18) -------------------------------------

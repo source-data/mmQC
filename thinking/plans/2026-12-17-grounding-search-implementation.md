@@ -239,9 +239,12 @@ Thomas, and the decisions they settle.
    beyond the sources), reviewed by Thomas before any live call, as at
    gate 1A; then the question set run again on Sonnet 5.5 with it.
 
+   Done 2026-12-20 (Thomas: "approved, run the rerun on Sonnet"): v2 is
+   the server's prompt; the rerun is in the write-up's last section.
+
 **Spend:** about 40 questions on two models, roughly $3 to $5. Spent:
-about $3.90, and $0.07 for the live test on Sonnet 5.5. Step 6's run
-needs Thomas's agreement first.
+about $5.75 in all ($3.90 for the two passes, $0.07 live test, $1.29 for
+the rerun on Sonnet 5.5, $0.44 for answers asked again by mistake).
 
 ---
 
