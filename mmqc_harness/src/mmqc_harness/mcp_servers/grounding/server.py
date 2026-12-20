@@ -44,6 +44,7 @@ from pydantic import Field, ValidationError
 from . import models
 from .backend import (
     DEFAULT_CONCURRENCY,
+    DEFAULT_EFFORT,
     DEFAULT_MAX_USES,
     DEFAULT_MODEL,
     PRICES,
@@ -232,7 +233,13 @@ class Grounding:
             try:
                 answer = await backend.ask(question, list(controls.blocked))
             except BackendFailure as exc:
-                await fail(str(exc))
+                more: dict[str, Any] = {}
+                if exc.responses:
+                    cost = estimate_cost(backend.model, exc.usage)
+                    async with self._lock:
+                        self.spent += cost or 0.0
+                    more = {"responses": exc.responses, "usage": exc.usage, "cost_usd": cost}
+                await fail(str(exc), **more)
             cost = estimate_cost(backend.model, answer.usage)
             async with self._lock:
                 self.spent += cost or 0.0
@@ -308,7 +315,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8792)
     p.add_argument("--model", default=DEFAULT_MODEL, help=f"The model that searches (default {DEFAULT_MODEL}).")
-    p.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"), help="The model's effort.")
+    p.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"), default=DEFAULT_EFFORT,
+                   help="The model's effort.")
     p.add_argument("--max-uses", type=int, default=DEFAULT_MAX_USES, help="Searches per question.")
     p.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY, help="API requests at once.")
     p.add_argument("--call-cap", type=int, default=DEFAULT_CALL_CAP,

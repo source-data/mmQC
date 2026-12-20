@@ -194,7 +194,14 @@ this.
     fine for search".** The search runs on Anthropic's API, not in the EU
     (Bedrock has no web search).
 - **G2. Which model answers inside the tool? Decided (Thomas,
-  2026-12-18): "Haiku 5.5 configurable".**
+  2026-12-18): "Haiku 5.5 configurable". Revised at gate 2A (Thomas,
+  2026-12-20): Sonnet 5.5 by default, "not haiku and not opus", at
+  effort medium.**
+  - Gate 2A, after the check on the question set
+    (`mmqc_harness/docs/explorations/grounding-check.md`): Haiku 5.5 and
+    Opus 5.5 were both right on every question with a known answer, Opus
+    at about 6 times the cost. Sonnet 5.5 is the default; it was not in
+    the check, and runs `web_search_20250305` (live test, 2026-12-20).
   - Haiku 5.5 by default; the caller can name another model. The model is
     recorded with the grant and in the cache key.
   - The model named here is the one that runs the search: web search is a

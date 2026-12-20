@@ -105,8 +105,16 @@ def test_the_request_carries_the_prompt_the_question_and_nothing_else(tmp_path):
     (request,) = replay.requests
     assert request["messages"] == [{"role": "user", "content": HCT}]
     assert request["system"] == backend_mod.prompt_text()
-    assert request["tools"] == [{"type": "web_search_20250305", "name": "web_search", "max_uses": 3}]
-    assert "output_config" not in request, "the API's own effort unless one is set"
+    assert request["tools"] == [{"type": "web_search_20250305", "name": "web_search", "max_uses": 5}]
+    assert request["output_config"] == {"effort": "medium"}, "medium unless another is set (gate 2A)"
+
+
+def test_no_effort_leaves_the_apis_own(tmp_path):
+    replay = Replay(QUESTIONS)
+    backend = AnthropicBackend(effort=None, send=replay)
+    ask(Grounding(Settings(backend=backend, record_root=tmp_path)), HCT)
+    assert "output_config" not in replay.requests[0]
+    assert backend.settings()["effort"] is None
 
 
 def test_a_paused_turn_is_continued_as_it_came(tmp_path):
@@ -129,6 +137,8 @@ def test_a_refusal_or_a_failed_search_is_a_failure_the_model_reads(tmp_path, que
         ask(grounding, question)
     (entry,) = records(tmp_path)
     assert says in entry["error"]
+    assert entry["responses"] and entry["usage"]["input_tokens"] and entry["cost_usd"] > 0, \
+        "what the API sent back, and what it cost, is kept"
 
 
 def test_the_record_and_cache_keep_nothing_only_anthropic_can_read(tmp_path):

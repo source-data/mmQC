@@ -49,7 +49,7 @@ session asks is up to the callers' skills.
 |---|---|---|
 | 0 | Decisions and the question set | gate 0A passed; a question set with expected answers |
 | 1 | The grounding server | `mmqc-grounding-server`: `ask_web` on Anthropic's web search, with records, a cache, blocked domains, the leakage check and a cap on calls; tested offline |
-| 2 | The check on the question set | the server's answers read with Thomas; Haiku 5.5 confirmed as the default model, or not |
+| 2 | The check on the question set | the server's answers read with Thomas; the default model settled (gate 2A: Sonnet 5.5) |
 | 3 | Our servers, generalised | the harness runs any server of ours the way it runs PubMed, with PubMed's options and cache keys unchanged |
 | 4 | Grounding on the three hosts | `"grounding"` granted by name on every host, with its built-in skill |
 | 5 | Callers, documentation, release | mmqc-harness 0.3.0, `dagskill-upgrade.md`, the guide |
@@ -74,7 +74,7 @@ As in phase 1
 |---|---|---|
 | 0A | any code | Passed 2026-12-18: G2, G3, G5 to G10 decided, G4 deferred, residency confirmed |
 | 1A | the server's first live call | The inner model's prompt (a prompt the sessions depend on, reviewed as a skill is) |
-| 2A | Milestone 4 | The check read: is Haiku 5.5 the right default (G2), and does the leakage check hold? |
+| 2A | Milestone 4 | Passed 2026-12-20: Sonnet 5.5 at medium effort by default (G2 revised); the leakage check accepted; quotes passed on as they come; prompt v2; `max_uses` 5; no retry on refusal; records committed, cache not |
 | 4A | any session using the skill | The text of `builtin-grounding-search` (skills need human review) |
 | 4B | the release | Whether a first `ask_web` call is refused until the skill is loaded, from the smoke runs |
 | 5A | the release | Is the public interface the one dagskill should move to? |
@@ -138,7 +138,7 @@ one live test opt-in.
    - the inner model's system prompt (gate 1A), and the question. No
      manuscript, no skills, no other tools: the barrier against prompt
      injection;
-   - the model set by the caller (`--model`, Haiku 5.5 by default, G2),
+   - the model set by the caller (`--model`, Haiku 5.5 by default, G2; Sonnet 5.5 since gate 2A),
      with its `effort`;
    - `stop_reason: "pause_turn"` continued until the turn ends;
      `"refusal"` returned to the session as a failure it can read, and
@@ -234,7 +234,14 @@ Thomas, and the decisions they settle.
      else?
    - Are the quotes passed on as they come, or with the markdown removed?
 
-**Spend:** about 40 questions on two models, roughly $3 to $5.
+   Passed 2026-12-20; decisions under "Decisions recorded".
+6. **After the gate:** prompt v2 (a short answer; no advice; no claims
+   beyond the sources), reviewed by Thomas before any live call, as at
+   gate 1A; then the question set run again on Sonnet 5.5 with it.
+
+**Spend:** about 40 questions on two models, roughly $3 to $5. Spent:
+about $3.90, and $0.07 for the live test on Sonnet 5.5. Step 6's run
+needs Thomas's agreement first.
 
 ---
 
@@ -375,7 +382,7 @@ server offline (from the cache).
 
 | Risk | Where it shows | What we do |
 |---|---|---|
-| Haiku 5.5 does not support web search, or answers badly | Milestone 1 live test; Milestone 2 | Sonnet 5.5 or Opus 5.5 at low effort, at a higher cost per call |
+| The default model does not support web search, or answers badly | each change of default: the live test; Milestone 2 | another model by `--model` (gate 2A moved the default to Sonnet 5.5) |
 | Quotes stop holding beyond the demo's three questions | Milestone 2 | the write-up says so; the skill tells sessions a quote is a hint |
 | The leakage check withholds too much (a common title) or too little (a source under another title) | Milestone 2 | its threshold set from the leakage questions; withheld answers recorded, so they can be read |
 | Sessions call `ask_web` far more than expected | Milestone 4 smoke runs | the cap (G9); its value revisited from the smoke runs |
@@ -389,3 +396,17 @@ server offline (from the cache).
 - **Gate 0A passed (Thomas, 2026-12-17 and 2026-12-18).** G2, G3 and G5
   to G10 decided, G4 deferred, residency confirmed. Thomas's words and
   the reasons are in the phase 2 plan, "Decisions for Thomas".
+- **Gate 2A passed (Thomas, 2026-12-20).** "I accept all seven except the
+  model: we should use sonnet 5.5, not haiku and not opus." From the check
+  (`mmqc_harness/docs/explorations/grounding-check.md`):
+  1. Sonnet 5.5 inside the tool by default (G2 revised), any model by
+     setting; `effort` medium by default ("Thinking effort `medium` for
+     Sonnet"; Sonnet 5.5's own default is high).
+  2. The leakage check accepted as built.
+  3. Quotes passed on and recorded as they come, markdown included.
+  4. Prompt v2: a short answer, no advice, no claims beyond the sources
+     (step 6).
+  5. `max_uses` 5 (3 left f07, a four-part question, incomplete).
+  6. A refusal is not retried: it reaches the assistant as a failure, with
+     its `stop_details` recorded.
+  7. The check's records committed; its cache not.

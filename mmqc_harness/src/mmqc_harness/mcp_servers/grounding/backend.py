@@ -34,8 +34,9 @@ from typing import Any
 from .models import SCHEMA_VERSION
 
 TOOL_VERSION = "web_search_20250305"
-DEFAULT_MODEL = "claude-haiku-5-5"
-DEFAULT_MAX_USES = 3
+DEFAULT_MODEL = "claude-sonnet-5-5"  # gate 2A
+DEFAULT_EFFORT = "medium"  # gate 2A: Sonnet 5.5's own default is high
+DEFAULT_MAX_USES = 5  # gate 2A: 3 left a four-part question incomplete
 MAX_TOKENS = 8192
 #: Continuations of a paused turn before giving up.
 MAX_CONTINUATIONS = 3
@@ -60,7 +61,14 @@ Send = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
 class BackendFailure(Exception):
-    """A question the backend did not answer; the message is for the model."""
+    """A question the backend did not answer; the message is for the model.
+    What the API sent back, if anything, goes to the record."""
+
+    def __init__(self, message: str, *, responses: list[dict[str, Any]] | None = None,
+                 usage: dict[str, Any] | None = None):
+        super().__init__(message)
+        self.responses = responses or []
+        self.usage = usage or {}
 
 
 def prompt_text(version: str = PROMPT_VERSION) -> str:
@@ -218,8 +226,8 @@ class AnthropicBackend:
     """Anthropic's web search on the Messages API.
 
     Args:
-        model: The model that searches and answers (G2: Haiku 5.5 by default).
-        effort: `output_config.effort`, or the API's default when `None`.
+        model: The model that searches and answers (Sonnet 5.5 by default, gate 2A).
+        effort: `output_config.effort` (medium by default, gate 2A), or the API's default when `None`.
         max_uses: Searches the model may run per question.
         concurrency: Requests to the API at once.
         send: The call itself, a request in and the response's JSON out; by
@@ -230,7 +238,7 @@ class AnthropicBackend:
     name = "anthropic"
     tool = TOOL_VERSION
 
-    def __init__(self, *, model: str = DEFAULT_MODEL, effort: str | None = None,
+    def __init__(self, *, model: str = DEFAULT_MODEL, effort: str | None = DEFAULT_EFFORT,
                  max_uses: int = DEFAULT_MAX_USES, concurrency: int = DEFAULT_CONCURRENCY,
                  send: Send | None = None, prompt_version: str = PROMPT_VERSION):
         if max_uses < 1:
@@ -294,13 +302,16 @@ class AnthropicBackend:
                 request = {**request, "messages": [request["messages"][0],
                                                    {"role": "assistant", "content": content}]}
             else:
-                raise BackendFailure("The search did not finish its answer; ask a narrower question.")
+                raise BackendFailure("The search did not finish its answer; ask a narrower question.",
+                                     responses=responses, usage=usage)
         if stop == "refusal":
-            raise BackendFailure("The search model declined to answer this question.")
+            raise BackendFailure("The search model declined to answer this question.", responses=responses,
+                                 usage=usage)
         segments, sources, queries, errors = parse_content(content)
         if not segments:
             detail = f" (search errors: {', '.join(errors)})" if errors else ""
-            raise BackendFailure(f"The search returned no answer{detail}; try again or rephrase the question.")
+            raise BackendFailure(f"The search returned no answer{detail}; try again or rephrase the question.",
+                                 responses=responses, usage=usage)
         return Answer(segments=segments, sources=sources, queries=queries, usage=usage,
                       responses=responses, search_errors=errors)
 

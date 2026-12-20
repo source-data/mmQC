@@ -4,7 +4,7 @@ A web search for checking facts in agent sessions: one tool, `ask_web`. A
 question goes in; an answer comes out in segments, each with the sources and
 the quoted page text it rests on, or marked `cited: false`. Behind it,
 Anthropic's web search on the Messages API (`web_search_20250305`), run by a
-small model (Haiku 5.5 by default) that sees the question and its own prompt
+model (Sonnet 5.5 by default) that sees the question and its own prompt
 and nothing else.
 
 Install it with `pip install "mmqc-harness[grounding-server]"`. Design and
@@ -23,7 +23,7 @@ questions:
 | blocked domains | `Mmqc-Blocked-Domains` (comma-separated) | none; `PREPRINT_AND_REVIEW_DOMAINS` is offered |
 | questions per session (G9) | `Mmqc-Call-Cap` | the server's `--call-cap`, 10 |
 | the run's budget in dollars (G9) | the server's `--run-budget-usd` | none |
-| the model, its effort, searches per question (G2) | the server's `--model`, `--effort`, `--max-uses` | Haiku 5.5, the API's effort, 3 |
+| the model, its effort, searches per question (G2) | the server's `--model`, `--effort`, `--max-uses` | Sonnet 5.5, medium, 5 |
 
 There is no date limit (G10): no search backend holds one. A page cited from
 a blocked domain withholds the answer; an uncited one is dropped from the

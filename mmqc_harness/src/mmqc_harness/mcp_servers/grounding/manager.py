@@ -25,7 +25,7 @@ from typing import Any
 
 import httpx
 
-from .backend import DEFAULT_CONCURRENCY, DEFAULT_MAX_USES, DEFAULT_MODEL, PRICES
+from .backend import DEFAULT_CONCURRENCY, DEFAULT_EFFORT, DEFAULT_MAX_USES, DEFAULT_MODEL, PRICES
 from .server import DEFAULT_CALL_CAP, RECORD_FILE, headers_for
 
 __all__ = ["GroundingServer", "grounding_server"]
@@ -48,8 +48,8 @@ class GroundingServer:
     owner.
 
     Args:
-        model: The model that searches and answers (default Haiku 5.5, G2).
-        effort: Its effort, or the API's default.
+        model: The model that searches and answers (default Sonnet 5.5, gate 2A).
+        effort: Its effort (medium by default), or the API's default when `None`.
         max_uses: Searches per question.
         concurrency: API requests at once, across the run.
         call_cap: Questions a session may ask unless its headers say
@@ -65,7 +65,7 @@ class GroundingServer:
 
     name = "grounding"
 
-    def __init__(self, *, model: str = DEFAULT_MODEL, effort: str | None = None, max_uses: int = DEFAULT_MAX_USES,
+    def __init__(self, *, model: str = DEFAULT_MODEL, effort: str | None = DEFAULT_EFFORT, max_uses: int = DEFAULT_MAX_USES,
                  concurrency: int = DEFAULT_CONCURRENCY, call_cap: int = DEFAULT_CALL_CAP,
                  run_budget_usd: float | None = None, cache_dir: Path | None = None,
                  record_dir: Path | None = None, offline: bool = False, host: str = "127.0.0.1",
