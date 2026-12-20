@@ -1,7 +1,7 @@
 """PubMed on the three hosts (pan-provider plan, Milestone 5).
 
 The grant (gate 5A): our server by name or through a skill's `needs`,
-Anthropic's kept for `web=True`, the two mutually exclusive with ours
+Anthropic's kept as `"pubmed-anthropic"`, the two mutually exclusive with ours
 winning; the session's date limit; the server's built-in skill staged with
 it. Then each host talking to a real local server, offline on the recorded
 NCBI responses: the model's call audited, the result it reads one copy of
@@ -65,7 +65,7 @@ def test_ours_wins_over_anthropic_s_and_the_drop_is_recorded(content, orientatio
     from mmqc_harness.grant import grant_for
 
     layout = assemble_runtime(_needs_pubmed(tmp_path), "do-lit", content, root=tmp_path / "rt",
-                              orientation=orientation, web=True)
+                              orientation=orientation, web=("WebSearch", "WebFetch", "pubmed-anthropic"))
     assert layout.web == ("WebSearch", "WebFetch", "pubmed") and layout.web_dropped == ("pubmed-anthropic",)
     assert session_options(layout)["mcp_servers"]["pubmed"]["url"] == "<mmqc-pubmed-server>"
     assert grant_for(layout).record()["dropped"] == ["pubmed-anthropic"]
@@ -86,7 +86,7 @@ def test_needs_grants_only_what_comes_with_a_built_in_skill(content, orientation
 def test_the_date_limit_comes_with_our_server_only(checklist, content, orientation, tmp_path):
     with pytest.raises(ValueError, match="date_limit"):
         assemble_runtime(checklist, "do-toy", content, root=tmp_path / "a", orientation=orientation,
-                         web=True, date_limit=LIMIT)
+                         web=("WebSearch",), date_limit=LIMIT)
     with pytest.raises(ValueError, match="full date"):
         assemble_runtime(checklist, "do-toy", content, root=tmp_path / "b", orientation=orientation,
                          web=("pubmed",), date_limit="2019")

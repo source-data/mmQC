@@ -450,10 +450,25 @@ server offline (from the cache).
    - the server's `README.md`;
    - `dagskill-upgrade.md`, on granting `grounding` and writing skills
      that invite its use.
+**Progress (2026-12-20):** steps 1 to 3 done.
+- Step 1: the excluded works come from a file the caller passes (Thomas:
+  "Caller passes a file"), `soda_mmqc run --web grounding --excluded-works
+  works.yaml --on-excluded withhold`: each example, or its manuscript
+  folder, mapped to its works, an empty list for none on purpose. A run
+  with an example missing from it is refused before any session starts.
+  One grounding server per run, as for PubMed.
+- Step 2: `web=True` raises, naming its three names; the pinned key holds
+  with the names.
+- Step 3: the guide (sections 4 and 8), the README, `session-records.md`,
+  the server's README, the CHANGELOG (under Unreleased) and
+  `dagskill-upgrade.md` (a section 0 for 0.3.0).
+
 4. **Gate 5A.** The public interface: `grounding_server`,
    `GroundingServer`, `servers=` and the registry's public names, in
    `mmqc_harness.__all__`.
 5. **Release** 0.3.0: tag, push, and the soda-curation brief updated.
+
+**Done (2026-12-20).** Gate 5A passed (Thomas: "yes, approve 5A, commit, tag and push 0.3.0"): public are `GroundingSettings` (in `mmqc_harness.__all__`), `grounding=` on `assemble_runtime` and `runtime_session`, `run_session(servers=)` with `pubmed=` kept, and `mmqc_harness.mcp_servers.grounding` (`grounding_server`, `GroundingServer`, `ask_web`, `models.AskResult`); the registry (`mmqc_harness.servers`), `LocalServer` and `default_orientation` stay internal. `WebSearch`, `WebFetch` and `pubmed-anthropic` stay grantable by name (G6). Released as 0.3.0, tag `mmqc-harness-v0.3.0`; the soda-curation brief names it.
 
 **Automatic gate:** the suite.
 

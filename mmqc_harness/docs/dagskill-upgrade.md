@@ -4,6 +4,43 @@
 
 The harness now runs a session on three hosts (Claude Code, the OpenAI Agents SDK, Google's ADK), has a PubMed server of its own, and names its public interface. dagskill's next experiments use this release; dagskill changes to fit it, not the other way round. This note lists what dagskill has to change, what is still private, what switching PubMed servers changes for an experiment, and what dagskill can now do.
 
+## 0. Moving to 0.3.0: grounding, and `web=True` removed
+
+*Tag `mmqc-harness-v0.3.0`. Everything below section 0 is the move to 0.2.1, done first.*
+
+**What breaks.** `web=True` raises. Write `web=("WebSearch", "WebFetch", "pubmed-anthropic")` where dagskill means it: the same tools, the same options and the same cache key, so a running series continues. Every grant is now a name.
+
+**Granting the grounding search.** `web=("grounding",)`, alone or with `"pubmed"`, gives a session `ask_web` on all three hosts, through our grounding server (extra `grounding-server`, `ANTHROPIC_API_KEY`). One server per run, as for PubMed:
+
+```python
+from mmqc_harness import GroundingSettings
+from mmqc_harness.mcp_servers.grounding import grounding_server
+
+with grounding_server(cache_dir=Path("cache/grounding"), run_budget_usd=5.0) as grounding:
+    with runtime_session(checklist, entry, content, web=("pubmed", "grounding"), provider=provider,
+                         date_limit="2024/03/20",
+                         grounding=GroundingSettings(excluded_works=({"title": title, "doi": doi},),
+                                                     on_excluded="withhold")) as layout:
+        answer, trace, audit = await run_session(layout, provider=provider,
+                                                 servers={"pubmed": pubmed, "grounding": grounding})
+```
+
+- **Name the manuscript under review** in `excluded_works`, by title and DOI, and its preprint if it has one. Nothing is excluded by default: the harness does not know what the manuscript is. An answer resting on an excluded work is withheld (`on_excluded="withhold"`) or returned with the match named (`"flag"`); either way the record says which work, where.
+- **The date limit binds PubMed only.** No web search holds one: with both granted, the web can still carry what came after `date_limit`.
+- **What leaves.** Each question goes to Anthropic's API and its web search, which may run outside the EU. What a question may contain is dagskill's rule to set (G4): the built-in skill asks for one self-contained fact and no text from the manuscript, and the record keeps every question sent.
+- **A skill's `needs: [grounding]` does not grant it**, unlike `needs: [pubmed]`: the excluded works are the caller's, and a grant made by a skill would come without them. Grant it in `web=`.
+- **Records.** `intermediates/grounding.jsonl`: each question, the controls applied, the API's responses, the answer the session read, whether it was cached, and its cost. `recording_web` is not needed for it.
+- **Tool names.** `mcp__grounding__ask_web` on `claude-sdk`; `ask_web` on the other two.
+
+**Writing skills that invite its use.** The grant stages `builtin-grounding-search`, and the default orientation tells the session to load it first; a first `ask_web` before it is refused once. dagskill's own skills should say *what* to check on the web, not how to search:
+
+- name the fact the check needs ("whether the two cell lines come from different donors"), not a query;
+- say what to do when it is not found: not found is not false;
+- ask for the page and the quote behind each fact the answer uses, so a reviewer can check it;
+- a skill that names `builtin-grounding-search` must declare `needs: [grounding]`, as for PubMed's skill (`validate_skills` refuses it otherwise). Here the declaration grants nothing: grant `"grounding"` in `web=`.
+
+`docs/explorations/grounding-smoke.md` shows the four smoke sessions, one per host and one with PubMed, on a fixture that needs one fact checked; `docs/explorations/grounding-check.md`, the server on 23 questions, including leakage.
+
 ## 1. What breaks, and the change
 
 | dagskill today | in the new release | change |
@@ -54,7 +91,7 @@ dagskill also imports names outside the public interface (what the guide's refer
 
 ## 5. Unchanged
 
-`orientation=` and `instruction=`, `document` parts, `web=True`, the refusal-fallback events and the document ceiling on `claude-sdk`, the skill trace, and `validate_skills`, `load_model_defaults`, `effective_session_options` and `runtime_session`.
+`orientation=` and `instruction=`, `document` parts, `web=True` (until 0.3.0: section 0), the refusal-fallback events and the document ceiling on `claude-sdk`, the skill trace, and `validate_skills`, `load_model_defaults`, `effective_session_options` and `runtime_session`.
 
 ## 6. Suggested order
 

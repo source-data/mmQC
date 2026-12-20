@@ -39,6 +39,7 @@ sources. The model never sees the headers.
 | `models.py` | the result's schema (`SCHEMA_VERSION`) |
 | `manager.py` | `grounding_server`: the server as a run's local process |
 | `prompts/ask_web.v2.md` | the inner model's prompt (v2, approved after gate 2A; v1 of gate 1A kept for the records) |
+| `skills/builtin-grounding-search/` | the sessions' skill (gate 4A): when to ask, how to phrase a question, how to read and report the answer; staged with a `grounding` grant and offered as the server's MCP prompt |
 
 ## Running it
 
@@ -51,8 +52,10 @@ with grounding_server(cache_dir=Path("cache/grounding"), record_dir=Path("runs/x
     ...  # an MCP client at grounding.url, sending these headers
 ```
 
-Granting it to harness sessions by name (`web=("grounding",)`) comes with
-Milestones 3 and 4. On its own:
+A harness session gets it by name, `web=("grounding",)`, with what it is
+searched with in `assemble_runtime(..., grounding=GroundingSettings(...))`;
+`run_session(..., servers={"grounding": grounding})` connects it, sending
+the headers above (the guide, section 4). On its own:
 
 ```
 mmqc-grounding-server                                    # stdio, one session

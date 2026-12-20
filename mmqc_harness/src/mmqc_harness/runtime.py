@@ -315,24 +315,25 @@ LOCAL_PUBMED_URL = PUBMED.placeholder
 #:
 #: `pubmed-anthropic`: Anthropic's PubMed server, read-only, no credentials
 #: (an unauthenticated MCP `initialize` answered 200 on 2026-11-30); on
-#: `claude-sdk` only. What ``web=True`` and ``web=("pubmed",)`` granted
-#: before gate 5A.
+#: `claude-sdk` only. What ``web=("pubmed",)`` granted before gate 5A, and
+#: part of what ``web=True`` granted before 0.3.0.
 EXTERNAL_MCP_SERVERS: Dict[str, Dict[str, str]] = {
     "pubmed-anthropic": {"type": "http", "url": "https://pubmed.mcp.claude.com/mcp"},
 }
 
 #: The name an external server has inside a session. Anthropic's PubMed
 #: server is `pubmed` there, as ours is: they are never granted together,
-#: they share their tool names, and a ``web=True`` session keeps the
-#: options, and so the cache keys, it had before gate 5A.
+#: they share their tool names, and a session granted it keeps the options,
+#: and so the cache keys, it had before gate 5A.
 _EXTERNAL_SESSION_NAMES: Dict[str, str] = {"pubmed-anthropic": "pubmed"}
 
 #: The tools our PubMed server offers; a host offers the model these and no
 #: other.
 PUBMED_TOOLS = PUBMED.tools
 
-#: What ``web=True`` grants: Claude Code's web tools and Anthropic's PubMed
-#: server, as before gate 5A. Our server is granted only by name.
+#: What ``web=True`` granted until 0.3.0, which removed it (G6): Claude
+#: Code's web tools and Anthropic's PubMed server. Granted by these names,
+#: a session has the options and the cache key ``web=True`` gave it.
 AGENTIC_WEB_TRUE = AGENTIC_WEB_TOOLS + ("pubmed-anthropic",)
 
 #: Granted together, the first wins and the others are dropped, recorded
@@ -388,7 +389,7 @@ AGENTIC_FORBIDDEN_TOOLS = {
     # Network: nothing in a figure check needs the internet, and a fetch is
     # both an exfiltration path for gold-derived content and a source of
     # irreproducibility between runs. Lifted, for these two only, when the
-    # caller grants `web=True` (AGENTIC_WEB_TOOLS).
+    # caller grants them by name (AGENTIC_WEB_TOOLS).
     "WebFetch": "network only when the caller grants it through web=",
     "WebSearch": "network only when the caller grants it through web=",
     # --- Added 2026-09-14 after observing the SDK's *reported* tool set ---
@@ -645,10 +646,16 @@ def _network_grant(
     if web is None or web is False:
         names: Set[str] = set()
     elif web is True:
-        names = set(AGENTIC_WEB_TRUE)
+        # G6 (Thomas, 2026-12-18): every grant is named, so a caller moves
+        # on purpose.
+        raise ValueError(
+            "web=True was removed in mmqc-harness 0.3.0: grant by name. What it "
+            f"granted is web={AGENTIC_WEB_TRUE!r} (same options and cache "
+            "key); our servers are 'pubmed' and 'grounding'."
+        )
     elif isinstance(web, str):
         raise ValueError(
-            f"web= takes True, False or a collection of names, not {web!r}"
+            f"web= takes a collection of names, not {web!r}"
         )
     else:
         names = set(web)
@@ -748,12 +755,13 @@ def assemble_runtime(
             check to the example below, ...". Recorded and hashed like the
             orientation. Name the entry point in it if the session should
             start there: nothing else in the request does.
-        web: Network access. ``False``, the default: none. ``True``:
-            :data:`AGENTIC_WEB_TRUE` (``WebSearch``, ``WebFetch`` and
-            Anthropic's PubMed server, ``claude-sdk`` only). Or names from
-            :func:`network_capabilities`, such as ``("pubmed",)``,
-            our PubMed server, on every host. A skill's ``needs: [pubmed]``
-            grants it too. Granted together, our PubMed server wins over
+        web: Network access, by name from :func:`network_capabilities`.
+            None, the default. Our servers, on every host: ``"pubmed"``
+            and ``"grounding"``. On ``claude-sdk`` only: ``"WebSearch"``,
+            ``"WebFetch"`` and Anthropic's PubMed server,
+            ``"pubmed-anthropic"`` (together, what ``web=True`` granted
+            until 0.3.0, :data:`AGENTIC_WEB_TRUE`; ``True`` now raises).
+            A skill's ``needs: [pubmed]`` grants our PubMed server too. Granted together, our PubMed server wins over
             Anthropic's, which is dropped and recorded. Needs
             ``orientation``, the default one telling the session it has a
             single tool; except our PubMed server alone, which has a default

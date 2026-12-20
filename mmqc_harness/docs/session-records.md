@@ -19,6 +19,13 @@ extractors accept both.
 | `intermediates/tool_audit.json` | `ToolAuditLog` | before anything is sent (inputs, orientation, instruction, web), then at each record and each tool call |
 | `prediction.json` | `run_session` | after the session, then validated against the entry point's schema |
 
+Beside them, a session granted one of our MCP servers gets that server's own
+record of its calls, copied at the end of the session:
+`intermediates/pubmed.jsonl` (each call with its requests to NCBI) and
+`intermediates/grounding.jsonl` (each question with the controls applied, the
+API's responses, the answer as the session read it, whether it came from the
+cache, and its estimated cost). Each server's README describes its record.
+
 ## Before anything is sent
 
 Written by `run_session` itself, from the runtime, the same on every host.

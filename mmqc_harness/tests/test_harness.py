@@ -395,11 +395,12 @@ def _web_layout(checklist, content, orientation, tmp_path, web, name="rt"):
                             orientation=orientation, web=web)
 
 
-def test_web_true_grants_the_web_tools_and_anthropic_s_pubmed_as_before(checklist, content, orientation, tmp_path):
-    """Gate 5A: `web=True` keeps the set it had, options and all, so its cache
-    keys hold; Anthropic's server is `pubmed` inside the session."""
+def test_what_web_true_granted_is_granted_by_name_as_before(checklist, content, orientation, tmp_path):
+    """G6: `web=True` is gone; its three names grant the set it had, options
+    and all, so its cache keys hold (pinned in test_servers); Anthropic's
+    server is `pubmed` inside the session."""
     plain = session_options(assemble_runtime(checklist, "do-toy", content, root=tmp_path / "a"))
-    layout = _web_layout(checklist, content, orientation, tmp_path, True, "b")
+    layout = _web_layout(checklist, content, orientation, tmp_path, ("WebSearch", "WebFetch", "pubmed-anthropic"), "b")
     assert layout.web == ("WebSearch", "WebFetch", "pubmed-anthropic")
     assert not layout.builtin_skills, "Anthropic's server brings no skill of ours"
     options = session_options(layout)
@@ -409,6 +410,12 @@ def test_web_true_grants_the_web_tools_and_anthropic_s_pubmed_as_before(checklis
     assert options["mcp_servers"] == {"pubmed": {"type": "http", "url": "https://pubmed.mcp.claude.com/mcp"}}
     changed = {k for k in options if k not in ("cwd", "skills", "env") and options.get(k) != plain.get(k)}
     assert changed == {"tools", "allowed_tools", "disallowed_tools", "mcp_servers"}
+
+
+def test_web_true_is_refused_naming_what_it_granted(checklist, content, orientation, tmp_path):
+    with pytest.raises(ValueError, match=r"web=True was removed in mmqc-harness 0\.3\.0.*'WebSearch', 'WebFetch', "
+                                         r"'pubmed-anthropic'.*'pubmed' and 'grounding'"):
+        _web_layout(checklist, content, orientation, tmp_path, True)
 
 
 def test_web_false_means_no_network_at_all(checklist, content, tmp_path):
@@ -444,7 +451,7 @@ def test_an_unknown_network_capability_is_refused(checklist, content, orientatio
 
 def test_the_web_needs_an_orientation_of_the_callers(checklist, content, tmp_path):
     root = tmp_path / "rt"
-    for web in (True, ("pubmed-anthropic",), ("pubmed", "WebFetch")):
+    for web in (("WebSearch", "WebFetch", "pubmed-anthropic"), ("pubmed-anthropic",), ("pubmed", "WebFetch")):
         with pytest.raises(ValueError, match="needs an orientation"):
             assemble_runtime(checklist, "do-toy", content, root=root, web=web)
         assert not root.exists()
@@ -456,13 +463,13 @@ def test_the_cache_key_follows_the_web_grant(checklist, content, orientation, tm
         return session_cache_key(layout, model="m", options=session_options(layout))
 
     assert key("a", False) == key("b", False)
-    assert key("c", True) == key("d", True)
-    assert key("e", True) != key("f", False)
-    assert key("g", ("pubmed",)) != key("h", True)
+    assert key("c", ("WebSearch", "WebFetch", "pubmed-anthropic")) == key("d", ("WebSearch", "WebFetch", "pubmed-anthropic"))
+    assert key("e", ("WebSearch", "WebFetch", "pubmed-anthropic")) != key("f", False)
+    assert key("g", ("pubmed",)) != key("h", ("WebSearch", "WebFetch", "pubmed-anthropic"))
 
 
 def test_the_audit_records_the_web_grant(checklist, content, orientation, tmp_path):
-    for web, recorded in ((False, []), (True, ["WebSearch", "WebFetch", "pubmed-anthropic"]),
+    for web, recorded in ((False, []), (("WebSearch", "WebFetch", "pubmed-anthropic"), ["WebSearch", "WebFetch", "pubmed-anthropic"]),
                           (("pubmed",), ["pubmed"])):
         layout = _web_layout(checklist, content, orientation, tmp_path, web, f"rt-{len(recorded)}")
         client = _client({"result": json.dumps({"verdict": "pass"})})
@@ -506,7 +513,7 @@ def test_the_web_tools_and_anthropic_s_pubmed_are_refused_off_claude_sdk(checkli
 
 def test_the_runtime_session_passes_the_web_grant(checklist, content, orientation, tmp_path):
     with runtime_session(checklist, "do-toy", content, root=tmp_path / "rt",
-                         orientation=orientation, web=True) as layout:
+                         orientation=orientation, web=("WebSearch", "WebFetch", "pubmed-anthropic")) as layout:
         assert "mcp__pubmed" in session_options(layout)["allowed_tools"]
 
 

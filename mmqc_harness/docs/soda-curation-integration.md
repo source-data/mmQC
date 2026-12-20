@@ -1,6 +1,6 @@
 # Integrating mmqc-harness into soda-curation
 
-*For soda-curation's developers. State of soda-curation as of tag `3.8.2`, whose line numbers are used here, and of mmqc-harness as of December 2026, with its three providers.*
+*For soda-curation's developers. State of soda-curation as of tag `3.8.2`, whose line numbers are used here, and of mmqc-harness 0.3.0 (December 2026), with its three providers.*
 
 ## What changes, in one paragraph
 
@@ -20,7 +20,7 @@ Today soda-curation runs figure QC as eleven independent model calls per figure,
 pip install "mmqc-harness[langfuse,openai-sdk]"   # mmqc-utils, the OpenAI Agents SDK
 ```
 
-- **Dependency versions.** `mmqc-harness` needs `mmqc-utils>=0.3.5`; soda-curation locks 0.3.3, so update the lock. Pin `mmqc-harness` itself to a release (0.2.1, tag `mmqc-harness-v0.2.1`, at the time of writing), and move to a new one when mmQC says it is benchmarked: each release pins its agent SDKs exactly, and a new SDK can change answers.
+- **Dependency versions.** `mmqc-harness` needs `mmqc-utils>=0.3.5`; soda-curation locks 0.3.3, so update the lock. Pin `mmqc-harness` itself to a release (0.3.0, tag `mmqc-harness-v0.3.0`, at the time of writing), and move to a new one when mmQC says it is benchmarked: each release pins its agent SDKs exactly, and a new SDK can change answers. 0.3.0 adds a grounding web search and keeps 0.2.1's SDK pins; a `fig-checklist` session sends what it sent under 0.2.1, so 0.2.1's benchmark stands for it.
 - **The provider.** This brief uses `openai-sdk` (the OpenAI Agents SDK). The same checklist runs on `google-sdk` (Gemini through Google's ADK: the `google-sdk` extra, `GEMINI_API_KEY`) or `claude-sdk` (the `claude` extra, `ANTHROPIC_API_KEY`) by changing `provider=` in the two calls of section 4; the checklist's `model-defaults.yaml` names a model for each. Every call names its provider: there is no default.
 - **Docker** (`Dockerfile.cpu`, `python:3.12-slim-bookworm`):
   - **No bundled CLI.** The `openai-sdk` provider calls the API directly; run the example in section 4 with a real key. Only `provider="claude-sdk"` (the `claude` extra) needs the Claude Code CLI the Agent SDK bundles.
@@ -29,7 +29,9 @@ pip install "mmqc-harness[langfuse,openai-sdk]"   # mmqc-utils, the OpenAI Agent
 - **Environment:**
   - `OPENAI_API_KEY` for the sessions;
   - the existing `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL` (or `LANGFUSE_HOST`), for pulling skills from the mmQC project.
-- **No network beyond the model's API.** `fig-checklist` sessions reach nothing else. The harness can also give a session PubMed, through an MCP server of its own; no published checklist uses it. If one does, it will need the `pubmed-server` extra, `NCBI_API_KEY` and `NCBI_EMAIL`, and one server per batch (`mmqc_harness.mcp_servers.pubmed.pubmed_server`), shared by its sessions.
+- **No network beyond the model's API.** `fig-checklist` sessions reach nothing else. The harness can also give a session PubMed or a grounding web search, each through an MCP server of its own, granted by name (`web=("pubmed",)`, `web=("grounding",)`); no published checklist uses either. If one does:
+  - PubMed needs the `pubmed-server` extra, `NCBI_API_KEY` and `NCBI_EMAIL`, and one server per batch (`mmqc_harness.mcp_servers.pubmed.pubmed_server`), shared by its sessions;
+  - grounding needs the `grounding-server` extra and `ANTHROPIC_API_KEY` (its searches run on Anthropic's API, outside the EU), one server per batch (`mmqc_harness.mcp_servers.grounding.grounding_server`), and the manuscript's own title and DOI as excluded works, so a search does not hand the session the paper under review.
 
 ## 2. Get the checklist, and keep it current
 

@@ -2,7 +2,8 @@
 
 The pins come first: a `pubmed` session's and a `web=True` session's
 options, cache keys and grant, as they were before this milestone. The
-refactor must leave every one of them as it is.
+refactor must leave every one of them as it is. Since G6, `web=True`'s
+grant is made by its three names, with the same key.
 """
 
 import hashlib
@@ -39,7 +40,7 @@ PINS = {
         "grant": _PUBMED_GRANT,
     },
     "web_true": {
-        "web": True,
+        "web": ("WebSearch", "WebFetch", "pubmed-anthropic"),  # what `web=True` granted (G6)
         "key": "ef6980ceaa03e715b4c128db9e5b25f25b9c6bc3638e51e7889f62bae7be4cb5",
         "options": "9795b8a418ebdd83783c4fd186b1c4d0d97097cf4381d13e8358d20eed10c169",
         "grant": {"schema": True, "servers": ["pubmed-anthropic"], "skills": _TOY,

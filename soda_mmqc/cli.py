@@ -35,7 +35,8 @@ from soda_mmqc.config import (
 from soda_mmqc.agentic.benchmark import example_content
 from mmqc_harness.hosts import PROVIDERS
 from mmqc_harness.pinning import MODEL_DEFAULTS_FILENAME
-from soda_mmqc.agentic.runner import run_check_live, run_check_mock
+from mmqc_harness import GroundingSettings
+from soda_mmqc.agentic.runner import load_excluded_works, run_check_live, run_check_mock
 from mmqc_harness.runtime import describe_permission_profile
 from mmqc_harness.session import runtime_session
 from soda_mmqc.agentic.views import graph_checklist
@@ -175,6 +176,32 @@ def _build_parser() -> argparse.ArgumentParser:
             "not what it measures -- except wall time and prompt-cache hits, "
             "which each session records with the concurrency it ran at"
         ),
+    )
+    run.add_argument(
+        "--web",
+        nargs="+",
+        metavar="NAME",
+        help=(
+            "Grant each session these network capabilities by name: our "
+            "servers 'pubmed' and 'grounding' (a skill's needs: [pubmed] "
+            "grants PubMed anyway). 'grounding' needs --excluded-works."
+        ),
+    )
+    run.add_argument(
+        "--excluded-works",
+        type=Path,
+        metavar="FILE",
+        help=(
+            "YAML or JSON: each example, or its manuscript folder, mapped to "
+            "the works its sessions must not read on the web, a list of "
+            "{title, doi} (an empty list for none, on purpose). Every example "
+            "of the run must have an entry."
+        ),
+    )
+    run.add_argument(
+        "--on-excluded",
+        choices=("withhold", "flag"),
+        help="Withhold or flag a grounding answer that rests on an excluded work (no default).",
     )
     run.add_argument(
         "--limit",
@@ -410,6 +437,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                     replicates=args.replicates,
                     force=args.force,
                     concurrency=args.concurrency,
+                    web=tuple(args.web or ()),
+                    grounding=(GroundingSettings(on_excluded=args.on_excluded)
+                               if args.on_excluded else None),
+                    excluded_works=(load_excluded_works(args.excluded_works)
+                                    if args.excluded_works else None),
                 )
         except (FileNotFoundError, ValueError, KeyError) as exc:
             logger.error("%s", exc)

@@ -172,11 +172,11 @@ A session **observes one example and answers**. It changes nothing, fetches noth
 
 | | tools the model is offered | refusing a call before it runs | network it can carry |
 |---|---|---|---|
-| `claude-sdk` | `Skill`, and the CLI's `StructuredOutput` for the answer; plus the granted vendor tools and MCP servers. The profile below is the translation, and the host refuses options that do not match the grant | the `PreToolUse` hook, for every tool (no matcher): a denial is the hook's `permissionDecision: "deny"` | `WebSearch`, `WebFetch`, Anthropic's PubMed server |
-| `openai-sdk` | `Skill`, our function tool on a plain `Agent`; no hosted tool (the answer's schema is the agent's `output_type`, not a tool); plus our PubMed server's tools when granted | inside our `Skill` tool, and inside a wrapper around each MCP tool, before it runs: a denial is the tool's output, `Denied: …` | our PubMed server |
-| `google-sdk` | `load_skill` and `load_skill_resource`, from ADK's `SkillToolset` (`run_skill_script` filtered out); no Google-hosted tool (the schema is Gemini's `response_json_schema`, not a tool); plus our PubMed server's tools when granted | ADK's `before_tool_callback`, for every tool: a denial replaces the tool's result, `{"error": "Denied: …"}` | our PubMed server |
+| `claude-sdk` | `Skill`, and the CLI's `StructuredOutput` for the answer; plus the granted vendor tools and MCP servers. The profile below is the translation, and the host refuses options that do not match the grant | the `PreToolUse` hook, for every tool (no matcher): a denial is the hook's `permissionDecision: "deny"` | `WebSearch`, `WebFetch`, Anthropic's PubMed server, our PubMed and grounding servers |
+| `openai-sdk` | `Skill`, our function tool on a plain `Agent`; no hosted tool (the answer's schema is the agent's `output_type`, not a tool); plus our servers' tools when granted | inside our `Skill` tool, and inside a wrapper around each MCP tool, before it runs: a denial is the tool's output, `Denied: …` | our PubMed and grounding servers |
+| `google-sdk` | `load_skill` and `load_skill_resource`, from ADK's `SkillToolset` (`run_skill_script` filtered out); no Google-hosted tool (the schema is Gemini's `response_json_schema`, not a tool); plus our servers' tools when granted | ADK's `before_tool_callback`, for every tool: a denial replaces the tool's result, `{"error": "Denied: …"}` | our PubMed and grounding servers |
 
-On every provider the refusal goes through the same approver (`run_session(..., approver=)`), and the call is in the audit's `calls` with its decision. A tool for which a provider offers no way to refuse a call before it runs is not offered. The contract tests in `tests/test_harness.py` and `tests/test_pubmed_hosts.py` hold each provider to this table.
+On every provider the refusal goes through the same approver (`run_session(..., approver=)`), and the call is in the audit's `calls` with its decision. A tool for which a provider offers no way to refuse a call before it runs is not offered. The contract tests in `tests/test_harness.py`, `tests/test_pubmed_hosts.py` and `tests/test_grounding_hosts.py` hold each provider to this table.
 
 **Where each host runs.** `claude-sdk` runs the Claude Code CLI as a subprocess with the runtime as its working directory; its transcript stays in `agent-home/`. `openai-sdk` and `google-sdk` run inside the caller's process and call their APIs directly: there is no CLI and no transcript on disk, and the model has no tool that touches the filesystem, so what it can reach is exactly the tools in the table. Their sessions are stateless on the provider's side (`store=False` on OpenAI; ADK's in-memory session on Google).
 
@@ -196,18 +196,20 @@ The `claude-sdk` profile:
 
 The profile is **not configurable**. A checklist's `model-defaults.yaml` may set the model and session knobs such as `max_turns`, but a key that touches permissions is refused with a warning. A skill's `needs` cannot widen the profile: `effective_session_options` logs any need that nothing grants. Widening it is a deliberate change to `runtime.py`, reviewed like one. The exceptions are the caller's network grant and `needs: [pubmed]`, below.
 
-**The network, when the caller grants it.** `web=` on `runtime_session` and `assemble_runtime` is the one switch for everything that reaches the network:
+**The network, when the caller grants it.** `web=` on `runtime_session` and `assemble_runtime` is the one switch for everything that reaches the network. Every grant is named:
 
-| `web=` | the session gets | hosts |
+| `web=` names | the session gets | hosts |
 |---|---|---|
-| `False` (default) | no network at all | all |
-| `True` | Claude Code's `WebSearch` and `WebFetch`, and Anthropic's PubMed server | `claude-sdk` |
-| `("pubmed",)` | our PubMed server (`mmqc_harness.mcp_servers.pubmed`), with its built-in skill | all three |
-| other names: `"WebSearch"`, `"WebFetch"`, `"pubmed-anthropic"` | those only | `claude-sdk` |
+| none (default) | no network at all | all |
+| `"pubmed"` | our PubMed server (`mmqc_harness.mcp_servers.pubmed`), with its built-in skill | all three |
+| `"grounding"` | our grounding server (`mmqc_harness.mcp_servers.grounding`): `ask_web`, with its built-in skill | all three |
+| `"WebSearch"`, `"WebFetch"`, `"pubmed-anthropic"` | Claude Code's web tools, Anthropic's PubMed server | `claude-sdk` |
 
-A skill's `needs: [pubmed]` grants our PubMed server too: the one capability a skill can grant, because it comes with a built-in skill. Our server and Anthropic's are never granted together: when both are asked for (say `web=True` and a skill that needs `pubmed`), the session gets ours, and the audit's grant lists Anthropic's under `dropped`.
+`web=True` was removed in 0.3.0 and raises. What it granted is `web=("WebSearch", "WebFetch", "pubmed-anthropic")`, with the same options and cache key.
 
-On `claude-sdk`, the web tools are added to `tools` and `allowed_tools` and dropped from `disallowed_tools`; a granted MCP server goes into `mcp_servers` (`runtime.AGENTIC_MCP_SERVERS`, which a caller chooses from and cannot add to), its tools allowed by `mcp__pubmed`. Both PubMed servers are named `pubmed` inside the session, so their tools have the same names. On `openai-sdk` and `google-sdk`, our server's seven tools are offered under their own names (`search_articles` ...), through each SDK's MCP client. Nothing else in the profile changes, and a checklist's `model-defaults.yaml` can set neither `tools` nor `mcp_servers`. All domains are allowed for the web tools.
+A skill's `needs: [pubmed]` grants our PubMed server too: the one capability a skill can grant, because it comes with a built-in skill. `needs: [grounding]` does not: the works a session must not read are the caller's to name, and a grant made by a skill would come without them. Our PubMed server and Anthropic's are never granted together: when both are asked for (say `"pubmed-anthropic"` and a skill that needs `pubmed`), the session gets ours, and the audit's grant lists Anthropic's under `dropped`.
+
+On `claude-sdk`, the web tools are added to `tools` and `allowed_tools` and dropped from `disallowed_tools`; a granted MCP server goes into `mcp_servers` (`runtime.mcp_server_configs()`, which a caller chooses from and cannot add to), its tools allowed by `mcp__<name>`. Both PubMed servers are named `pubmed` inside the session, so their tools have the same names. On `openai-sdk` and `google-sdk`, our servers' tools are offered under their own names (`search_articles` ..., `ask_web`), through each SDK's MCP client, filtered to the tools the registry (`mmqc_harness.servers`) lists. Nothing else in the profile changes, and a checklist's `model-defaults.yaml` can set neither `tools` nor `mcp_servers`. All domains are allowed for the web tools.
 
 **Our PubMed server, in a session.**
 - **One server per run.** NCBI's rate limit is per key, so a run opens one server and passes it to every session:
@@ -226,11 +228,29 @@ On `claude-sdk`, the web tools are added to `tools` and `allowed_tools` and drop
 - **The skill first, once.** With the skill staged, the session's first PubMed call made before the skill is loaded is refused, the refusal naming the skill and the tool that loads it (`Skill`, or `load_skill` on `google-sdk`). Every later call runs, loaded or not: one reminder, not a wall. The refusal is in the audit, `builtin_skill_first: "once"` in its grant, and the switch in the cache key; `builtin_skill_first=False` on `assemble_runtime` turns it off. A caller's own `approver` is still asked first.
 - **The record.** The server's record of the session's calls, with every request it sent to NCBI, is copied to `artifacts/intermediates/pubmed.jsonl`.
 - **One copy of each result.** The server's result carries the same compact JSON as text and as structured content; each host passes the model one of them (ADK would pass both: the host keeps the text).
-- **The session decides when to search.** The tools come with their descriptions; the orientation should say what the network is for, and must not say, as the default `CLAUDE.md` does, that `Skill` is the only tool. So a network grant without `orientation=` is refused, except our PubMed server alone, which gets the PubMed default orientation (section 2). Without a date limit, a search can find the manuscript under review itself: a search built from a figure's legend found the figure's own paper and its preprint in the smoke runs (`docs/explorations/smoke-matrix.md`).
+**Our grounding server, in a session.** `ask_web` puts one question to a search model (Sonnet 5.5 by default) on Anthropic's web search, which answers sentence by sentence, each sentence with the pages and the quoted text it rests on, or marked `cited: false`.
+- **One server per run.** It holds the run's limit on requests at once and its budget. A run opens one and passes it to every session, `run_session(..., servers={"grounding": grounding})`, beside PubMed's:
+
+  ```python
+  from mmqc_harness.mcp_servers.grounding import grounding_server
+
+  with grounding_server(cache_dir=Path("cache/grounding"), run_budget_usd=5.0) as grounding:
+      ...  # await run_session(layout, provider=..., servers={"grounding": grounding})
+  ```
+
+  A session given none starts one of its own. The key comes from `ANTHROPIC_API_KEY` (or an `ant auth login` profile) in the environment.
+- **What it is searched with.** `assemble_runtime(..., grounding=GroundingSettings(...))`: the works the session must not read (`excluded_works`, each `{"title", "doi"}`) and whether an answer resting on one is withheld or flagged (`on_excluded`, required with them); blocked domains; the cap on questions (10 by default); and the server's model, effort, searches per question and prompt version. None of the controls is set by default. All of it is in the audit's grant (the excluded works in full) and in the cache key (the works by their hash). It is refused without a `grounding` grant. A server given to `run_session` that runs with other settings is refused; one a session starts gets the session's settings.
+- **The headers.** The host sends the session's name and its controls (`Mmqc-Excluded-Works`, `Mmqc-On-Excluded`, `Mmqc-Blocked-Domains`, `Mmqc-Call-Cap`) with every request; the model never sees or sets them.
+- **Leakage.** The server checks every source and quote against the excluded works, by DOI (also inside a URL, a version or a file extension after it) and by title, and withholds or flags the answer. A withheld answer says why and carries no text.
+- **No date limit.** No web search holds one. With `pubmed` and `grounding` granted together, `date_limit` binds PubMed only: the web can still carry what came after the date.
+- **The built-in skill, first, once.** A `grounding` grant stages `builtin-grounding-search` (when to ask, how to phrase a question, how to read and report the answer); the session's first `ask_web` call before it is loaded is refused once, as for PubMed.
+- **The record.** Each call, with the API's responses, the controls and the cost, is copied to `artifacts/intermediates/grounding.jsonl`.
+
+- **The session decides when to search.** The tools come with their descriptions; the orientation should say what the network is for, and must not say, as the default `CLAUDE.md` does, that `Skill` is the only tool. So a network grant without `orientation=` is refused, except a grant of our servers for which a default is written: `pubmed`, `grounding`, or both (`CLAUDE-pubmed.md`, `CLAUDE-grounding.md`, `CLAUDE-pubmed-grounding.md`, and each one's `google-sdk` version). Without a date limit, a search can find the manuscript under review itself: a search built from a figure's legend found the figure's own paper and its preprint in the smoke runs (`docs/explorations/smoke-matrix.md`).
 - **`WebFetch` does not return the page.** The session writes a URL and a prompt; a small second model reads the page and answers the prompt, and that answer is what the session sees. Skills that need exact text should say what to ask for.
-- **What is recorded.** Every query, URL and PubMed call is in the audit's `calls` (the `PreToolUse` hook sees them). For Claude Code's web tools and Anthropic's PubMed server, what came back is not recorded, and a session cannot be replayed. Our PubMed server records each call with its requests to NCBI (`pubmed.jsonl`), and its cache replays them (`--offline`). The granted names are under `web` in the audit and in the cache key.
+- **What is recorded.** Every query, URL, PubMed call and question is in the audit's `calls` (the `PreToolUse` hook sees them). For Claude Code's web tools and Anthropic's PubMed server, what came back is not recorded, and a session cannot be replayed. Our servers record each call with what they sent and got back (`pubmed.jsonl`, `grounding.jsonl`), and their caches replay them (`--offline`). The granted names are under `web` in the audit and in the cache key.
 - **Refused where it cannot be carried.** `run_session` refuses a grant the provider cannot carry (`Host.servers`, `Host.vendor_tools`), before anything is sent, so name the provider even with a `client`.
-- **Egress.** With the grant, text the model writes (a query, a URL) leaves the process. Grant it only for content that may be sent to a search engine.
+- **Egress.** With the grant, text the model writes (a query, a URL, a question) leaves the process. Grant it only for content that may be sent to a search engine; with `grounding`, to Anthropic's API and its web search, which may run outside the EU.
 
 **Where runtimes go.** Under `parent`, by default the system temp directory. Keep it off synced folders (iCloud, Dropbox, OneDrive and the like), because runtimes hold unpublished figures. Keep it outside any repository that holds skills: the Agent SDK discovers skills from parent directories, and the harness's containment assumes it finds none. The harness does not check either rule itself; mmQC's runner does, with `resolve_agentic_runtime_root`.
 
@@ -337,7 +357,7 @@ On top of it, the `mmqc-skills` command and its functions:
 
 ### Package `mmqc_harness`
 
-The public interface is what this reference lists: the names below, and the modules `mmqc_harness.publication`, `mmqc_harness.render` and `mmqc_harness.mcp_servers.pubmed`. The other modules (`session`, `runtime`, `skills`, `pinning`, `grant`, `hosts`) are internal: their own `__all__` lists serve mmQC, in the same repository, and can change in any release.
+The public interface is what this reference lists: the names below, and the modules `mmqc_harness.publication`, `mmqc_harness.render`, `mmqc_harness.mcp_servers.pubmed` and `mmqc_harness.mcp_servers.grounding`. The other modules (`session`, `runtime`, `skills`, `pinning`, `grant`, `hosts`) are internal: their own `__all__` lists serve mmQC, in the same repository, and can change in any release.
 
 | name | signature, and what it does |
 |---|---|
@@ -345,17 +365,18 @@ The public interface is what this reference lists: the names below, and the modu
 | `RuntimeLayout` | dataclass: the assembled runtime's paths (`root`, `skills_root`, `input_root`, `artifacts_root`, `agent_home`, `orientation_path`, `schema_path`), `entry_point`, `example`, `input_parts`, `orientation_source` (a path, `"default"`, or `"default:<file>"` for another host's template), `orientation_sha256`, `instruction` (the text that opens the request), `instruction_source` (`"default"` or `"caller"`), `instruction_sha256` |
 | `figure_parts` | `(source, caption) -> tuple of parts`: the caption, then the figure converted once |
 | `figure_image_part` | `(source) -> part`: the figure converted once, as bytes |
-| `assemble_runtime` | `(checklist_dir, check, content, *, root=None, parent=None, pins=None, assembly="closure", orientation=None, instruction=None, web=False, provider=None, date_limit=None, server_skills=True, builtin_skill_first=True) -> RuntimeLayout`. `orientation` is a file copied verbatim as the runtime's `CLAUDE.md`; `instruction` is the text that opens the request; `None` uses the harness's mmQC wording for either, the orientation's chosen by `provider` |
+| `assemble_runtime` | `(checklist_dir, check, content, *, root=None, parent=None, pins=None, assembly="closure", orientation=None, instruction=None, web=False, provider=None, date_limit=None, grounding=None, server_skills=True, builtin_skill_first=True) -> RuntimeLayout`. `web` names the network capabilities granted (section 4); `grounding` is a `GroundingSettings`, with `"grounding"` granted only. `orientation` is a file copied verbatim as the runtime's `CLAUDE.md`; `instruction` is the text that opens the request; `None` uses the harness's mmQC wording for either, the orientation's chosen by `provider` |
 | `runtime_session` | the same as a context manager, `keep=False`; removes the runtime on exit |
 | `session_options` | `(layout) -> dict`: the permission profile |
 | `session_cache_key` | `(layout, *, model, options, skill_set=None) -> str`: a key for caching a session, from everything that can change its answer (section 6) |
 | `effective_session_options` | `(layout, skills, *, defaults=None) -> dict`: plus the checklist's session defaults |
-| `run_session` | `async (layout, *, client=None, options=None, trace_path=None, versions=None, audit_log=None, approver=None, provider, pubmed=None) -> (answer, trace, audit)`. `client` replaces the SDK, for tests; `versions` labels the trace; `approver` asks a human before each tool call (interactive use only); `pubmed` is the run's PubMed server |
+| `run_session` | `async (layout, *, client=None, options=None, trace_path=None, versions=None, audit_log=None, approver=None, provider, pubmed=None, servers=None) -> (answer, trace, audit)`. `client` replaces the SDK, for tests; `versions` labels the trace; `approver` asks a human before each tool call (interactive use only); `servers` are the run's servers of ours by name (`{"pubmed": ..., "grounding": ...}`), `pubmed=` a shorthand for the first; a granted server not given is started for the session |
+| `GroundingSettings` | dataclass: what a session granted `grounding` is searched with: `excluded_works`, `on_excluded`, `blocked_domains`, `call_cap`, and the server's `model`, `effort`, `max_uses`, `prompt_version` (section 4) |
 | `server_skills` | `(server) -> list of dicts`: the built-in skills a granted server brings (name, source, version, SHA-256, text) |
 | `session_client` | `(provider) -> client`: the function that runs a session on `provider`, for wrapping (`run_session(..., client=)`) |
 | `PROVIDERS` | the provider names: `("claude-sdk", "openai-sdk", "google-sdk")` |
 | `AnswerFailure` | a `ValueError` raised when a session ends without a valid answer: `outcome` (`no_answer`, `invalid_answer`) and `reason` |
-| `Grant`, `grant_for` | what a session may use (skills, MCP servers, vendor tools, schema, PubMed's date limit and built-in skills); `grant_for(layout)` derives it, as `run_session` does |
+| `Grant`, `grant_for` | what a session may use (skills, MCP servers, vendor tools, schema, PubMed's date limit, grounding's settings and built-in skills); `grant_for(layout)` derives it, as `run_session` does |
 | `validate_skills` | `(checklist_dir) -> {name: {version: Skill}}`, or `ValueError` naming every problem |
 | `call_closure` | `(entry, selected) -> set of names` |
 | `checklist_pins` | `(checklist_dir) -> {name: version}`, or `None` without a manifest |
@@ -419,6 +440,10 @@ The API key and the contact email are never recorded or cached. NCBI's answers c
 - Timeouts, HTTP 429 and 5xx, and NCBI's "rate limit exceeded" answer are retried with exponential backoff. The model gets a readable error after the last attempt.
 
 **Cache.** `--cache-dir` keeps every response by request, without the identification, so a later run replays what an earlier one fetched. `--offline` serves only from the cache.
+
+### Module `mmqc_harness.mcp_servers.grounding`
+
+A web search for checking facts, as an MCP server of our own, on Anthropic's web search (`pip install "mmqc-harness[grounding-server]"`). Sessions get it with `web=("grounding",)` and `grounding=GroundingSettings(...)` (section 4); `grounding_server(...)` runs it for a run (`GroundingServer`: `model`, `effort`, `max_uses`, `prompt_version`, `concurrency`, `call_cap`, `run_budget_usd`, `cache_dir`, `record_dir`, `offline`). One tool, `ask_web(question)`; its result (`models.AskResult`, `SCHEMA_VERSION` 1) is the answer in sentences, each `cited` or not with its citations (URL, title, quote), the sources and searches, and `withheld`, `excluded_works_found` and `calls_left` when they apply. Its skill, `builtin-grounding-search`, is also its MCP prompt. The server's controls, records and cache: its [README](../src/mmqc_harness/mcp_servers/grounding/README.md).
 
 ### Module `mmqc_harness.render`
 

@@ -2,7 +2,28 @@
 
 All notable changes to this project will be documented here.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-20
+
+The grounding release (phase 2), tagged `mmqc-harness-v0.3.0`: a web search for checking facts, `ask_web`, on an MCP server of our own, granted by name on every host. Callers of 0.2: `docs/dagskill-upgrade.md`, section 0.
+
+### Changed (breaking)
+- **`web=True` is removed** (G6) and raises, naming what it granted. Grant it by name: `web=("WebSearch", "WebFetch", "pubmed-anthropic")` gives the same options and cache key. Every grant is now named.
+
+### Added
+- **Grounding as an MCP server of our own**: `mmqc_harness.mcp_servers.grounding`, console script `mmqc-grounding-server`, extra `grounding-server`. One tool, `ask_web(question)`: a model (Sonnet 5.5 at effort medium by default, gate 2A) searches the web with Anthropic's web search (`web_search_20250305`) and answers sentence by sentence, each sentence with the pages and quoted text it rests on, or marked `cited: false`.
+  - **Controls**, all the caller's and none by default: excluded works by title and DOI, withheld or flagged; blocked domains; a cap on questions per session (10 by default) and a budget per run.
+  - **Leakage check**: sources and quotes matched against the excluded works by DOI (also as a URL segment, with a version or extensions) and by title.
+  - **Records and cache**: each call recorded per session (`grounding.jsonl`, with the API's responses and the cost); answers cached by question and settings, replayed offline.
+  - `grounding_server(...)` / `GroundingServer` run it for a run; no date limit (G10).
+- **`web=("grounding",)`** grants it on `claude-sdk`, `openai-sdk` and `google-sdk`, with its built-in skill `builtin-grounding-search` (when to ask, how to phrase a question, how to read and report the answer; gate 4A). The session's first `ask_web` call before the skill is loaded is refused once, as for PubMed (gate 4B). A skill's `needs: [grounding]` does not grant it.
+- **`GroundingSettings`** and `assemble_runtime(..., grounding=)` / `runtime_session(..., grounding=)`: what a session is searched with (the controls, and the server's model, effort, searches per question and prompt version). In the audit's grant and the cache key (the excluded works by their hash); refused without the grant. A server given to `run_session` that runs with other settings is refused.
+- **`run_session(..., servers={...})`**: the run's servers of ours by name; `pubmed=` stays as a shorthand. A granted server not given is started for the session.
+- **Default orientations** for `grounding` and for `pubmed` with `grounding`, on each host (`CLAUDE-grounding.md`, `CLAUDE-pubmed-grounding.md` and their `google-sdk` versions): one written file per combination of our servers, found by their names.
+- `mmqc_harness.servers`: the registry of our servers (tools, manager, headers, record, built-in skills, cache-key part, whether `needs` grants it), which the runtime, the session, the hosts and the approver read. `mmqc_harness.mcp_servers.local.LocalServer`: what every server of ours shares as a local process.
+
+### Unchanged
+- The agent SDKs' pins, and what a session without `grounding` sends: 0.2.1's answers and cache keys stand.
+- A `pubmed` session's options, cache key, grant and default orientation (pinned in `tests/test_servers.py` before the refactor).
 
 ## [0.2.1] - 2026-12-14
 

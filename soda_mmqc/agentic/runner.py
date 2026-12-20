@@ -37,6 +37,7 @@ from mmqc_harness.pinning import (
     expand_skill_sets,
     load_model_defaults,
 )
+from mmqc_harness.servers import GROUNDING, GroundingSettings
 from mmqc_harness.runtime import (
     ASSEMBLY_CLOSURE,
     effective_session_options,
@@ -68,6 +69,7 @@ DEFAULT_RUN_LABEL = "agentic"
 __all__ = [
     "run_check_mock",
     "run_check_live",
+    "load_excluded_works",
     "RunAborted",
     "RECOMMENDED_CONCURRENCY",
     "default_predictions_dir",
@@ -365,6 +367,9 @@ def run_check_live(
     assembly: str = ASSEMBLY_CLOSURE,
     concurrency: int = 1,
     retry_failed: bool = True,
+    web: Sequence[str] = (),
+    grounding: Optional[GroundingSettings] = None,
+    excluded_works: Optional[Mapping[str, Sequence[Mapping[str, str]]]] = None,
 ) -> Tuple[Path, List[Dict[str, Any]]]:
     """Run one real session per example, for each selected SkillSet.
 
@@ -399,6 +404,17 @@ def run_check_live(
     A failure to reach the API is ``transient`` and always rerun; ``force``
     reruns any.
 
+    ``web`` grants each session the network capabilities it names (none by
+    default; a skill's ``needs: [pubmed]`` still grants PubMed). With
+    ``"grounding"``, ``excluded_works`` is required: each example, or the
+    manuscript folder it sits in, mapped to the works its sessions must not
+    read (``{"title": ..., "doi": ...}``; an empty list for none, on
+    purpose). An example missing from it stops the run before anything
+    starts: a session must not search the web unprotected by accident.
+    ``grounding`` holds the rest of what grounding is searched with
+    (withhold or flag, blocked domains, the cap, the server's settings);
+    one grounding server serves the run, as one PubMed server does.
+
     Returns:
         ``(run root, per-example report)``. The root holds one directory per
         arm, each holding one per replicate; scoring is pointed at a leaf.
@@ -425,6 +441,7 @@ def run_check_live(
         wanted = wanted[:limit]
     if not wanted:
         raise ValueError(f"No examples to run for {check_name}")
+    grounding_for = _grounding_per_example(web, grounding, excluded_works, wanted)
 
     skills = validate_skills(checklist_dir)
     pins = checklist_pins(checklist_dir)
@@ -496,7 +513,8 @@ def run_check_live(
                 example_content(checklist, check, relative_source_path),
                 parent=resolve_agentic_runtime_root(),
                 keep=keep_runtime, pins=versions, assembly=assembly,
-                provider=provider,
+                provider=provider, web=tuple(web),
+                grounding=grounding_for.get(relative_source_path),
             ) as layout:
                 try:
                     options = effective_session_options(
@@ -512,7 +530,7 @@ def run_check_live(
                             options=options,
                             client=client,
                             provider=provider,
-                            pubmed=pubmed.for_layout(layout),
+                            servers=_servers_for(layout, pubmed, grounding_server),
                         )
                     )
                     # The file-production contract is gone with the write
@@ -550,12 +568,13 @@ def run_check_live(
                         predictions_dir / relative_source_path
                         / INTERMEDIATES_DIRNAME / TOOL_AUDIT_FILENAME,
                     )
-                    # Our PubMed server's record of the session's calls.
-                    _copy_sidecar(
-                        audit.path.parent / PUBMED_RECORD_FILENAME,
-                        predictions_dir / relative_source_path
-                        / INTERMEDIATES_DIRNAME / PUBMED_RECORD_FILENAME,
-                    )
+                    # Our servers' records of the session's calls.
+                    for record in (PUBMED_RECORD_FILENAME, GROUNDING.record_file):
+                        _copy_sidecar(
+                            audit.path.parent / record,
+                            predictions_dir / relative_source_path
+                            / INTERMEDIATES_DIRNAME / record,
+                        )
                     entry["status"] = "ok"
                 except Exception as exc:
                     # The session's own record of what it did lives in the
@@ -585,10 +604,12 @@ def run_check_live(
         raise RunAborted(entry.get("error", ""), done)
 
     pubmed = _RunPubMed()
+    grounding_server = _RunGrounding()
     try:
         return _run_units(units, run_one, concurrency, stop, skill_sets, root_dir)
     finally:
         pubmed.stop()
+        grounding_server.stop()
 
 
 def _run_units(units, run_one, concurrency, stop, skill_sets, root_dir):
@@ -653,7 +674,7 @@ def _keep_failed_session(layout, example_dir: Path, exc: Exception, *, concurren
     try:
         source = layout.artifacts_root / INTERMEDIATES_DIRNAME
         target = example_dir / INTERMEDIATES_DIRNAME
-        for name in (SKILL_TRACE_FILENAME, TOOL_AUDIT_FILENAME, PUBMED_RECORD_FILENAME):
+        for name in (SKILL_TRACE_FILENAME, TOOL_AUDIT_FILENAME, PUBMED_RECORD_FILENAME, GROUNDING.record_file):
             _copy_sidecar(source / name, target / name)
         audit_path = target / TOOL_AUDIT_FILENAME
         if audit_path.is_file():
@@ -707,6 +728,114 @@ class _RunPubMed:
             if self._server is not None:
                 self._server.stop()
                 self._server = None
+
+
+#: Where the run's grounding server caches its answers, across runs.
+GROUNDING_CACHE_DIR = CACHE_DIR / "grounding"
+
+
+class _RunGrounding:
+    """One grounding server for the whole run, as for PubMed: it holds the
+    run's limit on requests at once and its budget. Started by the first
+    session granted grounding, with that session's server settings (the
+    same for every session of a run); stopped at the end."""
+
+    def __init__(self, cache_dir: Path = GROUNDING_CACHE_DIR):
+        self.cache_dir = cache_dir
+        self._server = None
+        self._lock = threading.Lock()
+
+    def for_layout(self, layout) -> Optional[Any]:
+        if "grounding" not in getattr(layout, "web", ()):
+            return None
+        with self._lock:
+            if self._server is None:
+                from mmqc_harness.mcp_servers.grounding import grounding_server
+
+                self.cache_dir.mkdir(parents=True, exist_ok=True)
+                self._server = grounding_server(
+                    cache_dir=self.cache_dir, **GROUNDING.process_settings(layout)).start()
+                logger.info("Grounding server for this run at %s (cache %s)", self._server.url, self.cache_dir)
+            return self._server
+
+    def stop(self) -> None:
+        with self._lock:
+            if self._server is not None:
+                self._server.stop()
+                self._server = None
+
+
+def _servers_for(layout, pubmed: "_RunPubMed", grounding: _RunGrounding) -> Dict[str, Any]:
+    """The run's servers a session is granted, by name."""
+    found = {"pubmed": pubmed.for_layout(layout), "grounding": grounding.for_layout(layout)}
+    return {name: server for name, server in found.items() if server is not None}
+
+
+def load_excluded_works(path: Path) -> Dict[str, List[Dict[str, str]]]:
+    """A caller's excluded works, from YAML or JSON: each example, or the
+    manuscript folder it sits in, mapped to a list of ``{title, doi}``.
+
+    Raises:
+        ValueError: If the file is not such a mapping.
+    """
+    import yaml
+
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not all(
+        isinstance(works, list) and all(isinstance(w, dict) for w in works) for works in data.values()
+    ):
+        raise ValueError(f"{path}: excluded works map each example to a list of {{title, doi}}")
+    return {str(example): [dict(w) for w in works] for example, works in data.items()}
+
+
+def _works_of(excluded_works: Mapping[str, Sequence[Mapping[str, str]]], example: str):
+    """An example's excluded works: its own entry, or its manuscript's (the
+    first folder of its path); ``None`` if it has neither."""
+    for key in (example, example.split("/", 1)[0]):
+        if key in excluded_works:
+            return excluded_works[key]
+    return None
+
+
+def _grounding_per_example(
+    web: Sequence[str],
+    grounding: Optional[GroundingSettings],
+    excluded_works: Optional[Mapping[str, Sequence[Mapping[str, str]]]],
+    examples: Sequence[str],
+) -> Dict[str, GroundingSettings]:
+    """Each example's grounding settings: the caller's, with the example's
+    excluded works. Checked for every example before any session starts.
+
+    Raises:
+        ValueError: If grounding settings come without ``"grounding"`` in
+            ``web``; or if grounding is granted without ``excluded_works``,
+            or an example has no entry in it; or if a setting is one the
+            server would refuse.
+    """
+    if "grounding" not in web:
+        if grounding is not None or excluded_works is not None:
+            raise ValueError("grounding= and excluded_works= need web to grant 'grounding'")
+        return {}
+    if excluded_works is None:
+        raise ValueError(
+            "A run granted grounding needs excluded_works (--excluded-works): each example's "
+            "own manuscript, so that its sessions cannot read it on the web"
+        )
+    base = grounding or GroundingSettings()
+    if base.excluded_works:
+        raise ValueError("Give the excluded works per example, in excluded_works, not in grounding=")
+    missing = [example for example in examples if _works_of(excluded_works, example) is None]
+    if missing:
+        raise ValueError(
+            f"No excluded works for {len(missing)} example(s): {', '.join(missing[:5])}"
+            f"{' ...' if len(missing) > 5 else ''}. Add each (an empty list for none, on purpose)."
+        )
+    per_example = {}
+    for example in examples:
+        settings = dataclasses.replace(base, excluded_works=tuple(_works_of(excluded_works, example)))
+        settings.resolved()  # refuse now what assembly would refuse later
+        per_example[example] = settings
+    return per_example
 
 
 def _copy_sidecar(source: Path, destination: Path) -> None:
