@@ -11,14 +11,27 @@ backend holds one. Every call is recorded per session and answers can be
 cached. See `server` for how a session names itself.
 """
 
-from .backend import DEFAULT_MODEL, PROMPT_VERSION, TOOL_VERSION, Answer, AnthropicBackend, BackendFailure, Cache
-from .leakage import PREPRINT_AND_REVIEW_DOMAINS, ExcludedWork, find_excluded, is_blocked
-from .manager import GroundingServer, grounding_server
-from .server import (BLOCKED_HEADER, CAP_HEADER, EXCLUDED_HEADER, ON_EXCLUDED_HEADER, SESSION_HEADER, Controls,
-                     Grounding, Settings, build_server, controls_from, headers_for, main)
+import importlib
+from typing import Any
 
-__all__ = ["BLOCKED_HEADER", "CAP_HEADER", "DEFAULT_MODEL", "EXCLUDED_HEADER", "ON_EXCLUDED_HEADER",
-           "PREPRINT_AND_REVIEW_DOMAINS", "PROMPT_VERSION", "SESSION_HEADER", "TOOL_VERSION", "Answer",
-           "AnthropicBackend", "BackendFailure", "Cache", "Controls", "ExcludedWork", "Grounding", "GroundingServer",
-           "Settings", "build_server", "controls_from", "find_excluded", "grounding_server", "headers_for",
-           "is_blocked", "main"]
+#: Each public name and the module it comes from. Imported when first used,
+#: so that `leakage` (the standard library only) is importable where the
+#: `grounding-server` extra is not installed: the harness checks a session's
+#: excluded works and blocked domains at assembly.
+_FROM = {
+    **dict.fromkeys(("DEFAULT_MODEL", "PROMPT_VERSION", "TOOL_VERSION", "Answer", "AnthropicBackend",
+                     "BackendFailure", "Cache"), "backend"),
+    **dict.fromkeys(("PREPRINT_AND_REVIEW_DOMAINS", "ExcludedWork", "find_excluded", "is_blocked"), "leakage"),
+    **dict.fromkeys(("GroundingServer", "grounding_server"), "manager"),
+    **dict.fromkeys(("BLOCKED_HEADER", "CAP_HEADER", "EXCLUDED_HEADER", "ON_EXCLUDED_HEADER", "SESSION_HEADER",
+                     "Controls", "Grounding", "Settings", "build_server", "controls_from", "headers_for", "main"),
+                    "server"),
+}
+
+__all__ = sorted(_FROM)
+
+
+def __getattr__(name: str) -> Any:
+    if name not in _FROM:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    return getattr(importlib.import_module(f".{_FROM[name]}", __name__), name)

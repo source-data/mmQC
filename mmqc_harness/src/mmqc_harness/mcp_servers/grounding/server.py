@@ -69,7 +69,12 @@ _SESSION = re.compile(r"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")
 INSTRUCTIONS = """A web search for checking facts: ask one factual question and get a short answer in segments, each
 with the sources and quoted page text it rests on, or marked as having none. A segment without a citation has no
 source behind it: the search model's own summary or remark, or a claim it did not cite. A quote shows what a page
-says, not that it is right."""
+says, not that it is right. When to ask, how to phrase a question, and how to read and report the answer: the
+`builtin-grounding-search` skill (also this server's prompt of that name)."""
+
+#: The server's skill, offered as an MCP prompt for clients that do not stage it
+#: (our hosts stage the file from the package with a `grounding` grant).
+SKILL_NAME = "builtin-grounding-search"
 
 
 @dataclass(frozen=True)
@@ -294,7 +299,8 @@ def build_server(settings: Settings) -> MCPServer:
         "Check a fact on the web. Ask one self-contained factual question; a search model searches and answers "
         "from what it finds. The answer comes sentence by sentence, each with its sources and the page text "
         "quoted, or marked cited: false when no source is behind it (the search model's own summary or remark, "
-        "or a claim it did not cite). Each question counts against this session's limit."))
+        "or a claim it did not cite). Each question counts against this session's limit. When to ask and how to "
+        "read the answer: the builtin-grounding-search skill."))
     async def ask_web(
         question: Annotated[str, Field(description="One factual question, self-contained.")],
         ctx: Context,
@@ -302,6 +308,14 @@ def build_server(settings: Settings) -> MCPServer:
         data = await grounding.ask(question, ctx.headers if ctx is not None else None)
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(data, ensure_ascii=False))],
                               structured_content=data)
+
+    @server.prompt(name=SKILL_NAME, title="Grounding search", description=(
+        "How to check a fact with ask_web: when to ask, phrasing the question, reading and reporting the answer."))
+    def grounding_search_skill() -> str:
+        from mmqc_harness.skills import builtin_skills
+
+        (skill,) = [s for s in builtin_skills("grounding") if s["name"] == SKILL_NAME]
+        return skill["text"]
 
     return server
 

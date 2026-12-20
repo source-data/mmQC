@@ -1,0 +1,160 @@
+{
+  "session": {
+    "tools": [
+      "ask_web",
+      "load_skill",
+      "load_skill_resource"
+    ],
+    "skills": [
+      "builtin-grounding-search",
+      "do-cell-line-origin"
+    ],
+    "model": "gemini-3.8-flash",
+    "cwd": "/private/tmp/claude-503/s/454240212554/scratchpad/grounding-smoke/grounding-smoke-gsblxss5/soda-mmqc-agentic-s9kti55y",
+    "source": "configured"
+  },
+  "orientation": {
+    "source": "default:CLAUDE-google-sdk-grounding.md",
+    "sha256": "17ed21669b678fd1673248872dd9814ebc9214035ba65cbb603cc9bab0459c60"
+  },
+  "instruction": {
+    "source": "default",
+    "sha256": "c076c6d2a1ee8f21b8a64487ce9f2da0ecd4200e31bb7a5ca4c1a5dbd26e22e5"
+  },
+  "web": [
+    "grounding"
+  ],
+  "grant": {
+    "skills": [
+      "builtin-grounding-search",
+      "do-cell-line-origin"
+    ],
+    "servers": [
+      "grounding"
+    ],
+    "vendor_tools": [],
+    "schema": true,
+    "grounding": {
+      "excluded_works": [],
+      "on_excluded": null,
+      "blocked_domains": [],
+      "call_cap": 10,
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "max_uses": 5,
+      "prompt_version": "2",
+      "prompt_sha256": "50ecf18ca78337071e46339016206d84f63dff90955ca7ab72fe462945b375c8",
+      "tool": "web_search_20250305"
+    },
+    "builtin_skills": [
+      {
+        "name": "builtin-grounding-search",
+        "source": "server:grounding",
+        "version": "v1",
+        "sha256": "69fe01a55dd96d22f2a1f1d3c0b5c4f6da47c8308c81ef209a604805aa9e0be1"
+      }
+    ],
+    "builtin_skill_first": "once"
+  },
+  "inputs": [],
+  "usage": {
+    "num_turns": 3,
+    "usage": {
+      "input_tokens": 12546,
+      "output_tokens": 839,
+      "cache_read_input_tokens": 4674,
+      "cache_creation_input_tokens": 0,
+      "reasoning_tokens": 588
+    },
+    "model_usage": {
+      "gemini-3.8-flash": {
+        "input_tokens": 12546,
+        "output_tokens": 839,
+        "cache_read_input_tokens": 4674,
+        "cache_creation_input_tokens": 0,
+        "reasoning_tokens": 588
+      }
+    },
+    "stop_reason": "STOP",
+    "terminal_reason": "completed"
+  },
+  "outcome": {
+    "outcome": "answer",
+    "reason": null,
+    "detail": null
+  },
+  "turns": [
+    {
+      "model": "gemini-3.8-flash",
+      "parent_tool_use_id": null,
+      "message_id": "3deb8ed0-4d76-4d67-b735-08f718132764",
+      "stop_reason": "tool_calls",
+      "usage": {
+        "input_tokens": 2507,
+        "output_tokens": 143,
+        "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "reasoning_tokens": 96
+      }
+    },
+    {
+      "model": "gemini-3.8-flash",
+      "parent_tool_use_id": null,
+      "message_id": "a4d6d037-7e90-4e78-aa0d-ac996e63ba9d",
+      "stop_reason": "tool_calls",
+      "usage": {
+        "input_tokens": 3755,
+        "output_tokens": 91,
+        "cache_read_input_tokens": 767,
+        "cache_creation_input_tokens": 0,
+        "reasoning_tokens": 52
+      }
+    },
+    {
+      "model": "gemini-3.8-flash",
+      "parent_tool_use_id": null,
+      "message_id": "30140106-769b-4973-b1fa-2cb91dc17393",
+      "stop_reason": "STOP",
+      "usage": {
+        "input_tokens": 6284,
+        "output_tokens": 605,
+        "cache_read_input_tokens": 3907,
+        "cache_creation_input_tokens": 0,
+        "reasoning_tokens": 440
+      }
+    }
+  ],
+  "events": [],
+  "calls": [
+    {
+      "tool": "load_skill",
+      "input": {
+        "skill_name": "builtin-grounding-search"
+      },
+      "tool_use_id": "call_12898659436097036596",
+      "decision": "allow",
+      "reason": "",
+      "timestamp": "2026-12-20T14:05:46.712006+00:00"
+    },
+    {
+      "tool": "load_skill",
+      "input": {
+        "skill_name": "do-cell-line-origin"
+      },
+      "tool_use_id": "call_12898659436097036929",
+      "decision": "allow",
+      "reason": "",
+      "timestamp": "2026-12-20T14:05:46.713245+00:00"
+    },
+    {
+      "tool": "ask_web",
+      "input": {
+        "question": "What is the donor origin and genetic relationship between HCT-15 and DLD-1 colorectal adenocarcinoma cell lines?"
+      },
+      "tool_use_id": "call_17424799361736762428",
+      "decision": "allow",
+      "reason": "",
+      "timestamp": "2026-12-20T14:05:48.433604+00:00"
+    }
+  ]
+}

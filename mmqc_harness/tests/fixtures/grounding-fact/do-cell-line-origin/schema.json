@@ -1,0 +1,32 @@
+{
+  "format": {
+    "type": "json_schema",
+    "name": "do-cell-line-origin",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "cell_lines": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "The cell lines the passage names."
+        },
+        "independent": {
+          "type": ["boolean", "null"],
+          "description": "Whether each comes from a different donor; null if not found out."
+        },
+        "shared_origin": {
+          "type": "array",
+          "items": {"type": "array", "items": {"type": "string"}},
+          "description": "Each pair of cell lines that share a donor."
+        },
+        "source_urls": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "The pages relied on."
+        }
+      },
+      "required": ["cell_lines", "independent", "shared_origin", "source_urls"],
+      "additionalProperties": false
+    }
+  }
+}

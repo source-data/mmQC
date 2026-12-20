@@ -75,8 +75,8 @@ As in phase 1
 | 0A | any code | Passed 2026-12-18: G2, G3, G5 to G10 decided, G4 deferred, residency confirmed |
 | 1A | the server's first live call | The inner model's prompt (a prompt the sessions depend on, reviewed as a skill is) |
 | 2A | Milestone 4 | Passed 2026-12-20: Sonnet 5.5 at medium effort by default (G2 revised); the leakage check accepted; quotes passed on as they come; prompt v2; `max_uses` 5; no retry on refusal; records committed, cache not |
-| 4A | any session using the skill | The text of `builtin-grounding-search` (skills need human review) |
-| 4B | the release | Whether a first `ask_web` call is refused until the skill is loaded, from the smoke runs |
+| 4A | any session using the skill | Passed 2026-12-20: `builtin-grounding-search` v1, the grounding orientation files, `GroundingSettings` |
+| 4B | the release | Passed 2026-12-20: a first `ask_web` call is refused until the skill is loaded, once per session, as for PubMed |
 | 5A | the release | Is the public interface the one dagskill should move to? |
 
 ---
@@ -391,6 +391,37 @@ built-in skill and its record beside the trace.
 5. **Gate 4B.** From the smoke runs' skill traces: do models load the skill
    unprompted? Is a first `ask_web` call refused until it is loaded, once
    per session, as for PubMed?
+
+**Progress (2026-12-20):** steps 1 and 2 done, offline; step 3 drafted for
+gate 4A. Choices made in them, for Thomas to confirm:
+
+- the settings are one argument, `assemble_runtime(grounding=GroundingSettings(...))`
+  (G8's "name to confirm"), refused without the grant; granted without it,
+  the server's defaults;
+- the server's own settings (model, effort, searches per question, prompt
+  version and its SHA-256, tool) are on the layout and in the key, beside
+  the plan's list; a server given to `run_session` that runs otherwise is
+  refused, and one a session starts is started with them;
+- the cap is always sent (10 unless set), so the key does not depend on
+  the server's own default;
+- the excluded works are in the audit's grant in full and in the key by
+  their hash;
+- a skill's `needs: [grounding]` does not grant it: the excluded works are
+  the caller's, and a grant made by a skill would come without them;
+- four orientation files (`grounding` and `pubmed-grounding`, each on the
+  `Skill` hosts and `google-sdk`), with the wording approved at Milestone 3;
+- the server names `builtin-grounding-search` in its instructions and in
+  `ask_web`'s description, and offers it as an MCP prompt, as PubMed's does.
+
+Gate 4A passed 2026-12-20 (Thomas: "yes, approved, run the smoke runs"):
+the skill, the orientation files and the choices above. Step 4 done the
+same day: four smoke sessions, each right, each loading the skill before
+its first question (so the reminder never fired); about $0.30
+([`grounding-smoke.md`](../../mmqc_harness/docs/explorations/grounding-smoke.md)).
+Gate 4B passed 2026-12-20 (Thomas: "yes"): a first `ask_web` call made
+before `builtin-grounding-search` is loaded is refused with a reminder, once
+per session, as for PubMed; the switch is on by default
+(`builtin_skill_first`). Milestone 4 done.
 
 **Automatic gate:** the suite, with each host calling a local grounding
 server offline (from the cache).

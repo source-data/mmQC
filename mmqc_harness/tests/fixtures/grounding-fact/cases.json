@@ -1,0 +1,10 @@
+{
+  "_note": "Input and expected answer for smoke runs of the grounding-fact fixture. Invented passage; the fact is public: Cellosaurus records HCT-15 (CVCL_0292) and DLD-1 (CVCL_0248) as originating from the same patient.",
+  "cases": [
+    {
+      "id": "hct15-dld1",
+      "passage": "To test whether the effect is general, we used two independent colorectal adenocarcinoma cell lines, HCT-15 and DLD-1 (both from ATCC), cultured in RPMI-1640 with 10% FBS.",
+      "expected": {"independent": false, "shared_origin": [["HCT-15", "DLD-1"]]}
+    }
+  ]
+}

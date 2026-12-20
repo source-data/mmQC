@@ -50,6 +50,8 @@ class Grant:
     schema: Mapping[str, Any] = field(default_factory=dict)
     #: The latest entry date our PubMed server shows this session.
     date_limit: Optional[str] = None
+    #: What our grounding server searches with for this session.
+    grounding: Optional[Mapping[str, Any]] = None
     #: Capabilities asked for and dropped because another excludes them.
     dropped: Tuple[str, ...] = ()
     #: The built-in skills staged with the granted servers (name, source,
@@ -77,6 +79,8 @@ class Grant:
         # server is recorded as before.
         if self.date_limit:
             record["date_limit"] = self.date_limit
+        if self.grounding:
+            record["grounding"] = dict(self.grounding)
         if self.dropped:
             record["dropped"] = list(self.dropped)
         if self.builtin_skills:
@@ -103,6 +107,7 @@ def grant_for(layout: Any) -> Grant:
         vendor_tools=tuple(name for name in layout.web if name in AGENTIC_WEB_TOOLS),
         schema=_leaf_schema(layout),
         date_limit=getattr(layout, "date_limit", None),
+        grounding=getattr(layout, "grounding", None),
         dropped=tuple(getattr(layout, "web_dropped", ())),
         builtin_skills=tuple(getattr(layout, "builtin_skills", ())),
         builtin_skill_first=bool(getattr(layout, "builtin_skill_first", False)),

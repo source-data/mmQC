@@ -1653,9 +1653,9 @@ def test_each_provider_is_a_registered_host():
     from mmqc_harness.hosts import HOSTS
 
     assert PROVIDERS == ("claude-sdk", "openai-sdk", "google-sdk")
-    assert HOSTS["claude-sdk"].network_names == ("WebSearch", "WebFetch", "pubmed", "pubmed-anthropic")
-    assert HOSTS["openai-sdk"].network_names == ("pubmed",), "our PubMed server, since Milestone 5"
-    assert HOSTS["google-sdk"].network_names == ("pubmed",)
+    assert HOSTS["claude-sdk"].network_names == ("WebSearch", "WebFetch", "pubmed", "grounding", "pubmed-anthropic")
+    assert HOSTS["openai-sdk"].network_names == ("pubmed", "grounding"), "our servers (grounding: phase 2, M4)"
+    assert HOSTS["google-sdk"].network_names == ("pubmed", "grounding")
     assert HOSTS["google-sdk"].skill_tools == ("load_skill",)
     assert HOSTS["claude-sdk"].check_before_sending is not None
 

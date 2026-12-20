@@ -115,6 +115,7 @@ def runtime_session(
     web: Union[bool, Iterable[str]] = False,
     provider: Optional[str] = None,
     date_limit: Optional[str] = None,
+    grounding: Optional[Any] = None,
     server_skills: bool = True,
     builtin_skill_first: bool = True,
 ) -> Iterator[RuntimeLayout]:
@@ -129,7 +130,7 @@ def runtime_session(
     layout = assemble_runtime(
         checklist_dir, check, content, root=root, parent=parent, pins=pins,
         assembly=assembly, orientation=orientation, instruction=instruction,
-        web=web, provider=provider, date_limit=date_limit,
+        web=web, provider=provider, date_limit=date_limit, grounding=grounding,
         server_skills=server_skills, builtin_skill_first=builtin_skill_first,
     )
     try:
@@ -609,10 +610,16 @@ async def run_session(
             server = given.get(ours.name)
             if server is None:
                 # A single session gets a server of its own (gate 5A).
-                server = await asyncio.to_thread(_server_class(ours)().start)
+                server = await asyncio.to_thread(_server_class(ours)(**ours.process_settings(layout)).start)
                 own.append(server)
             elif not server.running:
                 raise ValueError(f"The {ours.title} server given to run_session is not running")
+            elif ours.mismatch(server, layout):
+                # The session's cache key names what it was assembled for.
+                raise ValueError(
+                    f"The {ours.title} server given to run_session does not run as the session was "
+                    f"assembled: {ours.mismatch(server, layout)}"
+                )
             connected.append((ours, server))
     except BaseException:
         for server in own:

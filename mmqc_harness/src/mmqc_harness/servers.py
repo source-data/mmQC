@@ -13,12 +13,14 @@ manager is named, and imported only when a session needs one started.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
-__all__ = ["OUR_SERVERS", "OurServer", "our_server"]
+__all__ = ["GROUNDING", "OUR_SERVERS", "PUBMED", "GroundingSettings", "OurServer", "our_server"]
 
 _PACKAGE = Path(__file__).resolve().parent
 
@@ -57,6 +59,10 @@ class OurServer:
             session's host sends with every request.
         key_extra: ``layout -> dict``: what of the session's grant, besides
             the schema version and the built-in skill switch, keys it.
+        process_settings: ``layout -> dict``: what the server's process is
+            started with that the session's answers depend on, as its
+            manager's arguments and attributes. A server a session starts is
+            started with them; a server given to it must have them.
     """
 
     name: str
@@ -72,6 +78,7 @@ class OurServer:
     schema_file: Optional[str] = None
     session_headers: Callable[[Any, str, Any], Dict[str, str]] = field(default=_session_only)
     key_extra: Callable[[Any], Dict[str, Any]] = field(default=_no_extra_key)
+    process_settings: Callable[[Any], Dict[str, Any]] = field(default=_no_extra_key)
 
     @property
     def placeholder(self) -> str:
@@ -99,6 +106,13 @@ class OurServer:
         """Its part of a session's cache key."""
         return {"schema_version": self.schema_version(), **self.key_extra(layout),
                 "builtin_skill_first": layout.builtin_skill_first}
+
+    def mismatch(self, manager: Any, layout: Any) -> Optional[str]:
+        """How a running server differs from what the session was assembled
+        for (:attr:`process_settings`), or ``None``."""
+        wrong = [f"{k} {getattr(manager, k, None)!r}, not {v!r}"
+                 for k, v in self.process_settings(layout).items() if getattr(manager, k, None) != v]
+        return "; ".join(wrong) or None
 
     def manager_class(self) -> Any:
         """Its manager class, imported now."""
@@ -130,8 +144,139 @@ PUBMED = OurServer(
     key_extra=lambda layout: {"date_limit": layout.date_limit},
 )
 
+# --- grounding -------------------------------------------------------------------
+
+_GROUNDING = _PACKAGE / "mcp_servers" / "grounding"
+
+
+def _constant(path: Path, name: str) -> Any:
+    """A constant of a module, read as text: the module needs its extra to
+    be imported, and keys are computed where it may not be installed."""
+    match = re.search(rf'^{name} = (?:"([^"]*)"|(\d+))', path.read_text(encoding="utf-8"), re.M)
+    if match is None:
+        raise RuntimeError(f"{name} not found in {path}")
+    return match.group(1) if match.group(1) is not None else int(match.group(2))
+
+
+@dataclass(frozen=True)
+class GroundingSettings:
+    """What a session granted ``grounding`` is searched with (grounding plan,
+    Milestone 4), given to :func:`mmqc_harness.assemble_runtime` as
+    ``grounding=``. Recorded in the grant and in the cache key.
+
+    The controls are the caller's, and none is set by default (G3):
+
+    Attributes:
+        excluded_works: Works the session must not read, each
+            ``{"title": ..., "doi": ...}`` (either or both; G8).
+        on_excluded: ``"withhold"`` or ``"flag"`` an answer that rests on
+            one of them; required with ``excluded_works``.
+        blocked_domains: Domains the search does not read.
+        call_cap: Questions the session may ask (G9); the server's default
+            when not given.
+
+    The server's own settings, which the run's one process holds; the
+    server's defaults when not given (gate 2A):
+
+    Attributes:
+        model: The model that searches and answers (G2).
+        effort: Its effort; ``"api"`` for the API's own default.
+        max_uses: Searches per question.
+        prompt_version: The search model's prompt,
+            ``prompts/ask_web.v<N>.md``.
+    """
+
+    excluded_works: Tuple[Mapping[str, str], ...] = ()
+    on_excluded: Optional[str] = None
+    blocked_domains: Tuple[str, ...] = ()
+    call_cap: Optional[int] = None
+    model: Optional[str] = None
+    effort: Optional[str] = None
+    max_uses: Optional[int] = None
+    prompt_version: Optional[str] = None
+
+    def resolved(self) -> Dict[str, Any]:
+        """Every setting, the server's defaults filled in, checked and
+        normalised as the server reads them (DOIs and domains in lowercase).
+
+        Raises:
+            ValueError: If a setting is one the server would refuse.
+        """
+        from mmqc_harness.mcp_servers.grounding.leakage import ExcludedWork, domain
+
+        works = [ExcludedWork.parse(dict(w)).record() for w in self.excluded_works]
+        if self.on_excluded not in (None, "withhold", "flag"):
+            raise ValueError(f"on_excluded is withhold or flag, not {self.on_excluded!r}")
+        if works and self.on_excluded is None:
+            raise ValueError("excluded_works need on_excluded: withhold or flag (there is no default)")
+        cap = _constant(_GROUNDING / "server.py", "DEFAULT_CALL_CAP") if self.call_cap is None else self.call_cap
+        if not isinstance(cap, int) or cap < 0:
+            raise ValueError(f"call_cap must be a whole number, 0 or more; got {cap!r}")
+        effort = self.effort or _constant(_GROUNDING / "backend.py", "DEFAULT_EFFORT")
+        if effort not in ("low", "medium", "high", "xhigh", "max", "api"):
+            raise ValueError(f"effort is low, medium, high, xhigh, max or api, not {effort!r}")
+        prompt_version = self.prompt_version or _constant(_GROUNDING / "backend.py", "PROMPT_VERSION")
+        prompt = _GROUNDING / "prompts" / f"ask_web.v{prompt_version}.md"
+        if not prompt.is_file():
+            raise ValueError(f"there is no prompt version {prompt_version!r}")
+        return {
+            "excluded_works": works,
+            "on_excluded": self.on_excluded if works else None,
+            "blocked_domains": list(dict.fromkeys(domain(d) for d in self.blocked_domains)),
+            "call_cap": cap,
+            "model": self.model or _constant(_GROUNDING / "backend.py", "DEFAULT_MODEL"),
+            "effort": effort,
+            "max_uses": self.max_uses or _constant(_GROUNDING / "backend.py", "DEFAULT_MAX_USES"),
+            "prompt_version": prompt_version,
+            "prompt_sha256": hashlib.sha256(prompt.read_bytes()).hexdigest(),
+            "tool": _constant(_GROUNDING / "backend.py", "TOOL_VERSION"),
+        }
+
+
+def _grounding_headers(manager: Any, session: str, layout: Any) -> Dict[str, str]:
+    g = layout.grounding
+    return manager.headers(session, excluded_works=g["excluded_works"] or None, on_excluded=g["on_excluded"],
+                           blocked_domains=g["blocked_domains"] or None, call_cap=g["call_cap"])
+
+
+def _grounding_key(layout: Any) -> Dict[str, Any]:
+    g = dict(layout.grounding)
+    # The works by their hash: the key is a digest anyway, and this keeps
+    # the titles out of anything that prints its parts.
+    works = g.pop("excluded_works")
+    g["excluded_works_sha256"] = hashlib.sha256(
+        json.dumps(works, sort_keys=True).encode("utf-8")).hexdigest() if works else None
+    return g
+
+
+def _grounding_process(layout: Any) -> Dict[str, Any]:
+    g = layout.grounding
+    return {"model": g["model"], "effort": None if g["effort"] == "api" else g["effort"],
+            "max_uses": g["max_uses"], "prompt_version": g["prompt_version"]}
+
+
+GROUNDING = OurServer(
+    name="grounding",
+    title="grounding",
+    tools=("ask_web",),
+    manager="mmqc_harness.mcp_servers.grounding.manager:GroundingServer",
+    requires='pip install "mmqc-harness[grounding-server]"',
+    record_file="grounding.jsonl",
+    skills_dir="mcp_servers/grounding/skills",
+    builtin_skills=("builtin-grounding-search",),
+    # Not by a skill's needs: the excluded works are the caller's to set,
+    # and a grant made by a skill would come without them.
+    grantable_by_needs=False,
+    skill_purpose="It says what to ask `ask_web`, and how to read and report its answers.",
+    schema_file="mcp_servers/grounding/models.py",
+    session_headers=_grounding_headers,
+    key_extra=_grounding_key,
+    process_settings=_grounding_process,
+)
+
+
 #: Every server of ours, by name, in the order grants list them.
-OUR_SERVERS: Dict[str, OurServer] = {PUBMED.name: PUBMED}
+OUR_SERVERS: Dict[str, OurServer] = {PUBMED.name: PUBMED, GROUNDING.name: GROUNDING}
 
 
 def our_server(name: str) -> OurServer:

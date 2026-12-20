@@ -34,7 +34,7 @@ from mmqc_harness.pinning import (
     checklist_pins,
     validate_version_manifest,
 )
-from mmqc_harness.servers import OUR_SERVERS, PUBMED, our_servers_in
+from mmqc_harness.servers import OUR_SERVERS, PUBMED, GroundingSettings, our_servers_in
 from mmqc_harness.skills import (
     SKILL_FILENAME,
     _read_json,
@@ -532,6 +532,10 @@ class RuntimeLayout:
     #: The latest date a PubMed record may have entered PubMed for this
     #: session (YYYY/MM/DD), held by our PubMed server.
     date_limit: Optional[str] = None
+    #: With ``grounding`` granted, what it is searched with
+    #: (:meth:`mmqc_harness.servers.GroundingSettings.resolved`): the
+    #: caller's controls and the server's settings, defaults filled in.
+    grounding: Optional[Dict[str, Any]] = None
     #: The built-in skills staged with a granted server: name, source,
     #: version and SHA-256 of each.
     builtin_skills: Tuple[Dict[str, str], ...] = ()
@@ -694,6 +698,7 @@ def assemble_runtime(
     web: Union[bool, Iterable[str]] = False,
     provider: Optional[str] = None,
     date_limit: Optional[str] = None,
+    grounding: Optional["GroundingSettings"] = None,
     server_skills: bool = True,
     builtin_skill_first: bool = True,
 ) -> RuntimeLayout:
@@ -760,6 +765,12 @@ def assemble_runtime(
         date_limit: ``YYYY/MM/DD``: the latest date a record may have
             entered PubMed for this session, held by our PubMed server. Only
             with ``pubmed`` granted. In the audit and the cache key.
+        grounding: What a session granted ``grounding`` is searched with
+            (:class:`mmqc_harness.servers.GroundingSettings`): excluded
+            works, withhold or flag, blocked domains, the cap, and the
+            server's model and settings. Only with ``grounding`` granted;
+            its defaults when granted without it. In the audit and the
+            cache key.
         server_skills: Stage the built-in skills of the granted servers
             (``builtin-pubmed-search`` with ``pubmed``) beside the
             checklist's. ``False`` leaves them out, recorded in the audit.
@@ -779,7 +790,9 @@ def assemble_runtime(
             or if the instruction is empty; or if ``web`` names an unknown
             capability, or grants any but our PubMed server alone with the
             default orientation; or if
-            ``date_limit`` is not a full date or comes without ``pubmed``.
+            ``date_limit`` is not a full date or comes without ``pubmed``;
+            or if ``grounding`` comes without ``grounding`` granted, or
+            holds a setting the server would refuse.
     """
     checklist_dir = Path(checklist_dir)
     if not checklist_dir.is_dir():
@@ -835,6 +848,14 @@ def assemble_runtime(
                 "web=('pubmed',) or a skill's needs: [pubmed]"
             )
         date_limit = _full_date(date_limit)
+    if grounding is not None and "grounding" not in web:
+        raise ValueError(
+            "grounding= is held by our grounding server: grant it with "
+            "web=('grounding',)"
+        )
+    grounding_settings = (
+        (grounding or GroundingSettings()).resolved() if "grounding" in web else None
+    )
     builtin = _builtin_skills(web) if server_skills else {}
     input_dir = Path(content.source_root)
     if not input_dir.is_dir():
@@ -917,6 +938,7 @@ def assemble_runtime(
             web=web,
             web_dropped=web_dropped,
             date_limit=date_limit,
+            grounding=grounding_settings,
             builtin_skills=tuple(builtin_records),
             builtin_skill_first=bool(builtin_skill_first and builtin_records),
         )
