@@ -4,7 +4,7 @@ Run a structured quality-control checklist on one example — a figure and its c
 
 ![mmQC publishes a production checklist to Langfuse; an application pulls a verified local copy with mmqc-skills; per figure, the figure is converted once, a throwaway runtime holds the closure of skills and a sealed agent session on claude-sdk, openai-sdk or google-sdk with only its skill tool, and run_session returns the validated answer, the skill trace and an audit with tokens, cost and image fingerprints; the runtime is then deleted](docs/harness-overview.svg)
 
-**Documentation:** this README is the quick start. The [guide](docs/guide.md) explains concepts, the life of a session, containment, results, publishing, and the API. [Integrating into soda-curation](docs/soda-curation-integration.md) is the brief for the production application. [Moving dagskill](docs/dagskill-upgrade.md) lists what changed since 0.1.0 for a caller of the old interface. [`examples/run_figure_checklist.py`](examples/run_figure_checklist.py) runs the whole path on one figure, with `--mock` for a run without a model.
+**Documentation:** this README is the quick start. The [guide](docs/guide.md) explains concepts, the life of a session, containment, results, publishing, and the API. [Integrating into soda-curation](docs/soda-curation-integration.md) is the brief for the production application. [Moving dagskill](docs/dagskill-upgrade.md) lists what changed for a caller of 0.1.0, and of 0.2 (section 0, for 0.3.0). [`examples/run_figure_checklist.py`](examples/run_figure_checklist.py) runs the whole path on one figure, with `--mock` for a run without a model.
 
 A checklist is a set of **skills**: Markdown instructions that call each other by name. One of them, the **entry point**, owns a JSON schema, and the session's answer is constrained to it. mmQC writes the skills, benchmarks them against curated gold, and publishes the production version to Langfuse. An application installs this package, pulls the published checklist, and runs it on its own examples. Because both sides use the same harness, the same figure conversion and the same skill files, a benchmark score describes what production does.
 
@@ -22,7 +22,7 @@ This brings [`mmqc-utils`](../mmqc_utils) (the figure and document conversions).
 | `"openai-sdk"` | the OpenAI Agents SDK, with our `Skill` tool | `mmqc-harness[openai-sdk]` | `OPENAI_API_KEY` |
 | `"google-sdk"` | Google's ADK, with skills through ADK's own `SkillToolset` | `mmqc-harness[google-sdk]` | `GEMINI_API_KEY` |
 
-`openai-sdk` replaced our own loop on the OpenAI Responses API, `provider="openai"`, which tag `mmqc-harness-v0.1.0` keeps. Our PubMed server is the `pubmed-server` extra.
+`openai-sdk` replaced our own loop on the OpenAI Responses API, `provider="openai"`, which tag `mmqc-harness-v0.1.0` keeps. Our PubMed server is the `pubmed-server` extra, our grounding search the `grounding-server` extra (it needs `ANTHROPIC_API_KEY` whatever the session's provider).
 
 You also need:
 
@@ -115,7 +115,7 @@ One thing: load a skill. It has the provider's skill tool and nothing else: `Ski
 
 The content arrives in the request, and the answer is the structured output. `session_options(layout)` returns the exact profile, and the permission profile is not configurable. The [guide](docs/guide.md#4-containment-what-a-session-can-do) lists each host's tools and how it refuses a call.
 
-**Its standing instructions** are the runtime's `CLAUDE.md`. By default it is the harness's template, written for mmQC's checks; pass `provider=` to `runtime_session` so it names that provider's skill tools (`Skill`, or `load_skill` and `load_skill_resource` on `google-sdk`). A session whose only network grant is our PubMed server gets the template's PubMed variant, which names PubMed's tools and loads `builtin-pubmed-search` first. An application whose sessions do something else passes its own file: `runtime_session(..., orientation=Path("review.md"))`, or the same argument to `assemble_runtime`.
+**Its standing instructions** are the runtime's `CLAUDE.md`. By default it is the harness's template, written for mmQC's checks; pass `provider=` to `runtime_session` so it names that provider's skill tools (`Skill`, or `load_skill` and `load_skill_resource` on `google-sdk`). A session whose only network grants are our servers gets the template's variant for them (`pubmed`, `grounding`, or both), which names their tools and loads their built-in skills first. An application whose sessions do something else passes its own file: `runtime_session(..., orientation=Path("review.md"))`, or the same argument to `assemble_runtime`.
 - The file is copied verbatim. A missing file, a directory or a symbolic link is refused.
 - Its source (a path, `"default"`, or `"default:<file>"` for another template) and SHA-256 are on the layout (`layout.orientation_source`, `layout.orientation_sha256`), in `tool_audit.json` under `orientation`, and in `session_cache_key`.
 - It changes what the session is told, not what it may do: the permission profile is the same.
@@ -144,6 +144,27 @@ with pubmed_server(cache_dir=Path("cache/pubmed")) as pubmed:
 ```
 
 See the [guide](docs/guide.md#4-containment-what-a-session-can-do) and its [module reference](docs/guide.md#module-mmqc_harnessmcp_serverspubmed).
+
+## Grounding search as an MCP server
+
+`mmqc-grounding-server` (`pip install "mmqc-harness[grounding-server]"`) checks facts on the web. It has one tool, `ask_web(question)`: a search model (Sonnet 5.5 at effort medium by default) searches with Anthropic's web search and answers sentence by sentence, each sentence with the pages and quoted text it rests on, or marked `cited: false`. Like our PubMed server it records every call for its session, caches answers and serves every session of a run; in addition:
+- **Excluded works.** The caller names the works a session must not read (title and DOI); an answer resting on one is withheld or flagged.
+- **Controls.** Blocked domains and a cap on questions per session (10 by default); a budget per run.
+- **No date limit.** No web search holds one.
+- **Egress.** Questions go to Anthropic's API and its web search, which may run outside the EU.
+
+A session gets it with `web=("grounding",)`, on `claude-sdk`, `openai-sdk` and `google-sdk`, with its settings (`assemble_runtime(..., grounding=GroundingSettings(...))`) and its built-in skill, `builtin-grounding-search`; a skill's `needs: [grounding]` does not grant it. A run opens one server for all its sessions:
+
+```python
+from mmqc_harness import GroundingSettings
+from mmqc_harness.mcp_servers.grounding import grounding_server
+
+settings = GroundingSettings(excluded_works=[{"title": "...", "doi": "10.1101/..."}], on_excluded="withhold")
+with grounding_server(cache_dir=Path("cache/grounding"), run_budget_usd=5.0) as grounding:
+    prediction, trace, audit = asyncio.run(run_session(layout, provider="openai-sdk", servers={"grounding": grounding}))
+```
+
+with `layout` assembled with `web=("grounding",)` and `grounding=settings`. See the [guide](docs/guide.md#4-containment-what-a-session-can-do) and the [server's README](src/mmqc_harness/mcp_servers/grounding/README.md).
 
 ## The production rules
 

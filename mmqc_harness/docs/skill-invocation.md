@@ -37,7 +37,7 @@ instructions:  <CLAUDE.md>
                - `classify-panels`: <description>
                - `figure-legend-check`: <description>
                ...
-tools:         [Skill]           (plus our PubMed server's tools, when granted)
+tools:         [Skill]           (plus our servers' tools, PubMed's or `ask_web`, when granted)
 input:         [{"role": "user", "content": [<instruction>, <figure or PDF>]}]
 store:         false
 ```
@@ -171,7 +171,7 @@ Only the first applies to mmQC sessions, which are short, unattended and never u
 system instruction:  <CLAUDE-google-sdk.md>     (static_instruction, sent literally)
                      <ADK's skill guidance>
                      <the catalogue: each skill's name and description, as XML>
-tools:               [load_skill, load_skill_resource]   (plus our PubMed server's tools, when granted)
+tools:               [load_skill, load_skill_resource]   (plus our servers' tools, PubMed's or `ask_web`, when granted)
 contents:            user: [<instruction>, <figure or PDF>]
 response:            application/json, response_json_schema = the entry point's schema
 ```
@@ -208,7 +208,7 @@ So on Google the tool's names and description, the guidance around it, the catal
 | Wrong or forbidden name | a text listing the valid names; the session continues | a `<tool_use_error>` | `SKILL_NOT_FOUND`, without the valid names |
 | Final answer | text constrained by `text.format` json_schema (the agent's `output_type`) | constrained by `output_format`; the SDK delivers it as a tool call | text constrained by Gemini's `response_json_schema`, beside the tools |
 
-**Built-in skills.** A PubMed grant stages `builtin-pubmed-search` beside the checklist's skills. It is in the catalogue and loads with the same tool as any skill, on every host. The session's first PubMed call made before it is loaded is refused once, with a reminder naming the host's loading tool; later calls run (the guide, section 4).
+**Built-in skills.** A grant of one of our servers stages its built-in skill beside the checklist's skills: `builtin-pubmed-search` for `pubmed`, `builtin-grounding-search` for `grounding`. It is in the catalogue and loads with the same tool as any skill, on every host. The session's first call to that server made before its skill is loaded is refused once, with a reminder naming the host's loading tool; later calls run (the guide, section 4).
 
 The skill trace, the audit and validation are shared code. `SkillTraceRecorder` accepts the skill name under `name`, `skill` or `skill_name`, from the tools that load a skill (`Host.skill_tools`: `Skill`, or `load_skill` on `google-sdk`). The trace is built from the calls (the row "The call" above), never from the results: see section 7.
 

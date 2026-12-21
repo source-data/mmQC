@@ -98,7 +98,7 @@ ExampleContent(
 - builds the runtime in a staging directory under `parent`, then renames it into place, so a failed assembly leaves nothing behind. The runtime holds:
   - `.claude/skills/<name>/SKILL.md`, flattened from the version folders, each with its `schema.json` if it has one;
   - `input/`, the content staged from `source_root`, minus `exclude`, plus `inputs.json` naming the supporting files;
-  - `CLAUDE.md`, the session's standing instructions. By default the harness's template, written for mmQC's checks: one tool, nothing to open, follow the skill you were dispatched with. The template depends on `provider=`, because it names the tools that load a skill: `Skill` (`CLAUDE.md`, the default when no provider is given) or, on `google-sdk`, ADK's `load_skill` and `load_skill_resource` (`CLAUDE-google-sdk.md`, source `"default:CLAUDE-google-sdk.md"`). When our PubMed server is the session's only network grant, the template has a PubMed variant (`CLAUDE-pubmed.md`, `CLAUDE-google-sdk-pubmed.md`): it names PubMed's tools, and its first step loads `builtin-pubmed-search`. `run_session` refuses a runtime whose default orientation was assembled for another provider. `orientation=Path(...)` copies the caller's file instead, verbatim; a missing file, a directory or a symbolic link is refused. Its source and SHA-256 are on the layout, in the audit (`orientation` in `tool_audit.json`) and in the cache key;
+  - `CLAUDE.md`, the session's standing instructions. By default the harness's template, written for mmQC's checks: one tool, nothing to open, follow the skill you were dispatched with. The template depends on `provider=`, because it names the tools that load a skill: `Skill` (`CLAUDE.md`, the default when no provider is given) or, on `google-sdk`, ADK's `load_skill` and `load_skill_resource` (`CLAUDE-google-sdk.md`, source `"default:CLAUDE-google-sdk.md"`). When our servers are the session's only network grants, the template has a variant for them, one written file per combination (`CLAUDE-pubmed.md`, `CLAUDE-grounding.md`, `CLAUDE-pubmed-grounding.md`, and each one's `google-sdk` version): it names their tools, and its first step loads their built-in skills. `run_session` refuses a runtime whose default orientation was assembled for another provider. `orientation=Path(...)` copies the caller's file instead, verbatim; a missing file, a directory or a symbolic link is refused. Its source and SHA-256 are on the layout, in the audit (`orientation` in `tool_audit.json`) and in the cache key;
   - `agent-home/`, where the SDK keeps its transcript, so it never lands in your home directory;
   - `artifacts/`, where the answer and the sidecars are written;
 - **refuses a runtime that leaks:** any `benchmark.json`, `eval-manifest.json`, `checks/` folder or symbolic link, wherever it sits.
@@ -454,12 +454,13 @@ A web search for checking facts, as an MCP server of our own, on Anthropic's web
 | variable | used by |
 |---|---|
 | `OPENAI_API_KEY` | sessions with `provider="openai-sdk"` |
-| `ANTHROPIC_API_KEY` | sessions with `provider="claude-sdk"` |
+| `ANTHROPIC_API_KEY` | sessions with `provider="claude-sdk"`; our grounding server, whatever the session's provider (or an `ant auth login` profile) |
 | `GEMINI_API_KEY` | sessions with `provider="google-sdk"` |
 | `MAGICK_HOME` | figure conversion, when ImageMagick is not on the library path (macOS + Homebrew: `/opt/homebrew/opt/imagemagick`) |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` (or `LANGFUSE_HOST`) | `mmqc-skills pull` and `status`, and publishing |
 | `NCBI_API_KEY`, `NCBI_EMAIL` | our PubMed server, in a session or as `mmqc-pubmed-server`: NCBI's API key (10 requests a second instead of 3) and the contact email NCBI asks for |
 | `MMQC_PUBMED_LIVE=1` | runs the PubMed server's live tests (`tests/test_pubmed_live.py`) against NCBI |
+| `MMQC_GROUNDING_LIVE=1` | runs the grounding server's live test (`tests/test_grounding_live.py`) against Anthropic's API |
 
 The harness library reads no `.env` file and configures no logging handlers. The `mmqc-skills` command does, for the Langfuse credentials only: any not set in the environment is taken from the nearest `.env` from the working directory upwards; the environment wins. It logs under `mmqc_harness`.
 

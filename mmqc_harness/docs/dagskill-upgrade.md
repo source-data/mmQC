@@ -1,6 +1,6 @@
 # Moving dagskill to the pan-provider harness
 
-*For dagskill's maintainers and its coding agent. mmQC, December 2026. dagskill pins mmQC `656e042` (`mmqc-harness[claude]`, branch `harness-web-access`). Tag `mmqc-harness-v0.1.0` (`ca94c9c28`) is that commit merged into `agentic` with one runner fix, and it stays available. Move to 0.2.1, tag `mmqc-harness-v0.2.1`: 0.2.0 with the fix for sessions started on several threads at once (dagskill's import-race note), after which `dagskill.run.import_host` is no longer needed.*
+*For dagskill's maintainers and its coding agent. mmQC, December 2026. dagskill pins mmQC `656e042` (`mmqc-harness[claude]`, branch `harness-web-access`). Tag `mmqc-harness-v0.1.0` (`ca94c9c28`) is that commit merged into `agentic` with one runner fix, and it stays available. Move to 0.2.1, tag `mmqc-harness-v0.2.1`: 0.2.0 with the fix for sessions started on several threads at once (dagskill's import-race note), after which `dagskill.run.import_host` is no longer needed. Then to 0.3.0, tag `mmqc-harness-v0.3.0` (section 0).*
 
 The harness now runs a session on three hosts (Claude Code, the OpenAI Agents SDK, Google's ADK), has a PubMed server of its own, and names its public interface. dagskill's next experiments use this release; dagskill changes to fit it, not the other way round. This note lists what dagskill has to change, what is still private, what switching PubMed servers changes for an experiment, and what dagskill can now do.
 
@@ -47,7 +47,7 @@ with grounding_server(cache_dir=Path("cache/grounding"), run_budget_usd=5.0) as 
 |---|---|---|
 | `provider="openai"` (`run.py`'s `run_one`; `stage_set` writes `models: {"openai": …}`) | our OpenAI loop is removed | `provider="openai-sdk"`, and stage `models: {"openai-sdk": …}`. Same `Skill` tool, catalogue and skill delivery, on the OpenAI Agents SDK; `reasoning_effort` as before. Extra `openai-sdk`. |
 | `from mmqc_harness.session import _claude_sdk_client`, wrapped by `stopping_on_refusal` and `recording_web`; tests patch `session._claude_sdk_client` | moved | `session_client("claude-sdk")` (public) returns it; it is also `mmqc_harness.hosts.claude_sdk.claude_sdk_client`. Same signature, `(parts, options)`, so both wrappers work unchanged. Tests patch `mmqc_harness.hosts.claude_sdk.claude_sdk_client` (looked up when a session starts), or pass the fake as `client=`. |
-| `web=("pubmed",)` for Anthropic's PubMed server (`run.py`'s docstring, `tests/test_web.py`) | `"pubmed"` is now our server | `web=("pubmed-anthropic",)` keeps Anthropic's. `web=True` is unchanged: `WebSearch`, `WebFetch` and Anthropic's server, with the same options. |
+| `web=("pubmed",)` for Anthropic's PubMed server (`run.py`'s docstring, `tests/test_web.py`) | `"pubmed"` is now our server | `web=("pubmed-anthropic",)` keeps Anthropic's. `web=True` is unchanged in 0.2: `WebSearch`, `WebFetch` and Anthropic's server, with the same options (0.3.0 removes it: section 0). |
 | `mmqc-harness[claude]` | each host is an extra | `mmqc-harness[claude,openai-sdk,google-sdk,pubmed-server]`, or the subset used. |
 
 `provider=` is required on every `run_session`, with no default; dagskill already passes it.
