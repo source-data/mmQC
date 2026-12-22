@@ -1,0 +1,882 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF shrink viewer</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #dcdcd6;
+    --page-bg: #ffffff; --bad: #c0392b; --bad-bg: #fbe9e7; --ok: #2e7d4f; --accent: #2b5fab;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #18181a; --panel: #222225; --text: #e8e8e4; --muted: #9a9a94; --line: #38383c;
+            --page-bg: #ffffff; --bad: #ff7b6b; --bad-bg: #3a2220; --ok: #6fcf97; --accent: #7fa7ec; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+         font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 8px 12px;
+           display: flex; flex-direction: column; gap: 6px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  select, button, input { font: inherit; color: inherit; }
+  select { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; max-width: 100%; }
+  #doc { min-width: 0; flex: 1; }
+  button { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 9px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  .seg { display: inline-flex; flex-wrap: wrap; }
+  .seg button { border-radius: 0; }
+  .seg button + button { border-left: none; }
+  .seg button:first-child { border-radius: 6px 0 0 6px; }
+  .seg button:last-child { border-radius: 0 6px 6px 0; }
+  .seg button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .seg button.pending { font-style: italic; }
+  .seg button.error { text-decoration: line-through; }
+  .glabel { color: var(--muted); }
+  #zoomval { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; }
+  #info { color: var(--muted); }
+  #info a { color: var(--accent); }
+  .bad { color: var(--bad); }
+  .ok { color: var(--ok); }
+  #panes { flex: 1; display: flex; min-height: 0; }
+  .pw { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+  .pw + .pw { border-left: 1px solid var(--line); }
+  .phead { background: var(--panel); border-bottom: 1px solid var(--line); padding: 5px 12px; min-height: 48px; }
+  .phead .name { font-weight: 600; font-size: 14px; }
+  .phead .size { font-weight: 600; font-variant-numeric: tabular-nums; margin-left: 6px; }
+  .phead .sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pane { flex: 1; min-height: 0; overflow: auto; position: relative; container-type: inline-size; }
+  .col { padding: 12px; width: max-content; min-width: 100%; }
+  .row { margin: 0 auto 18px; width: max-content; display: flex; flex-direction: column; }
+  .row > .slot { align-self: center; }  /* a wide badge line must not shift the page against the other panes */
+  .row.hidden { display: none; }
+  .meta { position: sticky; left: 12px; display: flex; gap: 6px; align-items: baseline; height: 22px; overflow: hidden;
+          white-space: nowrap; margin-bottom: 4px; width: max-content; max-width: calc(100cqw - 24px); }
+  .pno { font-weight: 600; }
+  .badge { font-size: 12px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted);
+           font-variant-numeric: tabular-nums; }
+  .badge.bad { border-color: var(--bad); background: var(--bad-bg); color: var(--bad); }
+  .badge.big { font-weight: 600; color: var(--text); border-color: var(--text); }
+  .slot { position: relative; background: var(--page-bg); box-shadow: 0 0 0 1px var(--line); flex: none; }
+  .slot img.pg { display: block; width: 100%; height: 100%; }
+  .slot .ov { position: absolute; pointer-events: none; }
+  .slot img.ov { inset: 0; width: 100%; height: 100%; image-rendering: pixelated; opacity: var(--mask-opacity, .35); }
+  body.hide-pixels .slot img.ov, body.hide-tiles .slot .tilebox, body.hide-text .slot .textbox { display: none; }
+  #detailopts { display: none; gap: 10px; align-items: center; color: var(--muted); }
+  body.details-on #detailopts { display: inline-flex; flex-wrap: wrap; }
+  #detailopts input[type=number] { width: 60px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; }
+  #detailopts input[type=range] { width: 90px; vertical-align: middle; }
+  .slot .tilebox { border: 2px dashed #e67e22; pointer-events: auto; cursor: crosshair; }
+  .slot .spot { inset: 0; overflow: hidden; z-index: 2; }
+  .slot .spot div { position: absolute; outline: 2px solid #2471a3; box-shadow: 0 0 0 100vmax rgba(0,0,0,.35); }
+  .slot .tilebox.failing { border: 2px solid #c0392b; }
+  .slot .tilebox span { position: absolute; top: -17px; left: -2px; font: 11px/15px -apple-system, sans-serif; color: #fff;
+                        background: #e67e22; padding: 0 3px; border-radius: 2px; white-space: nowrap; }
+  .slot .tilebox.failing span { background: #c0392b; }
+  .slot .textbox { right: 6px; top: 6px; max-width: calc(100% - 12px); max-height: 40%; overflow: auto; pointer-events: auto;
+                   background: rgba(255,255,255,.95); color: #222; border: 1px solid #c0392b; border-radius: 4px;
+                   font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 4px 6px; }
+  .textbox div { white-space: pre-wrap; word-break: break-all; border-bottom: 1px solid #eee; }
+  .textbox del { background: #f6c9c4; } .textbox ins { background: #c8ecd2; text-decoration: none; }
+  .textbox .ctx { color: #888; } .textbox b, .textbox summary { font-family: -apple-system, sans-serif; cursor: pointer; }
+  .textbox:not([open]) { padding: 0 6px; }
+  .slot.missing { background: transparent; box-shadow: 0 0 0 1px var(--bad) inset; display: grid; place-items: center; color: var(--bad); }
+  #status { position: fixed; bottom: 10px; right: 14px; background: var(--panel); border: 1px solid var(--line);
+            border-radius: 6px; padding: 4px 8px; color: var(--muted); display: none; }
+  .hint { color: var(--muted); font-size: 12px; max-width: 160ch; }
+  .hint p { margin: 0 0 3px; }
+  .hint b, .hint i, .hint s { color: var(--text); }
+  .hint .badge { font-size: 11px; }
+  .hint del { background: #f6c9c4; color: #222; } .hint ins { background: #c8ecd2; color: #222; text-decoration: none; }
+  kbd { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-bottom-width: 2px;
+        border-radius: 4px; padding: 0 4px; background: var(--bg); color: var(--text); }
+  .swatch { display: inline-block; width: 14px; height: 10px; vertical-align: middle; border-radius: 2px; }
+  .swatch.px { background: rgba(230, 30, 30, .6); }
+  .swatch.tile { border: 2px dashed #e67e22; } .swatch.tile.fail { border: 2px solid #c0392b; }
+  .field { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+  .field select { color: var(--text); }
+  #docfield { flex: 1 1 380px; min-width: 0; }
+  #collapse { margin-left: auto; }
+  body.collapsed header > :not(.top) { display: none; }
+  body.mode-pages .files-only, body:not(.mode-pages) .pages-only { display: none !important; }
+  #pageview { flex: 1; min-height: 0; overflow: auto; }
+  #pageview table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  #pageview th { position: sticky; top: 0; background: var(--panel); border-bottom: 1px solid var(--line); padding: 5px 8px;
+                 text-align: right; white-space: nowrap; cursor: pointer; user-select: none; }
+  #pageview th:hover { color: var(--accent); }
+  #pageview th[data-dir="desc"]::after { content: " ▾"; } #pageview th[data-dir="asc"]::after { content: " ▴"; }
+  #pageview td { padding: 2px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  #pageview .l { text-align: left; }
+  #pageview td.name { max-width: 34ch; overflow: hidden; text-overflow: ellipsis; }
+  #pageview td.bad { font-weight: 600; }
+  #pageview tbody tr { cursor: pointer; }
+  #pageview tbody tr:hover { background: var(--panel); }
+  #pageview .more { margin: 10px 12px; }
+  #pv-min { width: 64px; } #pv-q { width: 18ch; }
+  #pv-min, #pv-q { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar top">
+    <span class="seg" id="mode"><button data-mode="files" class="on" title="One PDF at a time, its pages side by side in the copies shown">Files</button><button data-mode="pages" title="Every page of every PDF in one table, per copy shown: sizes, savings and what the check measures">Pages</button></span>
+    <label class="field files-only" id="docfield" title="The PDF to look at. Each entry: name, size, then for every copy shown in the panes its size and verdict (✗: flagged pages or over the size limit; … : not made yet)">PDF <select id="doc"></select></label>
+    <label class="field files-only" title="Order of the PDF list, worst first, judged over the copies shown in the panes">Sort by <select id="sort">
+      <option value="flagged" title="Pages that fail the check, in any copy shown; a copy over the size limit first">most flagged pages</option>
+      <option value="pixels" title="The highest share of changed pixels on any page">most changed pixels</option>
+      <option value="ssim" title="The lowest tile SSIM on any page">lowest tile score</option>
+      <option value="text" title="Pages whose text differs from the original">most text changes</option>
+      <option value="bytes" title="The size of the largest copy shown">largest copy</option>
+      <option value="name">name</option>
+    </select></label>
+    <label class="field files-only" title="List only PDFs where a copy shown has a flagged page, failed, or is over the size limit"><input type="checkbox" id="onlyproblems"> problem PDFs only</label>
+    <button id="collapse" title="Hide the controls and the help, keeping this row (h)" aria-expanded="true">▴ hide controls</button>
+  </div>
+  <div class="bar">
+    <span class="glabel" title="The original, and shrink_pdf's result with each preset">Presets</span><span class="seg sources" id="results" title="Click to show or hide a pane"></span>
+    <span class="glabel" title="One technique each, applied to the whole lossless copy, nothing put back">Candidates</span><span class="seg sources" id="candidates" title="Click to show or hide a pane"></span>
+  </div>
+  <div class="bar pages-only">
+    <label class="field" title="Which rows to list; a page is flagged in a copy when it fails the check there">Show <select id="pv-show">
+      <option value="all">all pages</option>
+      <option value="flagged">flagged</option>
+      <option value="pixels">flagged: changed pixels</option>
+      <option value="ssim">flagged: tile SSIM</option>
+      <option value="text">flagged: text</option>
+      <option value="textreal" title="Text that differs other than in reading order">flagged: text, not order only</option>
+      <option value="ok">not flagged</option>
+    </select></label>
+    <label class="field" title="Only pages that take at least this much of the original file">original page ≥ <input type="number" id="pv-min" min="0" step="0.5" value="0"> MB</label>
+    <label class="field" title="Only PDFs whose name contains this">PDF <input type="search" id="pv-q" placeholder="part of the name"></label>
+    <span id="pv-count" class="glabel"></span>
+  </div>
+  <div class="bar files-only">
+    <span class="glabel">Zoom</span><span class="seg">
+      <button id="zout" title="Zoom out (−)">−</button><button id="zoomval" title="Fit the width (0)">100%</button><button id="zin" title="Zoom in (+)">+</button>
+    </span>
+    <span class="glabel" title="Pages that fail the check in any copy shown">Flagged pages</span><span class="seg">
+      <button id="prev" title="Previous flagged page (p)">◀ previous</button><button id="next" title="Next flagged page (n)">next ▶</button>
+    </span>
+    <label class="field" title="Hide the pages no copy shown flags"><input type="checkbox" id="onlyflagged"> only these</label>
+    <span class="glabel" title="Which of the check's renderers draws the pages, in colour">Draw with</span><span class="seg" id="drawwith"></span>
+    <span class="glabel" title="Overlays on each copy: where it differs from the original, as one renderer sees it">Differences</span><span class="seg" id="details"></span>
+    <span id="detailopts">
+      <label title="Pixels whose grey value changed by more than 64"><input type="checkbox" id="opt-pixels" checked> changed pixels</label>
+      <input type="range" id="opt-opacity" min="5" max="100" value="35" title="Opacity of the changed pixels">
+      <label title="32-px tiles whose structure (SSIM) scores under this value; solid red under the check's limit"><input type="checkbox" id="opt-tiles" checked> tiles under</label>
+      <input type="number" id="opt-below" min="0" max="0.95" step="0.05" value="0.5" title="Show tiles scoring under this SSIM">
+      <label title="The text edits, at the top right of each page"><input type="checkbox" id="opt-text" checked> text edits</label>
+    </span>
+  </div>
+  <div class="bar files-only" id="info"></div>
+  <div class="hint pages-only">
+    <p><b>Pages.</b> One row per page and copy shown: pick the copies with the <b>presets</b> and <b>candidates</b> buttons (none: the original's pages). Click a column heading to sort, a row to open that page in the <b>Files</b> view. Bytes per page are estimates, with shared fonts and images split among their pages; <b>saved</b> is the original page's bytes minus the copy's. <span class="bad"><b>Red</b></span>: over the check's limit, the worst of the renderers, as in the Files view; <b>⚠</b>: MuPDF reported errors on the page (hover).</p>
+  </div>
+  <div class="hint files-only">
+    <p><b>Panes.</b> Show any of the <b>presets</b> and <b>candidates</b>, at least one. <i>Italic</i>: not made yet; <s>struck out</s>: failed (hover for the error). The panes scroll and zoom together: pinch or ctrl/⌘-scroll zooms at the cursor, <kbd>0</kbd> fits the width, <kbd>n</kbd> / <kbd>p</kbd> jump to the next / previous flagged page, <kbd>h</kbd> hides these controls. Pages are drawn by the check's renderers, in colour; the check compares them in grey at 100 dpi.</p>
+    <p><b>Page badges.</b> First the <b>bytes of the file</b> the page takes: estimated, with shared fonts and images split among their pages; <span class="badge big">bold</span> at 20% of the file or more. Then, on a copy, what the check measures, the worst of the renderers: <b>changed pixels</b>, the lowest <b>tile SSIM</b> and <b>text changes</b>. <span class="badge bad">Red</span>: over the check's limit; a page is <b>flagged</b> when it is red in any copy shown. <span class="badge bad">MuPDF ⚠</span>: MuPDF reported errors on the page (hover).</p>
+    <p><b>Differences</b> (on a copy, as one renderer sees it): <span class="swatch px"></span> pixels changed by more than 64 grey levels; <span class="swatch tile"></span> 32-px tiles scoring under the set SSIM, <span class="swatch tile fail"></span> solid red under the check's limit (the page fails); hover a tile to mark the same area in every pane. The label at the top right opens the text edits: <del>struck out</del> the original, <ins>green</ins> the copy, as the check compares the text (without whitespace).</p>
+  </div>
+</header>
+<div id="panes" class="files-only"></div>
+<div id="pageview" class="pages-only"></div>
+<div id="status"></div>
+
+<script type="module">
+const PAD = 24;
+const $ = (id) => document.getElementById(id);
+const panesEl = $("panes");
+let M = { presets: [], candidates: [], renderers: ["pdfium"], limits: { pixels: 2.5, ssim: 0.1 }, max_bytes: 18e6, docs: [] };
+let SOURCES = ["original"];
+let doc = null, shown = ["original"], scale = 1, fitted = true;
+let sizesBySrc = {}, sizes = [], panes = [], rows = [], flagged = [], loadToken = 0;
+let detailsRenderer = "", drawWith = "pdfium";
+const detailCache = new Map(), bytesCache = new Map();
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const status = (msg) => { $("status").textContent = msg; $("status").style.display = msg ? "block" : "none"; };
+const mb = (b) => (b / 1e6).toFixed(1);
+const fmtBytes = (b) => (b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.round(b / 1e3)} kB`);
+const NAMES = { pdfium: "PDFium", mupdf: "MuPDF" };
+
+// --- a copy's measures, the worst over the renderers, as the check takes them ---
+
+function resolve(d, src) {  // follows same_as; measures null: identical to the original
+  let info = d.copies[src];
+  for (let k = 0; info?.same_as && k < 50; k++) {
+    if (info.same_as === "original") return { ...d.copies[src], measures: null, page_bytes: d.page_bytes };
+    info = d.copies[info.same_as];
+  }
+  return info ? { ...d.copies[src], measures: info.measures ?? null, page_bytes: info.page_bytes } : undefined;
+}
+
+const views = new Map();  // per copy info object: the worst-of view, computed once
+function view(d, src) {
+  const c = resolve(d, src);
+  if (!c || c.error) return null;
+  const ms = c.measures ? Object.values(c.measures) : [];
+  const key = d.key + "/" + src;  // cleared on every manifest load
+  if (views.has(key)) return views.get(key);
+  const n = Math.max(0, ...ms.map((m) => m.changed.length));
+  const v = {
+    info: c, n,
+    pagesDiffer: ms.some((m) => m.pages[0] !== m.pages[1]),
+    changed: Array.from({ length: n }, (_, i) => Math.max(0, ...ms.map((m) => m.changed[i] ?? 0))),
+    ssim: Array.from({ length: n }, (_, i) => Math.min(1, ...ms.map((m) => m.ssim[i] ?? 1))),
+    text: new Set(ms.flatMap((m) => m.text_nfkc)),
+    byRenderer: Object.fromEntries(Object.entries(c.measures ?? {}).map(([r, m]) => [r, new Set(m.text_nfkc)])),
+    orderOnly: new Set(ms.flatMap((m) => m.text_nfkc.filter((p) => !m.text_chars.includes(p)))),
+    messages: c.measures?.mupdf?.mupdf_messages ?? {},  // page number -> MuPDF's messages while comparing
+  };
+  v.failing = (i) => ({ pixels: v.changed[i] > M.limits.pixels, ssim: v.ssim[i] < M.limits.ssim, text: v.text.has(i + 1) });
+  v.failingPages = [];
+  for (let i = 0; i < n; i++) if (Object.values(v.failing(i)).some(Boolean)) v.failingPages.push(i + 1);
+  v.faithful = !v.pagesDiffer && !v.failingPages.length;
+  views.set(key, v);
+  return v;
+}
+
+const usable = (src, d = doc) => src === "original" || Boolean(view(d, src));
+
+function stats(d, k) {
+  const c = d.copies[k];
+  if (!c) return { pending: true, flagged: 0, pixels: 0, ssim: 1, text: 0, bytes: 0, tooBig: false };
+  if (c.error) return { error: true, flagged: 0, pixels: 0, ssim: 1, text: 0, bytes: 0, tooBig: false };
+  const v = view(d, k);
+  return {
+    flagged: v.failingPages.length + (v.pagesDiffer ? 1 : 0), bytes: c.bytes, tooBig: c.bytes > M.max_bytes,
+    pixels: Math.max(0, ...v.changed), ssim: Math.min(1, ...v.ssim), text: v.text.size,
+  };
+}
+
+const shownCopies = () => shown.filter((s) => s !== "original");
+
+function sortKey(d, by) {  // larger = worse = earlier, over the copies shown
+  const st = shownCopies().map((k) => stats(d, k));
+  if (!st.length) return by === "bytes" ? d.bytes : 0;
+  const worst = (f) => Math.max(...st.map(f));
+  return {
+    flagged: st.reduce((sum, x) => sum + x.flagged + (x.tooBig || x.error ? 1e6 : 0), 0),
+    pixels: worst((x) => x.pixels), ssim: worst((x) => -x.ssim), text: worst((x) => x.text), bytes: worst((x) => x.bytes),
+  }[by] ?? 0;
+}
+
+// --- the list of PDFs, polled while copies are being made ---
+
+async function loadManifest() {
+  M = await (await fetch("manifest.json")).json();
+  views.clear();
+  SOURCES = ["original", ...M.presets, ...M.candidates];
+  if (!$("drawwith").children.length) {
+    drawWith = M.renderers[0];
+    $("drawwith").innerHTML = M.renderers.map((r) =>
+      `<button data-r="${r}" class="${r === drawWith ? "on" : ""}" title="Draw the pages with ${NAMES[r]}">${NAMES[r]}</button>`).join("");
+    $("details").innerHTML = `<button data-r="" class="on" title="No overlays">off</button>` +
+      M.renderers.map((r) => `<button data-r="${r}" title="Where each copy differs from the original, as ${NAMES[r]} sees it">${NAMES[r]}</button>`).join("");
+  }
+  renderList();
+  if (doc) {
+    const fresh = M.docs.find((d) => d.key === doc.key);
+    if (fresh && JSON.stringify(fresh.copies) !== JSON.stringify(doc.copies)) {
+      const before = doc;
+      doc = fresh;
+      sourceButtons();
+      if (mode === "files" && shown.some((s) => JSON.stringify(before.copies[s]) !== JSON.stringify(fresh.copies[s]))) showLoaded(shown);
+    } else if (fresh) doc = fresh;
+  }
+  if (mode === "pages") renderPages();
+  return M.docs.some((d) => d.status === "queued");
+}
+
+async function poll() {
+  let busy = true;
+  try { busy = await loadManifest(); } catch { /* the server restarts: try again */ }
+  setTimeout(poll, busy || !M.docs.length ? 4000 : 30000);
+}
+
+function renderList() {
+  const by = $("sort").value, only = $("onlyproblems").checked;
+  const list = [...M.docs].sort((a, b) => (by === "name" ? 0 : sortKey(b, by) - sortKey(a, by)) || a.name.localeCompare(b.name));
+  const sel = $("doc"), keep = doc?.key ?? sel.value;
+  sel.innerHTML = "";
+  const part = (d, k) => {
+    const x = stats(d, k);
+    if (x.pending) return `${k} …`;
+    if (x.error) return `${k} error`;
+    const issues = [x.flagged ? `${x.flagged} p flagged` : "", x.tooBig ? "too big" : ""].filter(Boolean).join(", ");
+    return `${k} ${mb(x.bytes)}${issues ? ` ✗ ${issues}` : " ok"}`;
+  };
+  const groups = [...new Set(list.map((d) => d.group))].sort();
+  for (const group of groups) {
+    const og = document.createElement("optgroup"); og.label = group;
+    for (const d of list.filter((x) => x.group === group)) {
+      const problem = shownCopies().some((k) => { const x = stats(d, k); return x.flagged || x.tooBig || x.error; });
+      if (only && !problem && d.key !== keep) continue;
+      const made = SOURCES.slice(1).filter((s) => d.copies[s]).length, all = SOURCES.length - 1;
+      const progress = d.status.startsWith("failed") ? " (failed)" : made < all ? ` (${made}/${all} copies)` : "";
+      const o = document.createElement("option"); o.value = d.key;
+      o.textContent = `${d.name} · ${mb(d.bytes)} MB${progress} → ${shownCopies().map((k) => part(d, k)).join(" | ") || "original only"}`;
+      og.appendChild(o);
+    }
+    if (og.children.length) sel.appendChild(og);
+  }
+  if (keep) sel.value = keep;
+}
+
+function sourceButtons() {
+  const button = (s) => {
+    const c = doc?.copies[s];
+    const cls = [shown.includes(s) ? "on" : "", s !== "original" && !c ? "pending" : "", c?.error ? "error" : ""].join(" ");
+    const title = c?.error ? ` title="${esc(c.error)}"` : !c && s !== "original" ? ` title="not made yet"` : "";
+    return `<button data-src="${esc(s)}" class="${cls}"${title}>${esc(s)}</button>`;
+  };
+  $("results").innerHTML = ["original", ...M.presets].map(button).join("");
+  $("candidates").innerHTML = M.candidates.map(button).join("");
+}
+
+function setHash() { history.replaceState(null, "", `#${mode === "pages" ? "pages" : doc.key}/${shown.join(",")}`); }
+
+function paneHead(src) {
+  if (src === "original") {
+    return `<div><span class="name">Original</span><span class="size">${mb(doc.bytes)} MB</span></div>` +
+      `<div class="sub">${esc(doc.name)} · ${sizesBySrc.original?.length ?? "?"} pages</div>`;
+  }
+  const c = doc.copies[src];
+  if (!c) return `<div><span class="name">${esc(src)}</span></div><div class="sub">not made yet</div>`;
+  if (c.error) return `<div><span class="name">${esc(src)}</span></div><div class="sub bad" title="${esc(c.traceback ?? "")}">${esc(c.error)}</div>`;
+  const v = view(doc, src);
+  const pct = Math.round((1 - c.bytes / doc.bytes) * 100);
+  const verdict = (ok) => `<span class="${ok ? "ok" : "bad"}">${ok ? "passes" : "fails"}</span>`;
+  const fails = v.failingPages.length ? ` (${v.failingPages.length} p)` : v.pagesDiffer ? " (page count)" : "";
+  const parts = [`check ${verdict(v.faithful)}${fails}`];
+  if (c.step) parts.push(`step: ${c.step}`, `own check: ${c.preset_check === null ? "none" : c.preset_check ? "passed" : "failed"}`);
+  if (c.same_as) parts.push(`same as ${c.same_as}`);
+  if (c.mupdf_messages?.length) parts.push(`<span class="bad" title="${esc(c.mupdf_messages.join("\n"))}">MuPDF: ${c.mupdf_messages.length} message(s) while making</span>`);
+  parts.push(`${c.seconds}s`);
+  const big = c.bytes > M.max_bytes;
+  return `<div><span class="name">${esc(src)}</span><span class="size ${big ? "bad" : ""}">${mb(c.bytes)} MB</span>` +
+    ` <span class="sub">−${pct}%${big ? ", over the limit" : ""}</span></div><div class="sub">${parts.join(" · ")}</div>`;
+}
+
+// --- panes ---
+
+async function ensure(want) {  // page sizes of the shown PDFs, fetched when first shown
+  const token = loadToken, need = want.filter((s) => !(s in sizesBySrc) && usable(s));
+  if (need.length) {
+    status("loading…");
+    const got = await Promise.all(need.map((s) => fetch(`pagesizes/${doc.key}/${s}`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+    if (token !== loadToken) return false;
+    need.forEach((s, k) => (sizesBySrc[s] = got[k]));
+    status("");
+  }
+  const srcs = Object.keys(sizesBySrc).filter((s) => sizesBySrc[s]);
+  const n = Math.max(0, ...srcs.map((s) => sizesBySrc[s].length));
+  sizes = Array.from({ length: n }, (_, i) => Object.fromEntries(srcs.map((s) => {
+    const wh = sizesBySrc[s][i];
+    return [s, wh ? { w: wh[0], h: wh[1] } : null];
+  })));
+  return true;
+}
+
+const pick = (want) => { const w = SOURCES.filter((s) => want.includes(s)); return w.length ? w : ["original"]; };
+
+async function showLoaded(want) {
+  want = pick(want);
+  if (await ensure(want)) show(want);
+}
+
+async function open(key, want) {
+  ++loadToken;
+  doc = M.docs.find((d) => d.key === key) ?? M.docs[0];
+  $("doc").value = doc.key;
+  observer.disconnect(); panesEl.innerHTML = ""; panes = []; rows = [];
+  sizesBySrc = {}; sizes = [];
+  want = pick(want ?? shown);
+  if (await ensure(want)) show(want, true);
+}
+
+function show(want, top = false) {
+  shown = pick(want);
+  sourceButtons();
+  setHash();
+  const keep = top ? [0, 0] : [panes[0]?.scrollTop ?? 0, panes[0]?.scrollLeft ?? 0];
+  observer.disconnect(); panesEl.innerHTML = ""; panes = []; rows = [];
+  for (const src of shown) {
+    const pw = document.createElement("div"); pw.className = "pw";
+    pw.innerHTML = `<div class="phead">${paneHead(src)}</div><div class="pane" data-src="${esc(src)}"><div class="col"></div></div>`;
+    panesEl.appendChild(pw);
+    const pane = pw.querySelector(".pane");
+    pane.addEventListener("scroll", () => follow(pane));
+    pane.addEventListener("wheel", wheel, { passive: false });
+    panes.push(pane);
+  }
+  observer = new IntersectionObserver(onIntersect, { root: panes[0], rootMargin: "800px 400px" });
+  flagged = [];
+  for (let i = 0; i < sizes.length; i++) {
+    if (shown.some((s) => s !== "original" && usable(s) && Object.values(view(doc, s).failing(i)).some(Boolean))) flagged.push(i + 1);
+  }
+  renderList();
+  $("info").innerHTML = `Flagged pages in the shown copies: ${flagged.length ? flagged.join(", ") : "none"}`;
+  buildRows();
+  if (fitted) fitWidth(); else layout();
+  scrollAll(keep[0], keep[1]);
+  addSizes();
+}
+
+function buildRows() {
+  const hide = $("onlyflagged").checked;
+  for (let i = 0; i < sizes.length; i++) {
+    const set = [];
+    shown.forEach((src, k) => {
+      const row = document.createElement("div"); row.className = "row"; row.dataset.i = i;
+      const meta = document.createElement("div"); meta.className = "meta";
+      meta.innerHTML = `<span class="pno">${src === "original" ? "Page " : ""}${i + 1}</span>`;
+      if (src !== "original" && usable(src)) {
+        const v = view(doc, src), f = v.failing(i);
+        const badge = (bad, text, title = "") => `<span class="badge${bad ? " bad" : ""}"${title ? ` title="${esc(title)}"` : ""}>${text}</span>`;
+        const warn = v.messages[i + 1] ? `<span class="badge bad" title="MuPDF, comparing this page of the original and the copy:\n${esc(v.messages[i + 1].join("\n"))}">MuPDF ⚠</span>` : "";
+        meta.innerHTML += warn + badge(f.pixels, `changed ${(v.changed[i] ?? 0).toFixed(2)}%`) +
+          badge(f.ssim, `SSIM ${(v.ssim[i] ?? 1).toFixed(2)}`) + (f.text ? badge(true, textNote(v, i + 1), "Text differs from the original, as these renderers extract it" + (v.orderOnly.has(i + 1) ? "; only the reading order changed" : "")) : "");
+      }
+      const slot = document.createElement("div");
+      slot.className = "slot"; slot.dataset.src = src;
+      if (sizes[i][src]) slot.innerHTML = `<img class="pg" alt="">`;
+      else { slot.classList.add("missing"); slot.textContent = !usable(src) ? (doc.copies[src]?.error ? "failed" : "not made yet") : "no such page"; }
+      row.append(meta, slot);
+      row.classList.toggle("hidden", hide && !flagged.includes(i + 1));
+      panes[k].firstChild.appendChild(row);
+      set.push(row);
+    });
+    rows.push(set);
+  }
+}
+
+function textNote(v, n) {
+  const who = Object.entries(v.byRenderer).filter(([, s]) => s.has(n)).map(([r]) => NAMES[r]).join("+");
+  return `text ≠ ${who}${v.orderOnly.has(n) ? ", order only" : ""}`;
+}
+
+function pageBytes(src) {
+  const key = `${doc.key}/${src}`;
+  if (!bytesCache.has(key)) {
+    bytesCache.set(key, fetch(`pagebytes/${key}`).then((r) => (r.ok ? r.json() : null)).catch(() => { bytesCache.delete(key); return null; }));
+  }
+  return bytesCache.get(key);
+}
+
+async function addSizes() {
+  const at = rows, srcs = [...shown];
+  const got = await Promise.all(srcs.map((s) => (usable(s) ? pageBytes(s) : null)));
+  if (at !== rows) return;  // the panes were rebuilt meanwhile; that call adds its own
+  srcs.forEach((src, k) => {
+    const b = got[k];
+    if (!b) return;
+    rows.forEach((set, i) => {
+      if (b.pages[i] === undefined) return;
+      const share = b.pages[i] / b.file;
+      set[k].querySelector(".pno").insertAdjacentHTML("afterend",
+        `<span class="badge${share >= 0.2 ? " big" : ""}" title="Bytes of the file this page takes (${(share * 100).toFixed(0)}%)">${fmtBytes(b.pages[i])}</span>`);
+    });
+  });
+  const lead = Math.max(0, srcs.indexOf("original")), b = got[lead];
+  if (b) {
+    const top = b.pages.map((v, i) => [v, i + 1]).sort((x, y) => y[0] - x[0]).slice(0, 8);
+    $("info").insertAdjacentHTML("beforeend", ` · Largest pages (${esc(srcs[lead])}): ` +
+      top.map(([v, n]) => `<a href="#" data-page="${n}">p${n}</a> ${fmtBytes(v)} (${Math.round((v / b.file) * 100)}%)`).join(", "));
+  }
+}
+
+function boxOf(i) {
+  const s = sizes[i], present = Object.values(s).filter(Boolean);
+  return { w: Math.max(0, ...present.map((x) => x.w)), h: Math.max(0, ...present.map((x) => x.h)) };
+}
+
+function layout() {
+  $("zoomval").textContent = `${Math.round(scale * 100)}%`;
+  rows.forEach((set, i) => {
+    const { w, h } = boxOf(i);  // same box in every pane, so the panes line up
+    for (const row of set) {
+      const slot = row.querySelector(".slot");
+      slot.style.width = `${w * scale}px`; slot.style.height = `${h * scale}px`;
+      slot.dataset.drawn = "";
+    }
+    observer.unobserve(set[0]); observer.observe(set[0]);
+  });
+}
+
+function fitWidth() {
+  const w = Math.max(...sizes.map((_, i) => boxOf(i).w), 1);
+  scale = Math.max(0.1, ((panes[0]?.clientWidth ?? 600) - PAD - 4) / w);
+  fitted = true;
+  layout();
+}
+
+function zoomTo(newScale, cx, cy) {
+  const lead = panes[0];
+  if (!lead) return;
+  cx ??= lead.clientWidth / 2; cy ??= lead.clientHeight / 2;
+  newScale = Math.min(8, Math.max(0.1, newScale));
+  if (Math.abs(newScale - scale) < 1e-3) return;
+  const y = lead.scrollTop + cy;  // anchor: the row under the cursor and the fraction of it above the cursor
+  const row = rows.map((s) => s[0]).find((r) => !r.classList.contains("hidden") && r.offsetTop + r.offsetHeight > y);
+  const f = row ? (y - row.offsetTop) / row.offsetHeight : 0;
+  const ratio = newScale / scale, x = lead.scrollLeft + cx;
+  scale = newScale; fitted = false;
+  layout();
+  scrollAll(row ? row.offsetTop + f * row.offsetHeight - cy : lead.scrollTop, x * ratio - cx);
+}
+
+let leader = null, leaderTimer;  // the panes scroll together: whichever one the user moves leads
+function follow(pane) {
+  if (leader && leader !== pane) return;
+  leader = pane;
+  for (const other of panes) if (other !== pane) { other.scrollTop = pane.scrollTop; other.scrollLeft = pane.scrollLeft; }
+  clearTimeout(leaderTimer); leaderTimer = setTimeout(() => (leader = null), 80);
+}
+function scrollAll(top, left) { leader = null; panes.forEach((p) => { p.scrollTop = top; p.scrollLeft = left; }); }
+function wheel(e) {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  const r = e.currentTarget.getBoundingClientRect();
+  zoomTo(scale * Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) * 0.002), e.clientX - r.left, e.clientY - r.top);
+}
+
+async function draw(slot, n) {  // drawn on the server, at a dpi matching the zoom
+  const key = `${scale}/${drawWith}`;
+  if (slot.dataset.drawn === key) return;
+  slot.dataset.drawn = key;
+  const dpi = Math.min(400, Math.max(50, Math.round((72 * scale * (window.devicePixelRatio || 1)) / 25) * 25));
+  const img = new Image();
+  img.className = "pg"; img.alt = "";
+  img.src = `render/${doc.key}/${encodeURIComponent(slot.dataset.src)}/${n}/${drawWith}/${dpi}`;
+  try { await img.decode(); } catch { slot.dataset.drawn = ""; return; }
+  if (slot.dataset.drawn !== key) return;
+  slot.querySelector("img.pg")?.replaceWith(img);
+}
+
+function release(row) {
+  const slot = row.querySelector(".slot");
+  const img = slot.querySelector("img.pg");
+  if (img?.src) img.replaceWith(Object.assign(document.createElement("img"), { className: "pg", alt: "" }));
+  slot.dataset.drawn = "";
+}
+
+function onIntersect(entries) {
+  for (const e of entries) {
+    const i = Number(e.target.dataset.i), set = rows[i];
+    if (!set || set[0] !== e.target) continue;
+    if (!e.isIntersecting) { set.forEach(release); continue; }
+    for (const row of set) {
+      const slot = row.querySelector(".slot:not(.missing)");
+      if (slot) { draw(slot, i + 1); addDetails(slot, i + 1); }
+    }
+  }
+}
+let observer = new IntersectionObserver(onIntersect);
+
+async function addDetails(slot, n) {
+  const src = slot.dataset.src;
+  if (!detailsRenderer || src === "original" || !usable(src)) return;
+  const key = `${doc.key}/${encodeURIComponent(src)}/${n}/${detailsRenderer}`;
+  if (slot.dataset.details === key) return;
+  slot.dataset.details = key;
+  slot.querySelectorAll(".ov").forEach((e) => e.remove());
+  if (!detailCache.has(key)) {  // a failed request is not cached: the page is asked again when next shown
+    detailCache.set(key, fetch(`details/${key}`).then((r) => r.json()).catch((e) => { detailCache.delete(key); return { error: String(e) }; }));
+  }
+  const d = await detailCache.get(key);
+  if (slot.dataset.details !== key) return;
+  const add = (html) => slot.insertAdjacentHTML("beforeend", html);
+  if (d.error) { add(`<div class="ov textbox"><b>${esc(d.error)}</b></div>`); return; }
+  if (d.size_changed) add(`<div class="ov textbox" style="display:block"><b>Page size changed (${d.renderer})</b></div>`);
+  if (d.mask) {
+    add(`<img class="ov" src="${d.mask}" alt="">`);
+    const pct = (v, total) => `${(v / total) * 100}%`;
+    for (const t of d.tiles) {
+      add(`<div class="ov tilebox${t.failing ? " failing" : ""}" data-ssim="${t.ssim}" style="left:${pct(t.col * d.tile, d.width)};top:${pct(t.row * d.tile, d.height)};` +
+          `width:${pct(d.tile, d.width)};height:${pct(d.tile, d.height)}"><span>${t.ssim.toFixed(2)}</span></div>`);
+    }
+  }
+  if (d.text_edits.length) {
+    const lines = d.text_edits.map((e) =>
+      `<div><span class="ctx">…${esc(e.left)}</span>${e.before ? `<del>${esc(e.before)}</del>` : ""}${e.after ? `<ins>${esc(e.after)}</ins>` : ""}<span class="ctx">${esc(e.right)}…</span></div>`);
+    add(`<details class="ov textbox"><summary>${d.text_edits.length + d.more_text_edits} text edit(s), ${d.renderer}</summary>${lines.join("")}` +
+        `${d.more_text_edits ? `<div>… ${d.more_text_edits} more</div>` : ""}</details>`);
+  }
+  filterTiles(slot);
+}
+
+// hovering a tile marks the same area of this page in every pane
+function spotlight(box) {
+  document.querySelectorAll(".slot .spot").forEach((e) => e.remove());
+  if (!box) return;
+  const set = rows[Number(box.closest(".row").dataset.i)] ?? [];
+  const { left, top, width, height } = box.style;
+  for (const row of set) {
+    const slot = row.querySelector(".slot:not(.missing)");
+    slot?.insertAdjacentHTML("beforeend", `<div class="ov spot"><div style="left:${left};top:${top};width:${width};height:${height}"></div></div>`);
+  }
+}
+panesEl.addEventListener("mouseover", (e) => {
+  const box = e.target.closest?.(".tilebox");
+  if (box) spotlight(box);
+});
+panesEl.addEventListener("mouseout", (e) => {
+  const box = e.target.closest?.(".tilebox");
+  if (box && !box.contains(e.relatedTarget)) spotlight(null);
+});
+
+function filterTiles(root = document) {
+  const below = Number($("opt-below").value);
+  root.querySelectorAll(".tilebox").forEach((t) => (t.style.display = Number(t.dataset.ssim) < below ? "" : "none"));
+}
+
+function jump(dir) {
+  if (!flagged.length || !panes.length) return;
+  const top = panes[0].scrollTop;
+  const pos = flagged.map((n) => rows[n - 1][0].offsetTop);
+  let k = dir > 0 ? pos.findIndex((p) => p > top + 10) : pos.findLastIndex((p) => p < top - 10);
+  if (k < 0) k = dir > 0 ? 0 : flagged.length - 1;
+  scrollAll(pos[k] - 8, panes[0].scrollLeft);
+}
+
+// --- the Pages view: every page of every PDF, per copy shown ---
+
+let mode = "files", pvRows = [], pvLimit = 500;
+let pvSort = { key: "obytes", dir: "desc" };
+// key, heading, class, tooltip, first direction when clicked
+const PV_COLS = [
+  ["pdf", "PDF", "l", "The PDF, by file name", "asc"],
+  ["page", "Page", "", "", "asc"],
+  ["copy", "Copy", "l", "The copy the row's measures are for", "asc"],
+  ["obytes", "Original", "", "Bytes of the original file this page takes (estimated)", "desc"],
+  ["share", "% of file", "", "The page's share of the original file", "desc"],
+  ["cbytes", "Copy bytes", "", "Bytes of the copy this page takes (estimated)", "desc"],
+  ["saved", "Saved", "", "The original page's bytes minus the copy's", "desc"],
+  ["savedpct", "Saved %", "", "Saved, as a share of the original page", "desc"],
+  ["changed", "Changed px %", "", "Pixels changed by more than 64 grey levels, the worst of the renderers", "desc"],
+  ["ssim", "Min tile SSIM", "", "The lowest score of a 32-px tile, the worst of the renderers", "asc"],
+  ["text", "Text", "l", "Renderers whose text for the page differs from the original's; order: only the reading order differs", "desc"],
+  ["flags", "Flagged", "l", "What fails the check on this page", "desc"],
+];
+
+function pageRows() {
+  const out = [], copies = shownCopies().length ? shownCopies() : ["original"];
+  for (const d of M.docs) {
+    const ob = d.page_bytes ?? [], file = d.bytes;
+    for (const src of copies) {
+      const v = src === "original" ? null : view(d, src);
+      if (src !== "original" && !v) continue;  // not made yet, or failed
+      const cb = v ? v.info.page_bytes ?? [] : ob;
+      const n = Math.max(ob.length, v?.n ?? 0);
+      for (let i = 0; i < n; i++) {
+        const f = v ? v.failing(i) : {};
+        const who = v ? Object.entries(v.byRenderer).filter(([, s]) => s.has(i + 1)).map(([r]) => NAMES[r]) : [];
+        const flags = [f.pixels && "pixels", f.ssim && "tiles", f.text && "text", v?.pagesDiffer && i >= v.n && "page count"].filter(Boolean);
+        const o = ob[i], c = cb[i];
+        out.push({
+          d, i, src, flags, who, f, orderOnly: v?.orderOnly.has(i + 1) ?? false, messages: v?.messages[i + 1],
+          obytes: o, cbytes: c, share: o === undefined ? undefined : o / file,
+          saved: o === undefined || c === undefined ? undefined : o - c,
+          savedpct: o === undefined || c === undefined || !o ? undefined : (o - c) / o,
+          changed: v && i < v.n ? v.changed[i] : undefined, ssim: v && i < v.n ? v.ssim[i] : undefined,
+          text: who.length ? who.length + (v.orderOnly.has(i + 1) ? 0 : 0.5) : 0,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+function pvKeep(r, show, min, q) {
+  if (q && !r.d.name.toLowerCase().includes(q)) return false;
+  if (min && !(r.obytes >= min * 1e6)) return false;
+  const has = (x) => r.flags.includes(x);
+  return {
+    all: true, flagged: r.flags.length > 0, pixels: has("pixels"), ssim: has("tiles"), text: has("text"),
+    textreal: has("text") && !r.orderOnly, ok: r.flags.length === 0,
+  }[show];
+}
+
+function pvCompare(a, b) {
+  const { key, dir } = pvSort, sign = dir === "asc" ? 1 : -1;
+  const value = (r) => ({ pdf: r.d.name, copy: SOURCES.indexOf(r.src), page: r.i, flags: r.flags.length }[key] ?? r[key]);
+  const x = value(a), y = value(b);
+  if (x === undefined || y === undefined) {  // not known yet: last, whatever the direction
+    if (x !== y) return x === undefined ? 1 : -1;
+  } else if (x !== y) return (typeof x === "string" ? x.localeCompare(y) : x - y) * sign;
+  return a.d.name.localeCompare(b.d.name) || a.i - b.i || SOURCES.indexOf(a.src) - SOURCES.indexOf(b.src);
+}
+
+function renderPages() {
+  const show = $("pv-show").value, min = Number($("pv-min").value) || 0, q = $("pv-q").value.trim().toLowerCase();
+  const all = pageRows();
+  pvRows = all.filter((r) => pvKeep(r, show, min, q)).sort(pvCompare);
+  const sum = (f) => pvRows.reduce((t, r) => t + (f(r) ?? 0), 0);
+  const pending = M.docs.filter((d) => !d.page_bytes).length;
+  $("pv-count").textContent = `${pvRows.length} of ${all.length} rows · ${pvRows.filter((r) => r.flags.length).length} flagged` +
+    ` · saved in these rows: ${fmtBytes(sum((r) => r.saved))} of ${fmtBytes(sum((r) => (r.saved === undefined ? undefined : r.obytes)))}` +
+    (pending ? ` · ${pending} PDF(s) without page bytes yet` : "");
+  const pct = (x, digits = 0) => (x === undefined ? "" : `${(x * 100).toFixed(digits)}%`);
+  const num = (x, digits) => (x === undefined ? "" : x.toFixed(digits));
+  const bytes = (x) => (x === undefined ? "…" : (x < 0 ? "−" : "") + fmtBytes(Math.abs(x)));
+  const td = (text, cls = "", title = "") => `<td class="${cls}"${title ? ` title="${esc(title)}"` : ""}>${text}</td>`;
+  const body = pvRows.slice(0, pvLimit).map((r, k) => {
+    const copy = r.src === "original";
+    const text = r.who.length ? `≠ ${r.who.join("+")}${r.orderOnly ? ", order" : ""}` : "";
+    const warn = r.messages ? ` <span class="bad" title="${esc("MuPDF, comparing this page:\n" + r.messages.join("\n"))}">⚠</span>` : "";
+    return `<tr data-k="${k}">` + td(esc(r.d.name), "l name", r.d.name) + td(r.i + 1) + td(esc(r.src), "l") +
+      td(bytes(r.obytes)) + td(pct(r.share)) + td(copy ? "" : bytes(r.cbytes)) + td(copy ? "" : bytes(r.saved)) +
+      td(copy ? "" : pct(r.savedpct)) + td(num(r.changed, 2), r.f.pixels ? "bad" : "") + td(num(r.ssim, 2), r.f.ssim ? "bad" : "") +
+      td(esc(text), `l${r.f.text ? " bad" : ""}`) + td(r.flags.join(", ") + warn, "l bad") + "</tr>";
+  }).join("");
+  const head = PV_COLS.map(([key, label, cls, title]) =>
+    `<th class="${cls}" data-key="${key}"${pvSort.key === key ? ` data-dir="${pvSort.dir}"` : ""} title="${esc(title)}">${label}</th>`).join("");
+  const more = pvRows.length > pvLimit ? `<button class="more" id="pv-more">show ${Math.min(500, pvRows.length - pvLimit)} more of ${pvRows.length - pvLimit}</button>` : "";
+  const scroll = $("pageview").scrollTop;
+  $("pageview").innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>${more}`;
+  $("pageview").scrollTop = scroll;
+}
+
+function setMode(m) {
+  mode = m;
+  document.body.classList.toggle("mode-pages", m === "pages");
+  document.querySelectorAll("#mode button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
+  if (m === "pages") { sourceButtons(); setHash(); renderPages(); }
+}
+
+async function openPage(key, page) {  // from a row of the Pages view
+  setMode("files");
+  await open(key, shown);
+  let row = rows[page - 1]?.[0];
+  if (row?.classList.contains("hidden")) { $("onlyflagged").checked = false; $("onlyflagged").dispatchEvent(new Event("change")); }
+  if (row) scrollAll(row.offsetTop - 8, 0);
+}
+
+$("mode").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b || b.dataset.mode === mode) return;
+  if (b.dataset.mode === "pages") return setMode("pages");
+  setMode("files");
+  open(doc?.key ?? $("doc").options[0]?.value, shown);
+});
+$("pageview").addEventListener("click", (e) => {
+  const th = e.target.closest("th[data-key]");
+  if (th) {
+    const col = PV_COLS.find((c) => c[0] === th.dataset.key);
+    pvSort = pvSort.key === col[0] ? { key: col[0], dir: pvSort.dir === "asc" ? "desc" : "asc" } : { key: col[0], dir: col[4] };
+    pvLimit = 500;
+    return renderPages();
+  }
+  if (e.target.id === "pv-more") { pvLimit += 500; return renderPages(); }
+  if (e.target.closest("[title]")?.matches("span")) return;  // the MuPDF mark: hover only
+  const tr = e.target.closest("tr[data-k]");
+  if (tr) { const r = pvRows[Number(tr.dataset.k)]; openPage(r.d.key, r.i + 1); }
+});
+for (const id of ["pv-show", "pv-min", "pv-q"]) $(id).addEventListener("input", () => { pvLimit = 500; renderPages(); });
+
+// --- controls ---
+
+$("doc").addEventListener("change", (e) => open(e.target.value, shown));
+$("sort").addEventListener("change", renderList);
+$("onlyproblems").addEventListener("change", renderList);
+for (const id of ["results", "candidates"]) {
+  $(id).addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b || (!doc && mode === "files")) return;
+    const src = b.dataset.src;
+    const want = shown.includes(src) ? shown.filter((s) => s !== src) : [...shown, src];
+    if (!want.length) return;
+    if (mode === "pages") { shown = pick(want); sourceButtons(); setHash(); renderPages(); }
+    else showLoaded(want);
+  });
+}
+$("info").addEventListener("click", (e) => {
+  const a = e.target.closest("a[data-page]");
+  if (!a) return;
+  e.preventDefault();
+  const row = rows[Number(a.dataset.page) - 1]?.[0];
+  if (row && !row.classList.contains("hidden")) scrollAll(row.offsetTop - 8, panes[0].scrollLeft);
+});
+$("zin").addEventListener("click", () => zoomTo(scale * 1.25));
+$("zout").addEventListener("click", () => zoomTo(scale / 1.25));
+$("zoomval").addEventListener("click", () => fitWidth());
+$("next").addEventListener("click", () => jump(1));
+$("prev").addEventListener("click", () => jump(-1));
+$("drawwith").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b || !doc) return;
+  drawWith = b.dataset.r;
+  document.querySelectorAll("#drawwith button").forEach((x) => x.classList.toggle("on", x === b));
+  show(shown);
+});
+$("details").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b || !doc) return;
+  detailsRenderer = b.dataset.r;
+  document.body.classList.toggle("details-on", Boolean(detailsRenderer));
+  document.querySelectorAll("#details button").forEach((x) => x.classList.toggle("on", x === b));
+  show(shown);
+});
+for (const [id, cls] of [["opt-pixels", "hide-pixels"], ["opt-tiles", "hide-tiles"], ["opt-text", "hide-text"]]) {
+  $(id).addEventListener("change", (e) => document.body.classList.toggle(cls, !e.target.checked));
+}
+$("opt-opacity").addEventListener("input", (e) => document.documentElement.style.setProperty("--mask-opacity", e.target.value / 100));
+$("opt-below").addEventListener("input", () => filterTiles());
+$("onlyflagged").addEventListener("change", (e) => {
+  rows.forEach((set, i) => set.forEach((r) => r.classList.toggle("hidden", e.target.checked && !flagged.includes(i + 1))));
+});
+function setCollapsed(on) {
+  document.body.classList.toggle("collapsed", on);
+  $("collapse").textContent = on ? "▾ show controls" : "▴ hide controls";
+  $("collapse").title = on ? "Show the controls and the help (h)" : "Hide the controls and the help, keeping this row (h)";
+  $("collapse").setAttribute("aria-expanded", String(!on));
+  try { localStorage.setItem("shrinkViewer.collapsed", on ? "1" : ""); } catch { /* private mode */ }
+}
+$("collapse").addEventListener("click", () => setCollapsed(!document.body.classList.contains("collapsed")));
+try { setCollapsed(localStorage.getItem("shrinkViewer.collapsed") === "1"); } catch { /* private mode */ }
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT" || e.metaKey || e.ctrlKey) return;
+  if (e.key === "h") return setCollapsed(!document.body.classList.contains("collapsed"));
+  if (mode === "pages") return;
+  if (e.key === "+" || e.key === "=") zoomTo(scale * 1.25);
+  else if (e.key === "-") zoomTo(scale / 1.25);
+  else if (e.key === "0") fitWidth();
+  else if (e.key === "n") jump(1);
+  else if (e.key === "p") jump(-1);
+});
+let resizeTimer;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => fitted && fitWidth(), 150); });
+
+function fromHash() {
+  const [key, list] = decodeURIComponent(location.hash.slice(1)).split("/");
+  const want = (list ?? "").split(",").filter((s) => SOURCES.includes(s));
+  return { key, want: want.length ? want : null };
+}
+window.addEventListener("hashchange", () => {
+  const { key, want } = fromHash();
+  if (key === "pages") { if (want) shown = pick(want); setMode("pages"); return; }
+  if (mode === "pages") setMode("files");
+  if (key && key !== doc?.key) open(key, want ?? shown);
+  else if (want && want.join() !== shown.join()) showLoaded(want);
+});
+
+// --- start: wait for the first PDF, then open the one in the address, or the first listed ---
+
+async function start() {
+  await loadManifest();
+  if (!M.docs.length) { status("looking for PDFs…"); setTimeout(start, 2000); return; }
+  status("");
+  const { key, want } = fromHash();
+  const preferred = ["original", "DEFAULT", "IMAGES_THEN_RASTER"].filter((s) => SOURCES.includes(s));
+  if (key === "pages") { shown = pick(want ?? preferred); setMode("pages"); setTimeout(poll, 4000); return; }
+  await open(M.docs.some((d) => d.key === key) ? key : $("doc").options[0]?.value ?? M.docs[0].key, want ?? preferred);
+  setTimeout(poll, 4000);
+}
+start();
+</script>
+</body>
+</html>

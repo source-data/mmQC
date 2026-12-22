@@ -310,6 +310,29 @@ Required CSS classes:
 
 ## Development
 
+### Shrink viewer
+
+A development tool in `tools/shrink_viewer/`, not part of the package: it needs a checkout of this repository.
+
+```bash
+just shrink-viewer manuscripts/ preprints/ --recursive   # then open http://127.0.0.1:8765/
+```
+
+For every PDF in the folders given, the viewer makes, in the background:
+
+- presets: `shrink_pdf`'s result with each preset;
+- candidates: each technique on its own, applied to the whole lossless copy, with nothing put back (`lossless`, `images-130/100/75`, `raster-<gs>`).
+
+It then shows any of them next to the original, page by page, drawn by the check's renderers. Each page shows how many bytes of the file it takes, and how much it changed: pixels, tile structure and text, with their locations.
+
+Two views: **Files**, one PDF at a time with the copies side by side; **Pages**, a table of every page of every PDF per copy, to sort and filter by flags, page size and bytes saved. A row opens its page in the Files view.
+
+- Results are cached (default `~/.cache/mmqc-utils/shrink-viewer`, `--cache`) by the PDF's content and the mmqc-utils version, so a PDF already done is not done again.
+- `--gs PATH` (repeatable) makes `raster-<gs>` with other Ghostscript versions; the default is `gs` on `PATH`.
+- `--max-bytes` is the presets' limit; `0` makes every preset run all its steps.
+- The viewer serves on 127.0.0.1 only.
+- It needs the `pymupdf` extra for image candidates, rasterising and MuPDF.
+
 ### Releasing a New Version
 
 To release a new version of `mmqc-utils` to PyPI:

@@ -39,6 +39,10 @@ lint:
 # Run all the formatting, linting, and testing commands
 qa: format lint test
 
+# Compare shrunk PDFs with their originals in the browser (a development tool, not in the package); see --help
+shrink-viewer *ARGS:
+    uv run python tools/shrink_viewer {{ARGS}}
+
 # Run all the tests for all the supported Python versions
 testall:
     uv run --python=3.12 --group test pytest

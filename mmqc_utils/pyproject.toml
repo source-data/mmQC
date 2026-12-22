@@ -63,7 +63,11 @@ publish = [
 bugs = "https://github.com/source-data/mmQC/issues"
 homepage = "https://github.com/source-data/mmQC"
 
+[tool.pytest.ini_options]
+pythonpath = ["tools"]  # the shrink viewer, a development tool outside the package
+
 [tool.ty]
+environment.extra-paths = ["tools"]
 # All rules are enabled as "error" by default; no need to specify unless overriding.
 # Example override: relax a rule for the entire project (uncomment if needed).
 # rules.TY015 = "warn"  # For invalid-argument-type, warn instead of error.
